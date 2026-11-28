@@ -162,9 +162,9 @@ describe('a session ending does not change the head', () => {
 
 describe('the ended exports', () => {
   const ended = (over = {}) => render(view({ status: 'ended', endReason: 'time', final: { minutes_used: 2 }, ...over }));
-  it('"Include full transcript" is a checked box beside Download PDF', () => {
+  it('"Include full transcript" is a checked box on its own line after Download PDF', () => {
     const html = ended();
-    expect(html).toMatch(/<label class="fc-check"><input type="checkbox" checked=""[^>]*\/?>\s*Include full transcript<\/label>|<label class="fc-check"><input[^>]*type="checkbox"[^>]*checked=""[^>]*>Include full transcript<\/label>/);
+    expect(html).toMatch(/<label class="fc-check fc-check--row"><input type="checkbox" checked=""[^>]*\/?>\s*Include full transcript in the PDF<\/label>|<label class="fc-check fc-check--row"><input[^>]*type="checkbox"[^>]*checked=""[^>]*>Include full transcript in the PDF<\/label>/);
     expect(html.indexOf('data-fc="pdf"')).toBeLessThan(html.indexOf('Include full transcript'));
   });
   it('is not offered when there is no transcript to include', () => {

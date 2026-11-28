@@ -638,6 +638,7 @@
 .fc-line-mark--partly_true .fc-glyph { background: var(--fc-amber); }
 .fc-line-mark--opinion .fc-glyph { background: var(--accent); }
 .fc-check { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 12px; }
+.fc-check--row { flex-basis: 100%; }
 .fc-ended-tag { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 @media (max-width: 1080px), (pointer: coarse) {
   .fc-time-btn, .fc-see-btn, .fc-check { min-height: 40px; }

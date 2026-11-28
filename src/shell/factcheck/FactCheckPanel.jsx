@@ -1106,15 +1106,16 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
                 }}
               />
               <PdfButton say={say} build={() => ({ ...endedInput(), startedAt: s.startedAt ?? null, includeTranscript, link: videoWatchLink(s.videoId ?? s.video_id) })} />
-              {s.transcript.length > 0 ? (
-                <label className="fc-check">
-                  <input type="checkbox" checked={includeTranscript} onChange={(e) => setIncludeTranscript(e.target.checked)} />
-                  Include full transcript
-                </label>
-              ) : null}
             </>
           ) : null}
           <button type="button" className="ltv-action-btn fc-btn" data-fc="dismiss" onClick={onDismiss}>Close</button>
+          {/* F427: on its own line under the buttons, so it reads as an option of the PDF and not of Close. */}
+          {s.status === 'ended' && s.claims.length > 0 && s.transcript.length > 0 ? (
+            <label className="fc-check fc-check--row">
+              <input type="checkbox" checked={includeTranscript} onChange={(e) => setIncludeTranscript(e.target.checked)} />
+              Include full transcript in the PDF
+            </label>
+          ) : null}
         </div>
       ) : null}
 
