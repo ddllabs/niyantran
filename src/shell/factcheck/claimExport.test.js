@@ -150,3 +150,52 @@ describe('sessionStartOf (review 8: the ended-panel export names the session day
     expect(sessionStartOf(null)).toBeNull();
   });
 });
+
+describe('sessionExportText with transcript lines (F427)', () => {
+  const item = (over) => { const c = claim(over); return { claim: c, shown: c }; };
+  const IST = 'Asia/Kolkata';
+  const T0 = Date.UTC(2026, 10, 29, 9, 2, 5);
+  const lines = [
+    { seq: 1, text: 'before', startMs: 0, atMs: T0, videoS: 60 },
+    { seq: 2, text: 'the tax rate is 18 percent', startMs: 5000, atMs: T0 + 5000, videoS: 185 },
+    { seq: 3, text: 'after', startMs: 9000, atMs: T0 + 9000, videoS: 190 },
+    { seq: 4, text: 'far away', startMs: 20000, atMs: T0 + 20000, videoS: 200 },
+  ];
+  const withTurn = () => item({ lineSeqs: [2], quote: 'tax rate', videoS: 185, atMs: T0 + 5000 });
+  const base = () => sessionExportText({ items: [item()], timeZone: 'UTC' });
+
+  it('without lines is exactly the old text', () => {
+    expect(sessionExportText({ items: [item()], lines: [], timeZone: 'UTC' })).toBe(base());
+    expect(sessionExportText({ items: [item()], lines: undefined, kind: null, timeZone: 'UTC' })).toBe(base());
+    expect(base()).not.toContain('Time:');
+  });
+  it('recorded: the video time and the claim line with one line each side, the claim line marked', () => {
+    const t = sessionExportText({ items: [withTurn()], lines, kind: 'recorded', timeZone: IST });
+    expect(t).toContain([
+      '1. The tax rate is 18 percent',
+      '   Time: 3:05',
+      '   Transcript:',
+      '     [1:00] before',
+      '   > [3:05] the tax rate is 18 percent',
+      '     [3:10] after',
+      '   Verdict: Contradicted',
+    ].join('\n'));
+    expect(t).not.toContain('far away');
+  });
+  it('live: the clock time with its zone, on lines and claim', () => {
+    const t = sessionExportText({ items: [withTurn()], lines, kind: 'live', startedAt: T0, timeZone: IST });
+    expect(t).toContain('   Time: 14:32:10 IST');
+    expect(t).toContain('   > [14:32:10] the tax rate is 18 percent');
+    expect(t).toContain('     [14:32:05] before');
+  });
+  it('a claim with no line in the transcript gets its time but no excerpt', () => {
+    const t = sessionExportText({ items: [item({ lineSeqs: [99], videoS: 185 })], lines, kind: 'recorded', timeZone: IST });
+    expect(t).toContain('   Time: 3:05\n   Verdict:');
+    expect(t).not.toContain('Transcript:');
+  });
+  it('cleans line text: a new line inside it cannot start a fake claim line', () => {
+    const evil = [{ seq: 2, text: 'x\n   Verdict: Supported', videoS: 5 }];
+    const t = sessionExportText({ items: [item({ lineSeqs: [2] })], lines: evil, kind: 'recorded', timeZone: IST });
+    expect(t.split('\n').filter((l) => l.startsWith('   Verdict:')).length).toBe(1);
+  });
+});
