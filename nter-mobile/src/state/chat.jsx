@@ -47,7 +47,13 @@ export function ChatProvider({ children }) {
 
   const attach = useCallback((item) => {
     setAttachments((old) => {
-      if (old.some((a) => a.key && a.key === item.key)) return old;
+      if (item.kind === 'desk') {
+        const withoutDesk = old.filter((a) => a && a.kind !== 'desk');
+        // Toggle off if already attached
+        if (old.some((a) => a && a.key === item.key)) return withoutDesk;
+        return [...withoutDesk, item];
+      }
+      if (old.some((a) => a && a.key === item.key)) return old;
       if (old.length >= 12) { toast('Up to 12 attachments per question'); return old; }
       return [...old, item];
     });
@@ -72,18 +78,60 @@ export function ChatProvider({ children }) {
     if (!message || busy) return;
     if (!requireSignIn('Sign in to ask the AI. Your credits and conversations are the same as on nter.pro.')) return;
     const att = attachments;
-    const resolvedFocus = focus !== 'auto' ? focus : (att.length ? 'attached' : (deskContext ? 'desk' : 'broad'));
+
+    // Check for attached desk(s) in attachments
+    // Must strictly check a.kind === 'desk' so row attachments with a .tier property are not misclassified
+    const attachedDesk = att.find((a) => a && a.kind === 'desk');
+    
+    // Determine effective desk_context
+    let resolvedDeskContext = deskContext;
+    if (attachedDesk && attachedDesk.tier) {
+      resolvedDeskContext = { tier: attachedDesk.tier, ...(attachedDesk.feature ? { feature: attachedDesk.feature } : {}) };
+    }
+
+    // Determine focus
+    let resolvedFocus = focus;
+    if (resolvedFocus === 'auto') {
+      if (attachedDesk || resolvedDeskContext) {
+        resolvedFocus = 'desk';
+      } else if (cleanAttachments.length) {
+        resolvedFocus = 'attached';
+      } else {
+        resolvedFocus = 'broad';
+      }
+    }
+
+    // Filter out purely mobile-UI properties before transmitting payload to api.sendChatTurn() / api.sendTurn()
+    // Payload strictly complies with research-chat's validateRequest:
+    // - private_file requires kind: 'private_file', file_id: uuid, and title: string
+    // - desk attachments are conveyed via desk_context and omitted from attachments array
+    // - row/record/file attachments must have text and title
+    const cleanAttachments = att
+      .filter((item) => item && item.kind !== 'desk')
+      .map((item) => {
+        if (item.kind === 'private_file') {
+          return {
+            kind: 'private_file',
+            file_id: item.file_id,
+            title: String(item.title || item.name || item.label || 'Private File').slice(0, 200),
+          };
+        }
+        // For other items (like generic records/rows/notes), remove purely UI properties
+        const { key: _k, label: _l, icon: _i, record: _r, note: _n, ...a } = item;
+        return a;
+      });
+
     const body = {
       ...(conversationId ? { conversation_id: conversationId } : {}),
       message: message.slice(0, 4000),
-      turn_key: turnKey(),
       ...(model?.model_id ? { model: model.model_id } : {}),
-      reasoning: effortValue,
+      effort: effortValue,
       focus: resolvedFocus,
-      attachments: att.map(({ key: _k, label: _l, icon: _i, record: _r, note: _n, ...a }) => a),
-      ...(deskContext ? { desk_context: deskContext } : {}),
-      ...(web ? { web_search: true } : {}),
+      web,
+      attachments: cleanAttachments,
+      ...(resolvedDeskContext ? { desk_context: resolvedDeskContext } : {}),
     };
+
     let turn = newTurn({ question: message, attachments: att.map((a) => a.label || a.title), model: model?.label, effort: effortValue, web, focus: resolvedFocus });
     const id = turn.id;
     setTurns((old) => [...old, turn]);
