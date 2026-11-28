@@ -7,7 +7,7 @@ import { api } from '../services/index.js';
 import { planAllows, recordAttachment, timeAgo, rowTitle } from '../services/shape.js';
 import { PERSONAS } from '../data/personas.js';
 import { PLANS, rupees, PLAN_RANK } from '../data/plans.js';
-import { DESKS, ALL_MODULES, deskById, deskImg } from '../data/desks.js';
+import { DESKS, ALL_MODULES, deskById, deskImg, DESK_ICON } from '../data/desks.js';
 import { fileToAttachment } from '../lib/files.js';
 import { openUrl } from '../lib/open.js';
 import { isNative } from '../lib/platform.js';
@@ -21,7 +21,7 @@ import LawyerProfileSheet from './LawyerProfileSheet.jsx';
 function Picker() {
   const { pins, closeSheet, toast, push } = useApp();
   const chat = useChat();
-  const [tab, setTab] = useState(pins.length ? 'pinned' : 'search');
+  const [tab, setTab] = useState(pins.length ? 'pinned' : 'desks');
   const [q, setQ] = useState('');
   const [found, setFound] = useState({ rows: [], loading: false, error: '' });
   const [userFiles, setUserFiles] = useState([]);
@@ -50,7 +50,19 @@ function Picker() {
     }
   }, [tab]);
 
-  const toggle = (item) => setSel((s) => (s.some((x) => x.key === item.key) ? s.filter((x) => x.key !== item.key) : [...s, item]));
+  const toggle = (item) => {
+    if (item.kind === 'desk') {
+      setSel((s) => {
+        const already = s.some((x) => x.key === item.key);
+        if (already) return s.filter((x) => x.key !== item.key);
+        // Replace any existing desk in sel, keep non-desks
+        const withoutDesks = s.filter((x) => x.kind !== 'desk');
+        return [...withoutDesks, item];
+      });
+    } else {
+      setSel((s) => (s.some((x) => x.key === item.key) ? s.filter((x) => x.key !== item.key) : [...s, item]));
+    }
+  };
   const asItem = (module, row) => {
     const title = rowTitle(row, module.title);
     return { ...recordAttachment({ row, module }), key: `${module.tier}::${module.feature}::${title}`, label: title, icon: 'doc', record: { module, row, title, key: `${module.tier}::${module.feature}::${title}` } };
@@ -65,6 +77,17 @@ function Picker() {
     name: f.name,
     icon: 'doc',
     note: f.index_status === 'indexed' || f.index_status === 'ready_for_ai' ? '✦ Ready for AI' : 'Private file',
+  });
+  const asDeskItem = (d) => ({
+    key: `desk_${d.id}`,
+    kind: 'desk',
+    tier: d.id,
+    name: d.name,
+    title: `${d.name} Desk`,
+    label: `${d.name} Desk`,
+    icon: d.icon || DESK_ICON[d.id] || 'globe',
+    note: `${d.moduleCount || d.groups?.reduce((acc, g) => acc + (g.modules?.length || 0), 0) || 0} modules`,
+    subtitle: d.titleText,
   });
 
   const attachAll = () => { sel.forEach((it) => chat.attach(it)); toast(`Attached ${sel.length}`); closeSheet(); };
@@ -88,12 +111,38 @@ function Picker() {
 
   return (
     <SheetShell size="tall" label="Attach">
-      <SheetHead title="Attach to your question" sub="Records from any desk, or private files from your library" />
+      <SheetHead title="Attach to your question" sub="Records from any desk, research desks, or private files" />
       <div className="tabs">
-        {[['pinned', 'Pinned'], ['search', 'Search'], ['files', 'Files']].map(([k, l]) => <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        {[['desks', 'Desks'], ['files', 'Files'], ['pinned', 'Pinned'], ['search', 'Search']].map(([k, l]) => <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'search' ? <div className="search" style={{ margin: '0 16px 10px' }}><Icon name="search" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bills, questions, orders, releases…" aria-label="Search records" /></div> : null}
       <div className="sh-body" style={{ padding: 0 }}>
+        {tab === 'desks' ? (
+          <div className="list" style={{ padding: '4px 0' }}>
+            <div className="sec-hd" style={{ padding: '8px 16px 4px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span className="k">RESEARCH DESKS</span>
+              <span style={{ fontSize: 11.5, color: 'var(--muted)', fontWeight: 400, textTransform: 'none' }}>
+                Select a research desk to scope AI retrieval (1 active desk)
+              </span>
+            </div>
+            {DESKS.map((d) => {
+              const item = asDeskItem(d);
+              const on = sel.some((s) => s.key === item.key);
+              return (
+                <button key={item.key} type="button" className={`rrow ${on ? 'on' : ''}`} onClick={() => toggle(item)} aria-pressed={on} style={{ alignItems: 'center' }}>
+                  <span className="ico" style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', background: 'var(--card)' }}>
+                    <Ph src={deskImg(d.image)} />
+                  </span>
+                  <span className="tx">
+                    <b>{item.label}</b>
+                    <span>{d.titleText || `${item.note}`}</span>
+                  </span>
+                  <span className="chk">{on ? <Icon name="check" /> : null}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {tab === 'pinned' ? (
           <div className="list">
             {pins.map((p) => row(asItem(p.module, p.row), `${p.module.title} · pinned`))}

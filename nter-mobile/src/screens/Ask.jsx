@@ -119,13 +119,38 @@ function AttRow() {
   if (!chat.attachments.length) return null;
   return (
     <div className="attrow">
-      {chat.attachments.map((a, i) => (
-        <span key={a.key || i} className="chip soft" title={a.title}>
-          <i style={a.kind === 'record' ? { background: 'var(--purple)' } : a.kind === 'file' ? { background: 'var(--amber)' } : undefined} />
-          <span>{a.label || a.title}</span>
-          <button type="button" className="x" onClick={() => chat.detach(i)} aria-label={`Remove ${a.title}`}>×</button>
-        </span>
-      ))}
+      {chat.attachments.map((a, i) => {
+        const isDesk = a.kind === 'desk';
+        const isPrivate = a.kind === 'private_file' || a.kind === 'file';
+        return (
+          <span
+            key={a.key || i}
+            className={`chip soft ${isDesk ? 'desk-chip' : isPrivate ? 'file-chip' : ''}`}
+            title={a.title || a.label}
+          >
+            <i
+              style={
+                isDesk
+                  ? { background: 'var(--accent, #3b82f6)' }
+                  : a.kind === 'record'
+                    ? { background: 'var(--purple)' }
+                    : isPrivate
+                      ? { background: 'var(--amber)' }
+                      : undefined
+              }
+            />
+            <span>{a.label || a.title}</span>
+            <button
+              type="button"
+              className="x"
+              onClick={() => chat.detach(i)}
+              aria-label={`Remove ${a.title || a.label}`}
+            >
+              ×
+            </button>
+          </span>
+        );
+      })}
       <button type="button" className="chip" onClick={() => openSheet('picker')}><Icon name="plus" /><span>Add</span></button>
     </div>
   );
