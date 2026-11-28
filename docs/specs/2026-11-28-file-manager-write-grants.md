@@ -83,15 +83,19 @@ These still work:
 
 **Full chain:** `user_files_full_chain_check` now builds through this migration, and all eight `user_files_*` fixtures
 pass on it.
-- `user_files_ingestion_rag` changed one setup step. It wrote its job as the signed-in user; it now writes it as
-  `service_role`, standing in for `user_file_enqueue_indexing`'s own write.
-- No assertion changed.
+- Two fixtures wrote chunks or jobs as the signed-in user in their setup. Those writes now run as `service_role`,
+  standing in for the worker and the definer functions:
+  - `user_files_ingestion_rag`: one job;
+  - `user_files_isolation`: nine chunk and job writes.
+- One isolation check, "User A cannot UPDATE User B chunks", now also accepts a 42501 refusal as "untouched". Before the
+  write grants it matched no rows; after them, the update is refused.
+- No other assertion changed, and both fixtures print as many checks as before.
 
 ## Scope
 
 - The migration, the fixture and its `run.sh` chain entry.
 - The full-chain change in `run.sh`.
-- The one setup step in `user_files_ingestion_rag.sql`.
+- The setup steps in `user_files_ingestion_rag.sql` and `user_files_isolation.sql`.
 - This spec.
 - F426, plus a note under F414, in `docs/plans/open-work.md`.
 
