@@ -1,11 +1,19 @@
 // F428 P: reading a past session's saved transcript lines, and rebuilding and linking them.
 import { describe, expect, it } from 'vitest';
 import { callArgs, fakePastClient, hasCall } from './pastSessionsFake.js';
-import { LINE_CAP, buildSessionTranscript, fetchSessionLines } from './pastSessions.js';
+import { LINE_CAP, buildSessionTranscript, fetchSessionClaims, fetchSessionLines } from './pastSessions.js';
 
 const RAW = 'FATAL: password authentication failed for user postgres';
 const row = (seq, text, over = {}) => ({ seq, start_ms: seq * 10000, overlap_ms: 0, video_s: null, text, ...over });
 const START = '2026-11-18T10:00:00Z';
+
+describe('the claim read', () => {
+  it('selects the quote, so a claim can be matched to its line', async () => {
+    const client = fakePastClient(() => ({ data: [] }));
+    await fetchSessionClaims({ client, sessionId: 's1' });
+    expect(callArgs(client.log[0], 'select')[0].split(',').map((c) => c.trim())).toContain('quote');
+  });
+});
 
 describe('fetchSessionLines', () => {
   it('reads factcheck_lines of the one session, in seq order, with the five columns', async () => {

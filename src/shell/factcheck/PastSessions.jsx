@@ -63,7 +63,7 @@ export function DeleteControl({ session, removal, onAsk, onCancel, onConfirm }) 
 // F428: words of the saved transcript (the view's own; the shared strings are not changed here).
 const TRANSCRIPT_NOTES = {
   heading: 'Transcript',
-  notSaved: "This session's transcript was not saved (sessions before this change did not keep one).",
+  notSaved: 'No transcript was saved for this session.',
   loadError: 'The transcript could not be loaded.',
   includeInPdf: 'Include full transcript in the PDF',
 };
@@ -205,12 +205,18 @@ export function Detail({ session, state, past, source }) {
           </>
         )}
         {lines.length > 0 ? (
-          <section className="pst-transcript" aria-label={TRANSCRIPT_NOTES.heading}>
+          <div className="pst-transcript">
             <h4 className="pst-subhead">{TRANSCRIPT_NOTES.heading}</h4>
             <PastTranscript lines={lines} kind={session.video_kind ?? null} startedAt={Date.parse(session.started_at)} title={source} date={session.started_at} target={target} />
-          </section>
+          </div>
         ) : null}
-        {state.linesPhase === 'error' ? <p className="pst-note" data-pst="lines-error">{TRANSCRIPT_NOTES.loadError}</p> : null}
+        {state.linesPhase === 'error' ? (
+          <p className="pst-note" data-pst="lines-error">
+            {TRANSCRIPT_NOTES.loadError}
+            {' '}
+            <button type="button" className="ltv-action-btn" data-pst="retry-lines" onClick={() => past.retryDetail(session.id)}>{PAST_TEXT.tryAgain}</button>
+          </p>
+        ) : null}
         {state.linesPhase === 'ready' && lines.length === 0 ? <p className="pst-note" data-pst="lines-none">{TRANSCRIPT_NOTES.notSaved}</p> : null}
       </>
     );

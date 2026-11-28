@@ -16,7 +16,7 @@ export const LINE_CAP = 12 * 30 + 20;
 
 // ended_at is read to tell when an unanswered claim can no longer be answered (settleUnchecked).
 const SESSION_COLUMNS = 'id, video_id, channel_id, video_kind, started_at, ended_at, minutes_used, credits_charged, status';
-const CLAIM_COLUMNS = 'id, session_id, position_s, spoken_at, claim_en, claimant, reported_by, kind, status, verdict, reason, sources, checked_at, supersedes, hidden_at, fail_reason';
+const CLAIM_COLUMNS = 'id, session_id, position_s, spoken_at, claim_en, quote, claimant, reported_by, kind, status, verdict, reason, sources, checked_at, supersedes, hidden_at, fail_reason';
 
 const LINE_COLUMNS = 'seq,start_ms,overlap_ms,video_s,text';
 

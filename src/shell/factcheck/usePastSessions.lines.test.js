@@ -74,4 +74,31 @@ describe('the lines of an opened session', () => {
     await flush();
     expect(render().details.s1).toMatchObject({ phase: 'ready', linesPhase: 'ready', lines: [] });
   });
+
+  it('a quiet re-read whose lines read fails keeps the transcript already shown', async () => {
+    vi.useFakeTimers();
+    try {
+      const pendingClaim = { ...claim, status: 'pending', checked_at: null };
+      const ended = { ...session, ended_at: new Date(Date.now() - 10000).toISOString() };
+      const w = { linesError: false };
+      w.client = fakePastClient(async ({ table }) => {
+        if (table === 'factcheck_sessions') return { data: [ended] };
+        if (table === 'factcheck_lines') return w.linesError ? { error: { message: 'FATAL' } } : { data: [{ seq: 0, start_ms: 0, overlap_ms: 0, video_s: 5, text: 'Good evening' }] };
+        return { data: [pendingClaim] };
+      });
+      props = { client: w.client };
+      const go = async () => { render(); await vi.advanceTimersByTimeAsync(0); return render(); };
+      let s = await go();
+      s.toggle('s1');
+      s = await go();
+      expect(s.details.s1.lines).toHaveLength(1);
+      w.linesError = true;
+      await vi.advanceTimersByTimeAsync(200000); // the one quiet re-read fires
+      s = await go();
+      expect(s.details.s1.phase).toBe('ready');
+      expect(s.details.s1.claims[0].status).toBe('unchecked'); // proves the re-read ran
+      expect(s.details.s1.linesPhase).toBe('ready');
+      expect(s.details.s1.lines.map((l) => l.text)).toEqual(['Good evening']);
+    } finally { vi.useRealTimers(); }
+  });
 });
