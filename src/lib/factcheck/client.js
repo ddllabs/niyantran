@@ -44,6 +44,18 @@ async function toError(response) {
   return new FactCheckError(status, reason, extra);
 }
 
+const MAX_START_MS = 99999999;  // the server's ^\d{1,8}$
+const MAX_OVERLAP_MS = 99999;   // ^\d{1,5}$
+const wholeMs = (v, max) => {
+  const n = typeof v === 'number' ? Math.round(v) : Number.NaN;
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+};
+// ^\d{1,8}(\.\d{1,3})?$ : rounded to 3 decimals; String() of such a value never uses an exponent.
+const videoSeconds = v => {
+  const n = typeof v === 'number' ? Math.round(v * 1000) / 1000 : Number.NaN;
+  return Number.isFinite(n) && n >= 0 && n < 1e8 ? String(n) : null;
+};
+
 export function createFactCheckClient({
   fetchImpl = (...args) => globalThis.fetch(...args),
   getToken = () => accessToken(),
@@ -85,7 +97,7 @@ export function createFactCheckClient({
     unlock: ({ stretchId, expectedCredits, signal } = {}) =>
       call({ action: 'unlock', stretch_id: stretchId, expected_credits: expectedCredits }, signal),
     report: ({ claimId, reason = '', signal } = {}) => call({ action: 'report', claim_id: claimId, reason }, signal),
-    transcribe({ session_id, seq, file, signal, pieceNo, posStartS, posEndS }) {
+    transcribe({ session_id, seq, file, signal, pieceNo, posStartS, posEndS, startMs, overlapMs, videoS }) {
       const form = new FormData();
       form.append('action', 'transcribe');
       form.append('session_id', session_id);
@@ -95,6 +107,15 @@ export function createFactCheckClient({
       if (pieceNo != null) form.append('piece_no', String(pieceNo));
       if (posStartS != null) form.append('pos_start_s', String(posStartS));
       if (posEndS != null) form.append('pos_end_s', String(posEndS));
+      // F428: what the server needs to keep the line. Each is sent only in the plain form it accepts
+      // (digits, up to three decimals, no sign or exponent); out of range, the field is left out (overlap: 0).
+      if (startMs != null) {
+        const start = wholeMs(startMs, MAX_START_MS);
+        if (start !== null) form.append('start_ms', String(start));
+        form.append('overlap_ms', String(wholeMs(overlapMs, MAX_OVERLAP_MS) ?? 0));
+      }
+      const video = videoSeconds(videoS);
+      if (video !== null) form.append('video_s', video);
       return call(form, signal);
     },
   };

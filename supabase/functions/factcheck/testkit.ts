@@ -309,6 +309,7 @@ export function harness(overrides: Partial<FactcheckDeps> = {}): Harness {
     factcheck_share_on: { data: true, error: null },
     factcheck_mark_shareable: { data: { ok: true }, error: null },
     factcheck_piece_store: { data: { ok: true }, error: null },
+    factcheck_line_store: { data: { ok: true }, error: null },
     factcheck_turn_pieces: {
       data: {
         ok: true,

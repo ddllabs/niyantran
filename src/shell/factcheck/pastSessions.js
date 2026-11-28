@@ -6,13 +6,19 @@
 // to { ok: false }; server error text never leaves this module.
 import { supabase } from '../../lib/supabaseClient.js';
 import { LIMITS } from '../../lib/factcheck/session.js';
+import { linkClaims, rebuildTranscript } from '../../lib/factcheck/transcriptLines.js';
 
 export const PAGE_SIZE = 20;
 export const CLAIM_CAP = 500;
+// F428: the most saved lines one session can have: the server's cap is 12 a minute bought plus 20, and 30 minutes is
+// the most that can be bought. The read asks for that many (and one spare), so no session's transcript is cut.
+export const LINE_CAP = 12 * 30 + 20;
 
 // ended_at is read to tell when an unanswered claim can no longer be answered (settleUnchecked).
 const SESSION_COLUMNS = 'id, video_id, channel_id, video_kind, started_at, ended_at, minutes_used, credits_charged, status';
-const CLAIM_COLUMNS = 'id, session_id, position_s, spoken_at, claim_en, claimant, reported_by, kind, status, verdict, reason, sources, checked_at, supersedes, hidden_at, fail_reason';
+const CLAIM_COLUMNS = 'id, session_id, position_s, spoken_at, claim_en, quote, claimant, reported_by, kind, status, verdict, reason, sources, checked_at, supersedes, hidden_at, fail_reason';
+
+const LINE_COLUMNS = 'seq,start_ms,overlap_ms,video_s,text';
 
 const FAILED = Object.freeze({ ok: false });
 
@@ -132,6 +138,31 @@ export async function fetchSessionClaims({ client = supabase, sessionId, session
   } catch {
     return FAILED;
   }
+}
+
+/** One session's saved transcript rows, in order: { ok: true, rows } or { ok: false }. Read under the signed-in user's own access. */
+export async function fetchSessionLines({ client = supabase, sessionId } = {}) {
+  try {
+    const { data, error } = await client
+      .from('factcheck_lines')
+      .select(LINE_COLUMNS)
+      .eq('session_id', sessionId)
+      .order('seq', { ascending: true })
+      .range(0, LINE_CAP);
+    if (error || !Array.isArray(data)) return FAILED;
+    return { ok: true, rows: data.slice(0, LINE_CAP) };
+  } catch {
+    return FAILED;
+  }
+}
+
+/**
+ * The transcript of a past session: the stored rows rebuilt with the live clean-up (transcriptLines.js), and each
+ * claim linked to the line it came from. Returns { lines, claims }.
+ */
+export function buildSessionTranscript({ rows, claims, session }) {
+  const lines = rebuildTranscript(rows, { startedAt: Date.parse(session?.started_at), videoKind: session?.video_kind });
+  return { lines, claims: linkClaims(claims, lines) };
 }
 
 /** Deletes one live-stream session (its claims go with it). A recorded session is never sent. */

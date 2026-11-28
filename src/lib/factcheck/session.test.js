@@ -10,6 +10,7 @@ import { createFactCheckSession } from './session.js';
 import { createFactCheckClient } from './client.js';
 import { createTranscriber } from './transcriber.js';
 import { createPieceCutter } from './pieces.js';
+import { linkClaims } from './transcriptLines.js';
 
 const defer = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const settle = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };
@@ -98,6 +99,50 @@ describe('happy path', () => {
 });
 
 describe('transcript', () => {
+  // F428: the session is on the server's clock (ends_at - minutes), so live times equal the saved ones.
+  for (const [name, skew] of [['server 600 ms after the client', 600], ['server 2 s before the client', -2000]]) {
+    it(`bases spoken_at and line times on ends_at minus the minutes (${name})`, async () => {
+      const w = world();
+      w.client.start.mockImplementation(async () => ({
+        session_id: 's1', credits_per_minute: 500, credits_held: 2500, ends_at: new Date(w.now + skew + 5 * 60000).toISOString(),
+      }));
+      const clientStart = w.now;
+      const base = clientStart + skew;
+      await w.start();
+      await w.emit(piece(0), piece(1));
+      const turn = w.client.extract.mock.calls[0][0].turn;
+      expect(turn.spoken_at).toBe(new Date(base).toISOString());
+      expect(w.session.getState().startedAt).toBe(base);
+      expect(w.session.getState().transcript.map(l => l.atMs)).toEqual([base, base + 11000]);
+      await w.session.stop();
+    });
+  }
+  it('a claim from a turn links to its own saved line even when the client and server bases differ', async () => {
+    for (const skew of [600, -2000]) {
+      const w = world();
+      w.client.start.mockImplementation(async () => ({
+        session_id: 's1', credits_per_minute: 500, credits_held: 2500, ends_at: new Date(w.now + skew + 5 * 60000).toISOString(),
+      }));
+      const clientStart = w.now;
+      await w.start();
+      await w.emit(piece(0), piece(1), piece(2), piece(3));
+      expect(w.client.extract).toHaveBeenCalledTimes(2);
+      const spokenAt = w.client.extract.mock.calls[1][0].turn.spoken_at;
+      // The saved view's line time: the server's started_at plus the line's start.
+      const serverStartedAt = clientStart + skew;
+      const saved = w.session.getState().transcript.map(l => ({ ...l, atMs: serverStartedAt + l.startMs }));
+      const [c] = linkClaims([{ spoken_at: spokenAt }], saved);
+      expect(c.lineSeqs[0]).toBe(2);
+      await w.session.stop();
+    }
+  });
+  it('an unreadable ends_at keeps the client time as the base', async () => {
+    const w = world({ client: { start: vi.fn(async () => ({ session_id: 's1', credits_per_minute: 500, credits_held: 2500, ends_at: 'x' })) } });
+    const t0 = w.now;
+    await w.start();
+    expect(w.session.getState().startedAt).toBe(t0);
+    await w.session.stop();
+  });
   it('applies results by seq even when responses arrive out of order', async () => {
     const gates = [defer(), defer()];
     const w = world({ transcribe: async p => { await gates[p.seq].promise; return { seq: p.seq, text: `t${p.seq}`, secondsLeft: 200 }; } });
@@ -1299,9 +1344,42 @@ describe('shared results: piece numbers, positions and piece ranges', () => {
   it('requests are identical with and without a position getter when the session is not shareable', async () => {
     const without = await wire(undefined);
     const withGetter = await wire(() => ({ positionS: 130, playerState: 1 }));
-    expect(withGetter).toEqual(without);
+    // F428: video_s is the line's own position, which does follow the player's readings; nothing else may differ
+    const sansVideo = log => log.map(c => (Array.isArray(c.body) ? { ...c, body: c.body.filter(([k]) => k !== 'video_s') } : c));
+    expect(sansVideo(withGetter)).toEqual(sansVideo(without));
+    for (const log of [withGetter, without]) expect(JSON.stringify(log)).toContain('video_s');
     expect(JSON.stringify(withGetter)).not.toMatch(/piece_no|pos_start_s|piece_from/);
     expect(without.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('what the transcriber is given to keep the line (F428)', () => {
+  const p0 = { seq: 0, startMs: 0, endMs: 10000, overlapMs: 0, endPauseMs: 0, silent: false, wav: new Blob([]) };
+  const p1 = { seq: 1, startMs: 9000, endMs: 20000, overlapMs: 1000, endPauseMs: 0, silent: false, wav: new Blob([]) };
+  it('a live session passes startMs and overlapMs, never videoS', async () => {
+    const w = world();
+    await w.start({ ...PARAMS, videoKind: 'live', startPositionS: null });
+    await w.emit(p0, p1);
+    const sent = w.transcribe.mock.calls.map(c => c[0]);
+    expect(sent.map(x => [x.startMs, x.overlapMs])).toEqual([[0, 0], [9000, 1000]]);
+    expect(sent.every(x => !('videoS' in x))).toBe(true);
+    await w.session.stop();
+  });
+  it('a recorded session passes the line videoS (start position plus line time without readings), and it matches the line', async () => {
+    const w = world();
+    await w.start({ ...PARAMS, videoKind: 'recorded', startPositionS: 30 });
+    await w.emit(p0, p1);
+    const sent = w.transcribe.mock.calls.map(c => c[0]);
+    expect(sent.map(x => x.videoS)).toEqual([30, 40]);
+    expect(w.session.getState().transcript.map(l => l.videoS)).toEqual([30, 40]);
+    await w.session.stop();
+  });
+  it('a recorded session with no known position passes no videoS', async () => {
+    const w = world();
+    await w.start({ ...PARAMS, videoKind: 'recorded', startPositionS: null });
+    await w.emit(p0);
+    expect('videoS' in w.transcribe.mock.calls[0][0]).toBe(false);
+    await w.session.stop();
   });
 });
 

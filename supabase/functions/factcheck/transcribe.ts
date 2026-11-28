@@ -32,6 +32,19 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
   const place = typeof no === 'string' && /^\d{1,9}$/.test(no) && start <= 10_000_000 && end <= 10_000_000
     ? { pieceNo: Number(no), start, end }
     : null;
+  // Optional, for the user's own saved transcript: where this piece starts on the session clock. Without a
+  // well formed start_ms nothing is saved and the answer carries no `saved`; a bad overlap_ms is 0 and a
+  // bad video_s is null, neither may fail a transcription.
+  const startField = form.get('start_ms');
+  const overlapField = form.get('overlap_ms');
+  const videoField = form.get('video_s');
+  const line = typeof startField === 'string' && /^\d{1,8}$/.test(startField)
+    ? {
+      startMs: Number(startField),
+      overlapMs: typeof overlapField === 'string' && /^\d{1,5}$/.test(overlapField) ? Number(overlapField) : 0,
+      videoS: typeof videoField === 'string' && /^\d{1,8}(\.\d{1,3})?$/.test(videoField) ? Number(videoField) : null,
+    }
+    : null;
   const file = form.get('file');
   if (!(file instanceof File)) throw badRequest('An audio file is required.');
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -50,7 +63,13 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
   // still counts as activity.
   if (info.rms < SILENCE_RMS || info.seconds < MIN_WAV_SECONDS) {
     log('factcheck.transcribe', { session_id: sessionId, seq, seconds: info.seconds, silent: true });
-    return { seq, text: '', seconds_left: secondsLeft, ...(place ? { stored: false } : {}) };
+    return {
+      seq,
+      text: '',
+      seconds_left: secondsLeft,
+      ...(place ? { stored: false } : {}),
+      ...(line ? { saved: false } : {}),
+    };
   }
 
   const body = new FormData();
@@ -81,12 +100,21 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
   }
   // The touch counted the block from its own clock; the provider call has used part of what it reported.
   const left = Math.max(0, Math.ceil(secondsLeft - (ctx.now() - touchedAt) / 1000));
-  const text = outcome.payload.text.trim().slice(0, MAX_TEXT);
+  // By code points, so the cap matches Postgres char_length and never splits a surrogate pair.
+  const text = Array.from(outcome.payload.text.trim()).slice(0, MAX_TEXT).join('');
   const answer: Obj = { seq, text, seconds_left: left };
   // Stored only when the declared length matches the audio actually sent (within 1.5 s), so a position
   // range cannot inflate or shrink what a stretch costs to unlock.
   const honest = place !== null && Math.abs(place.end - place.start - info.seconds) <= 1.5;
-  if (place) answer.stored = text && honest ? await storePiece(ctx, sessionId, place, text) : false;
+  // Both stores are independent and best effort, so they run together and the shared piece is started first,
+  // so the order of calls is fixed. They lock the same session row FOR UPDATE, so in the database they
+  // serialize (milliseconds); running them together only overlaps the network round trips.
+  const [stored, saved] = await Promise.all([
+    place ? (text && honest ? storePiece(ctx, sessionId, place, text) : false) : undefined,
+    line ? (text ? saveLine(ctx, sessionId, seq, line, text) : false) : undefined,
+  ]);
+  if (place) answer.stored = stored;
+  if (line) answer.saved = saved;
   return answer;
 }
 
@@ -104,6 +132,30 @@ async function storePiece(
       p_piece_no: place.pieceNo,
       p_pos_start_s: place.start,
       p_pos_end_s: place.end,
+      p_text: text,
+    });
+    return !error && !!data && typeof data === 'object' && (data as Obj).ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The user's own saved line. Never an error: a missing store function, a refusal or a failure is saved: false. */
+async function saveLine(
+  ctx: Ctx,
+  sessionId: string,
+  seq: number,
+  line: { startMs: number; overlapMs: number; videoS: number | null },
+  text: string,
+): Promise<boolean> {
+  try {
+    const { data, error } = await ctx.deps.rpc('factcheck_line_store', {
+      p_user: ctx.userId,
+      p_session: sessionId,
+      p_seq: seq,
+      p_start_ms: line.startMs,
+      p_overlap_ms: line.overlapMs,
+      p_video_s: line.videoS,
       p_text: text,
     });
     return !error && !!data && typeof data === 'object' && (data as Obj).ok === true;
