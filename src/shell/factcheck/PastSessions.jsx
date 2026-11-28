@@ -1,9 +1,11 @@
 // F360 T3: "Past sessions" on the Live TV page. PastSessionsView is a function of the hook's state, so every
 // state renders without a network. Read-only claim cards are the panel's own card (no price, no share).
 // Styles: factCheck.css (pst- classes), pulled in by liveTv.css.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { creditsText } from '../../lib/creditsStore.js';
-import { ClaimCard } from './FactCheckPanel.jsx';
+import { ClaimCard, LineText, TimeLabel } from './FactCheckPanel.jsx';
+import { TRANSCRIPT_TEXT, TranscriptBar, timesNote, useTranscriptTools } from './TranscriptTools.jsx';
+import { claimLineIndex, lineTime, quoteRange } from './timeline.js';
 import { ExportButton, PdfButton, videoWatchLink } from './ClaimExport.jsx';
 import { exportFileName, sessionExportText } from './claimExport.js';
 import { AnnounceProvider, AnnouncerRegion, createAnnouncer, useAnnounce } from './announce.jsx';
@@ -58,31 +60,113 @@ export function DeleteControl({ session, removal, onAsk, onCancel, onConfirm }) 
   );
 }
 
+// F428: words of the saved transcript (the view's own; the shared strings are not changed here).
+const TRANSCRIPT_NOTES = {
+  heading: 'Transcript',
+  notSaved: "This session's transcript was not saved (sessions before this change did not keep one).",
+  loadError: 'The transcript could not be loaded.',
+  includeInPdf: 'Include full transcript in the PDF',
+};
+const HIGHLIGHT_MS = 6000;
+
+/**
+ * The saved transcript of a past session: the live panel's look (time, then text; search, Copy, Download and
+ * subtitles) over lines that are all there already. There is no player, so a time is plain text. `target`
+ * ({ seq, range, token }, from "See in transcript") marks that line and its quote, scrolls the box to it and
+ * gives it focus until the next press, key, wheel, search or HIGHLIGHT_MS.
+ */
+export function PastTranscript({ lines, kind = null, startedAt = null, title = '', date = null, timeZone = undefined, target = null }) {
+  const say = useAnnounce();
+  const box = useRef(null);
+  const [marked, setMarked] = useState(null);
+  const rows = lines.map((l) => ({ key: l.seq, time: lineTime(l, { kind, timeZone }).label, text: l.text }));
+  const tools = useTranscriptTools({ lines: rows, title, date, say, timeZone, srt: lines.length ? { lines, kind, startedAt } : null });
+  const searching = tools.query.trim() !== '';
+  const endMark = () => setMarked((m) => (m && m.on ? { ...m, on: false } : m));
+  const token = target?.token;
+  useEffect(() => {
+    if (!target) return;
+    tools.setQuery('');
+    setMarked({ ...target, on: true });
+    // Runs for a new request only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+  const markToken = marked?.token;
+  useEffect(() => {
+    if (!marked) return undefined;
+    const region = box.current;
+    const el = region?.querySelector?.(`[data-seq="${marked.seq}"]`);
+    if (el) {
+      region.scrollIntoView?.({ block: 'nearest' });
+      region.scrollTop += el.getBoundingClientRect().top - region.getBoundingClientRect().top - (region.clientHeight - el.getBoundingClientRect().height) / 2;
+      el.focus?.({ preventScroll: true });
+    }
+    const timer = setTimeout(endMark, HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+    // Runs for a new mark only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markToken]);
+  useEffect(() => { if (searching) endMark(); }, [searching]);
+  return (
+    <>
+      <TranscriptBar tools={tools} total={lines.length} note={kind === 'live' ? timesNote(timeZone) : ''} />
+      <div className="fc-transcript-wrap">
+        <div className="fc-transcript" role="region" aria-label="Transcript" tabIndex={0} ref={box} onPointerDown={endMark} onKeyDown={endMark} onWheel={endMark}>
+          {tools.noMatch ? <p className="fc-empty">{`${TRANSCRIPT_TEXT.noMatch}. Clear the search to see every line.`}</p> : null}
+          {tools.shown.map((l) => {
+            const on = marked?.on === true && marked.seq === l.key;
+            return (
+              <p className={`fc-line${on ? ' fc-line--target' : ''}`} dir="auto" key={l.key} data-seq={l.key} tabIndex={marked?.seq === l.key ? -1 : undefined}>
+                <TimeLabel label={l.time} seconds={null} seek={null} className="fc-line-time" say={say} />
+                <LineText text={l.text} query={tools.query} range={on ? marked.range : null} />
+              </p>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** The file the Export button of an opened past session saves: { name, text } (timeZone is for tests). */
 export function pastExport({ session, source, state, timeZone = undefined }) {
+  const lines = Array.isArray(state.lines) ? state.lines : [];
   return {
     name: exportFileName({ title: source, date: session.started_at, timeZone }),
     text: sessionExportText({
       title: source, date: session.started_at, minutes: session.minutes_used, timeZone,
       note: state.capped ? PAST_TEXT.capped(CLAIM_CAP) : '',
       items: state.claims.map((c) => ({ claim: c, shown: c })),
+      lines, kind: session.video_kind ?? null,
     }),
   };
 }
 
 /** The input of the session PDF for an opened past session, with the video link when the row knows the video. */
-export function pastPdfArgs({ session, source, state, timeZone = undefined }) {
+export function pastPdfArgs({ session, source, state, timeZone = undefined, includeTranscript = true }) {
+  const lines = Array.isArray(state.lines) ? state.lines : [];
+  const started = Date.parse(session.started_at);
   return {
     title: source, date: session.started_at, minutes: session.minutes_used, timeZone,
     link: videoWatchLink(session.video_id),
     note: state.capped ? PAST_TEXT.capped(CLAIM_CAP) : '',
     items: state.claims.map((c) => ({ claim: c, shown: c })),
+    lines, kind: session.video_kind ?? null, startedAt: Number.isFinite(started) ? started : null,
+    includeTranscript: lines.length > 0 && includeTranscript,
   };
 }
 
-function Detail({ session, state, past, source }) {
+export function Detail({ session, state, past, source }) {
   const say = useAnnounce();
+  const [includeTranscript, setIncludeTranscript] = useState(true);
+  const [target, setTarget] = useState(null);
   const id = `pst-detail-${session.id}`;
+  const lines = Array.isArray(state?.lines) ? state.lines : [];
+  const seeIn = (claim) => {
+    const at = claimLineIndex(claim, lines);
+    if (at < 0) return;
+    setTarget((t) => ({ seq: lines[at].seq, range: quoteRange(lines[at].text, claim.quote), token: (t?.token ?? 0) + 1 }));
+  };
   let body;
   if (!state || state.phase === 'loading') {
     body = <p className="fc-empty">{PAST_TEXT.detailLoading}</p>;
@@ -93,19 +177,41 @@ function Detail({ session, state, past, source }) {
         <button type="button" className="ltv-action-btn" data-pst="retry-detail" onClick={() => past.retryDetail(session.id)}>{PAST_TEXT.tryAgain}</button>
       </>
     );
-  } else if (state.claims.length === 0) {
-    body = <p className="fc-empty">{PAST_TEXT.detailEmpty}</p>;
   } else {
+    const timing = { kind: session.video_kind ?? null };
     body = (
       <>
-        <ol className="fc-claims" aria-label="Claims">
-          {state.claims.map((c) => <ClaimCard key={c.id} claim={c} source={source} copyKey="pst" />)}
-        </ol>
-        <div className="fc-card-actions">
-          <ExportButton dataKey="pst" say={say} build={() => pastExport({ session, source, state })} />
-          <PdfButton dataKey="pst" say={say} build={() => pastPdfArgs({ session, source, state })} />
-        </div>
-        {state.capped ? <p className="pst-note">{PAST_TEXT.capped(CLAIM_CAP)}</p> : null}
+        {state.claims.length === 0 ? <p className="fc-empty">{PAST_TEXT.detailEmpty}</p> : (
+          <>
+            <ol className="fc-claims" aria-label="Claims">
+              {state.claims.map((c) => (
+                <ClaimCard
+                  key={c.id} claim={c} source={source} copyKey="pst" timing={timing}
+                  onSeeTranscript={claimLineIndex(c, lines) >= 0 ? () => seeIn(c) : null}
+                />
+              ))}
+            </ol>
+            <div className="fc-card-actions">
+              <ExportButton dataKey="pst" say={say} build={() => pastExport({ session, source, state })} />
+              <PdfButton dataKey="pst" say={say} build={() => pastPdfArgs({ session, source, state, includeTranscript })} />
+              {lines.length > 0 ? (
+                <label className="fc-check fc-check--row">
+                  <input type="checkbox" checked={includeTranscript} onChange={(e) => setIncludeTranscript(e.target.checked)} />
+                  {TRANSCRIPT_NOTES.includeInPdf}
+                </label>
+              ) : null}
+            </div>
+            {state.capped ? <p className="pst-note">{PAST_TEXT.capped(CLAIM_CAP)}</p> : null}
+          </>
+        )}
+        {lines.length > 0 ? (
+          <section className="pst-transcript" aria-label={TRANSCRIPT_NOTES.heading}>
+            <h4 className="pst-subhead">{TRANSCRIPT_NOTES.heading}</h4>
+            <PastTranscript lines={lines} kind={session.video_kind ?? null} startedAt={Date.parse(session.started_at)} title={source} date={session.started_at} target={target} />
+          </section>
+        ) : null}
+        {state.linesPhase === 'error' ? <p className="pst-note" data-pst="lines-error">{TRANSCRIPT_NOTES.loadError}</p> : null}
+        {state.linesPhase === 'ready' && lines.length === 0 ? <p className="pst-note" data-pst="lines-none">{TRANSCRIPT_NOTES.notSaved}</p> : null}
       </>
     );
   }

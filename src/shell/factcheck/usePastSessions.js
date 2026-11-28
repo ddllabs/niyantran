@@ -3,7 +3,7 @@
 // Every async result is dropped after unmount or when a newer load has started.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient.js';
-import { deleteLiveSession, fetchSessionClaims, listSettledSessions } from './pastSessions.js';
+import { buildSessionTranscript, deleteLiveSession, fetchSessionClaims, fetchSessionLines, listSettledSessions } from './pastSessions.js';
 
 const FINISHED = new Set(['ended', 'error']);
 
@@ -44,14 +44,16 @@ export function usePastSessions({ client = supabase, sessionStatus = 'idle' } = 
     clearTimeout(timers.current.get(id));
     timers.current.delete(id);
     // The first read shows "loading"; the one more read replaces the result quietly when it comes.
-    if (!again) setDetails((d) => ({ ...d, [id]: { phase: 'loading', claims: [], capped: false } }));
-    void fetchSessionClaims({ client, sessionId: id, session: row }).then((out) => {
+    if (!again) setDetails((d) => ({ ...d, [id]: { phase: 'loading', claims: [], capped: false, lines: [], linesPhase: 'loading' } }));
+    // F428: the saved transcript is read with the claims. A failed read of it leaves the claims as they are.
+    void Promise.all([fetchSessionClaims({ client, sessionId: id, session: row }), fetchSessionLines({ client, sessionId: id })]).then(([out, saved]) => {
       if (!alive.current) return;
       if (again && !out.ok) return; // keep what is shown
-      setDetails((d) => ({
-        ...d,
-        [id]: out.ok ? { phase: 'ready', claims: out.claims, capped: out.capped } : { phase: 'error', claims: [], capped: false },
-      }));
+      setDetails((d) => {
+        if (!out.ok) return { ...d, [id]: { phase: 'error', claims: [], capped: false, lines: [], linesPhase: 'error' } };
+        const built = buildSessionTranscript({ rows: saved.ok ? saved.rows : [], claims: out.claims, session: row });
+        return { ...d, [id]: { phase: 'ready', claims: built.claims, capped: out.capped, lines: built.lines, linesPhase: saved.ok ? 'ready' : 'error' } };
+      });
       if (out.ok && out.pendingUntil !== null && !again) {
         const wait = Math.max(0, out.pendingUntil - Date.now()) + 1000;
         timers.current.set(id, setTimeout(() => { timers.current.delete(id); if (alive.current) loadDetail(id, { again: true }); }, wait));

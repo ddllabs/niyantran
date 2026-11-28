@@ -643,3 +643,7 @@
 @media (max-width: 1080px), (pointer: coarse) {
   .fc-time-btn, .fc-see-btn, .fc-check { min-height: 40px; }
 }
+
+/* F428 P: the saved transcript of an opened past session. */
+.pst-transcript { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
+.pst-subhead { margin: 0; font-size: 13px; font-weight: 600; }
