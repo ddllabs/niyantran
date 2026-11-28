@@ -1,7 +1,7 @@
-# File manager: signed-in users read, but do not write, jobs and chunks (F428)
+# File manager: signed-in users read, but do not write, jobs and chunks (F429)
 
 > **Status: Living (2026-11-28).** Found and specified on 2026-11-28; not yet merged or applied to NTER. The record is
-> F428 in `docs/plans/open-work.md`.
+> F429 in `docs/plans/open-work.md`.
 
 ## Current state (read on NTER on 2026-11-28, read-only)
 
@@ -97,7 +97,7 @@ pass on it.
 - The full-chain change in `run.sh`.
 - The setup steps in `user_files_ingestion_rag.sql` and `user_files_isolation.sql`.
 - This spec.
-- F428, plus a note under F414, in `docs/plans/open-work.md`.
+- F429, plus a note under F414, in `docs/plans/open-work.md`.
 
 ## Exclusions and follow-ups
 

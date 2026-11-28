@@ -1,4 +1,4 @@
--- F428: signed-in users read, but do not write, the file-manager job and chunk tables. Disposable fixture.
+-- F429: signed-in users read, but do not write, the file-manager job and chunk tables. Disposable fixture.
 -- run.sh's chain: file_manager_credit_fixes' chain (F411 schema, F412 grants, the credit stand-ins, F413), then
 -- 20261128180000_file_manager_write_grants, all migrations as a non-superuser.
 -- Spec: docs/specs/2026-11-28-file-manager-write-grants.md.

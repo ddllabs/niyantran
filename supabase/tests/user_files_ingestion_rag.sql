@@ -63,7 +63,7 @@ BEGIN
 
   -- 2. Explicitly request AI indexing. The job is written as service_role, standing in for
   -- user_file_enqueue_indexing's own (SECURITY DEFINER) write: that function refuses while the billing flag is off, and
-  -- since F428 a signed-in user may not insert a job row directly (file_manager_write_grants.sql checks that).
+  -- since F429 a signed-in user may not insert a job row directly (file_manager_write_grants.sql checks that).
   RESET ROLE;
   SET LOCAL ROLE service_role;
   INSERT INTO public.user_file_jobs (file_id, user_id, status, step)
