@@ -39,8 +39,8 @@ describe('structure and accessibility', () => {
     const html = view();
     expect(html).toMatch(/<section[^>]*class="pst"[^>]*aria-labelledby="pst-heading"/);
     expect(html).toMatch(/<h3[^>]*id="pst-heading"[^>]*tabindex="-1"[^>]*>Past sessions<\/h3>/);
-    expect(text(html)).toContain('no transcript is stored');
-    expect(html.match(/no transcript is stored/g)).toHaveLength(1);
+    expect(text(html)).toContain('older ones keep their verdicts only');
+    expect(html.match(/older ones keep their verdicts only/g)).toHaveLength(1);
     expect(html).toMatch(/role="status"[^>]*aria-live="polite"|aria-live="polite"[^>]*role="status"/);
   });
   it('rows are buttons with aria-expanded that control their detail', () => {

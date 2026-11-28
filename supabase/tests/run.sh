@@ -304,6 +304,13 @@ chain() {
     factcheck_refund_usage)
       chain factcheck_video_remove_refund
       FILES+=("$(as_non_superuser 20261124090000_factcheck_refund_usage.sql)") ;;
+    # F428: saved transcript lines of a fact-check session. The refund-usage chain, the 20 and 30 minute lengths (no other chain
+    # entry applies them after the admin and refund migrations; the lines cap is tested at 30), then the lines migration as a
+    # non-superuser. The vacuity check drops the last: the table and function are missing and the fixture fails.
+    factcheck_lines)
+      chain factcheck_refund_usage
+      FILES+=("$(as_non_superuser 20261120090000_factcheck_session_lengths_20_30.sql)"
+              "$(as_non_superuser 20261129100000_factcheck_lines.sql)") ;;
     persona_global)
       chain persona_prompts
       FILES+=("$(as_non_superuser 20261027192031_persona_global_rollout.sql)") ;;

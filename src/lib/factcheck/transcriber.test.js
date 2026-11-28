@@ -38,4 +38,10 @@ describe('createTranscriber', () => {
     expect(out.stored).toBe(true);
     expect(client.transcribe).toHaveBeenCalledWith(expect.objectContaining({ pieceNo: 3, posStartS: 1, posEndS: 12 }));
   });
+
+  it('passes startMs, overlapMs and videoS to the client (F428)', async () => {
+    const client = { transcribe: vi.fn(async () => ({ seq: 2, text: 'a', seconds_left: 5 })) };
+    await createTranscriber(client).transcribe({ seq: 2, wav, startMs: 9000, overlapMs: 1000, videoS: 12.5 }, 's');
+    expect(client.transcribe).toHaveBeenCalledWith(expect.objectContaining({ startMs: 9000, overlapMs: 1000, videoS: 12.5 }));
+  });
 });
