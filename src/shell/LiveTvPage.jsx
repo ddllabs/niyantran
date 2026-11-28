@@ -54,6 +54,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [isMuted, setIsMuted] = useState(true);
   const nextEmbedMuted = useRef(true); // the mute a NEW embed mounts with; a mute toggle never rebuilds a mounted one
   const [streamError, setStreamError] = useState(false);
+  const [hlsPlayedKey, setHlsPlayedKey] = useState(null); // the <video> key that has started playing (the OFFLINE hint goes quiet)
   const [reloadKey, setReloadKey] = useState(0);
   // F377: the live video YouTube data reported for a channel whose written video is not live. `lookupLive` is
   // what the per-channel lookup said; `liveSwitch` is the video live mode plays instead of the written one. The
@@ -268,7 +269,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // A channel the server says plays only on YouTube mounts no player: the area shows a card with the way out.
   const hlsMode = playbackMode === 'live' && activeChannel?.source === 'hls';
   const hlsSrc = hlsMode && typeof activeChannel.hlsUrl === 'string' ? activeChannel.hlsUrl : '';
-  const hlsOffline = hlsMode && (activeChannel.status === 'offline' || !hlsSrc); // the server's playlist check said so
+  const hlsNoSrc = hlsMode && !hlsSrc; // nothing to attach
+  // The server's playlist check said offline. Only a hint: the player still tries, and only a player failure shows the card.
+  const hlsHintOffline = hlsMode && activeChannel.status === 'offline';
   const ytOnly = playbackMode === 'live' && !hlsMode && activeChannel?.playsOnYouTubeOnly === true;
 
   // What the list says about who is live is a hint: believed while it is young and while this channel's own lookup
@@ -458,9 +461,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   });
   // F425: the HLS player is always called (same hooks every render); it attaches the stream only while an HLS
   // channel plays. A failure while playing (any code) shows the offline card.
-  const hlsPlayer = useHlsPlayer(hlsMode && isPlaying && !hlsOffline && !streamError, {
+  // `open` is part of it: the shell keeps this page mounted while Live TV is closed, the <video> is gone then, and
+  // the stream must not keep loading into it; it attaches again when the page opens with a new <video>.
+  const hlsPlayer = useHlsPlayer(open && hlsMode && isPlaying && !hlsNoSrc && !streamError, {
     src: hlsSrc,
-    mountKey: reloadKey,
+    mountKey: frameKey,
+    onPlaying: () => setHlsPlayedKey(frameKeyRef.current),
     onMutedChange: (m) => { nextEmbedMuted.current = m; setIsMuted(m); },
     onError: () => setStreamError(true),
   });
@@ -552,10 +558,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const writtenRefused = Boolean(activeChannel) && isRefused(embedVideoId(activeChannel.embedUrl));
   const refusedCode = refusedMap.get(refusedLiveId || embedVideoId(activeChannel?.embedUrl))?.code || 150;
   // The video on screen was refused while a session ran on it: it stays, and the user is told.
-  const stoppedPlaying = playbackMode === 'live' && heldBySession && computedRefused.has(factCheckVideoId);
+  const hlsDown = hlsMode && (streamError || hlsNoSrc);
+  // The video on screen stopped while a session ran on it (a YouTube refusal, or the official stream failing).
+  const stoppedPlaying = playbackMode === 'live' && heldBySession && (computedRefused.has(factCheckVideoId) || hlsDown);
   const channelCard = noVideoYet ? (refusedLiveId || writtenRefused ? 'refused' : !lookupHere || Boolean(liveWanted) ? 'connecting' : lookupAuth ? 'notlive' : 'unknown') : null;
   const latestUpload = lookupAuth && videosOwner === activeChannel?.id ? videos.find((v) => !v.isLive && !v.isUpcoming) || null : null;
-  const hlsDown = hlsMode && (streamError || hlsOffline);
   const nothingPlaying = Boolean(channelCard) || linkBlocked || ytOnly || hlsDown;
   useEffect(() => {
     if (channelCard !== 'connecting') { setConnectingLong(false); return undefined; }
@@ -627,7 +634,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // F366: the panel is open by default and shows an idle state; the start screen opens only when the user
   // presses its entry button (nothing here asks the controller to do anything on its own).
-  const playable = isPlaying && !streamError && !hlsOffline && !ytOnly;
+  const playable = isPlaying && !streamError && !hlsNoSrc && !ytOnly;
 
   // F366: "See why" on the latest-claim strip asks the panel to show that claim's card (the token makes a
   // second press on the same claim count).
@@ -757,8 +764,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               </div>
             ) : hlsDown ? (
               <div className="ltv-offline-card" role="alert">
-                <h4>{streamError ? "The stream isn't answering" : `${activeChannel?.name} isn't streaming right now`}</h4>
-                <p>{streamError ? `${activeChannel?.name}'s official stream did not respond.` : 'The official stream is not available at the moment.'}</p>
+                <h4>{streamError && !hlsHintOffline ? "The stream isn't answering" : `${activeChannel?.name} isn't streaming right now`}</h4>
+                <p>{streamError && !hlsHintOffline ? `${activeChannel?.name}'s official stream did not respond.` : 'The official stream is not available at the moment.'}</p>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
                   <a href={activeChannel?.channelUrl || 'https://www.youtube.com'} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     Watch on YouTube ↗
@@ -916,7 +923,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               <h3 tabIndex={-1} ref={titleRef}>{programTitle}</h3>
               <div className="ltv-np-badges">
               {playbackMode === 'live' ? (
-                streamError || hlsOffline ? (
+                streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? (
                   <span className="ltv-offline-badge">
                     <span className="ltv-offline-dot" /> OFFLINE
                   </span>

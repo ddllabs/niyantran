@@ -1,7 +1,7 @@
 // B6: the channel data. The 14 curated channels are unchanged; the added channels are only those verified
 // against YouTube itself, each with a real channel id and at least one of the client's lists.
-import { describe, expect, it } from 'vitest';
-import { YOUTUBE_SOURCES, LIVE_TV_LISTS, getLiveTvChannels } from '../../server/liveTvApi.mjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { YOUTUBE_SOURCES, LIVE_TV_LISTS, getLiveTvChannels, setHlsFetch, clearCache } from '../../server/liveTvApi.mjs';
 import { ADDED_CHANNELS, LIST_CATEGORY } from '../../server/liveTvChannels.mjs';
 import { TABS } from '../desks/tabs.js';
 
@@ -125,6 +125,8 @@ describe('list notes', () => {
 });
 
 describe('the channel list response', () => {
+  beforeEach(() => { clearCache(); setHlsFetch(async () => new Response('#EXTM3U\n', { status: 200 })); });
+  afterEach(() => { setHlsFetch(null); clearCache(); });
   it('carries the ten lists and, for a channel, only what the page reads', async () => {
     const res = await getLiveTvChannels();
     expect(res.lists).toEqual(LIVE_TV_LISTS);

@@ -121,13 +121,78 @@ describe('an HLS channel (Sansad TV)', () => {
     expect(textOf(all(out).find((e) => e.props?.className === 'ltv-np-credit'))).toBe('Source: Sansad TV via NIC webcast');
   });
 
-  it('an offline channel shows the offline card with the YouTube channel link, no video, no stream attach', async () => {
-    const out = await open([hlsChannel({ status: 'offline' })]);
+  it('a channel the server lists as offline still tries the stream: a video, an attached player, a quiet OFFLINE badge until it plays', async () => {
+    let out = await open([hlsChannel({ status: 'offline' })]);
+    expect(byType(out, 'video')).toBeTruthy();
+    expect(h.hlsActive).toBe(true);
+    expect(textOf(out)).not.toContain("isn't streaming right now");
+    const badge = () => all(out).find((e) => e.props?.className === 'ltv-offline-badge');
+    expect(badge()).toBeTruthy();
+    h.hlsOpts.onPlaying(); // the stream played after all
+    out = render();
+    expect(badge()).toBeUndefined();
+    expect(byType(out, 'video')).toBeTruthy();
+  });
+
+  it('after a player failure on a channel listed offline, the card says it is not streaming, and Try again attaches again even though the list still says offline', async () => {
+    let out = await open([hlsChannel({ status: 'offline' })]);
+    h.hlsOpts.onError('hls-fatal');
+    out = render();
     expect(textOf(out)).toContain("Sansad TV 1 · Lok Sabha isn't streaming right now");
     expect(link(out, 'Watch on YouTube').props.href).toBe('https://www.youtube.com/@sansadtv');
     expect(byType(out, 'video')).toBeUndefined();
     expect(h.hlsActive).toBe(false);
-    expect(button(out, 'Pause Playback')).toBeUndefined();
+    button(out, 'Try again').props.onClick();
+    await flush();
+    out = render();
+    expect(byType(out, 'video')).toBeTruthy();
+    expect(h.hlsActive).toBe(true);
+  });
+
+  it('a channel with no stream address shows the offline card and attaches nothing', async () => {
+    const out = await open([hlsChannel({ hlsUrl: undefined })]);
+    expect(textOf(out)).toContain("isn't streaming right now");
+    expect(byType(out, 'video')).toBeUndefined();
+    expect(h.hlsActive).toBe(false);
+  });
+
+  it('the stream is attached only while Live TV is open: closing detaches it, reopening attaches it with the <video>\'s key', async () => {
+    let out = await open([hlsChannel()]);
+    expect(h.hlsActive).toBe(true);
+    const key = h.hlsOpts.mountKey;
+    expect(key).toBe(byType(out, 'video').key);
+    out = harness.render(LiveTvPage, { open: false, onClose() {} });
+    expect(out).toBeNull();
+    expect(h.hlsActive).toBe(false);
+    out = render();
+    expect(h.hlsActive).toBe(true);
+    expect(byType(out, 'video')).toBeTruthy();
+  });
+
+  it('Reload Feed changes the key the player attaches under, with the <video>\'s key', async () => {
+    let out = await open([hlsChannel()]);
+    const before = h.hlsOpts.mountKey;
+    button(out, 'Reload Live Feed').props.onClick();
+    await flush();
+    out = render();
+    expect(h.hlsOpts.mountKey).not.toBe(before);
+    expect(h.hlsOpts.mountKey).toBe(byType(out, 'video').key);
+  });
+
+  it('a stream failure during a running fact-check shows the "stopped playing" notice; a healthy stream does not', async () => {
+    let out = await open([hlsChannel()]);
+    h.fcView = { session: { status: 'running' } }; // the session starts on the stream that is playing
+    out = render();
+    expect(textOf(out)).not.toContain('This video stopped playing here');
+    h.hlsOpts.onError('hls-fatal');
+    out = render();
+    expect(textOf(out)).toContain('This video stopped playing here. End the fact-check to get unused minutes back.');
+  });
+
+  it('the stopped-playing notice is not shown for a failed stream when no session is running', async () => {
+    await open([hlsChannel()]);
+    h.hlsOpts.onError('hls-fatal');
+    expect(textOf(render())).not.toContain('This video stopped playing here');
   });
 
   it('a fatal player error shows "The stream isn\'t answering"; Reload Feed tries again and reads the list again', async () => {

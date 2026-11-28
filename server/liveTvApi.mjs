@@ -654,11 +654,16 @@ export function normalizeYouTubeVideo(item, defaultChannelId) {
 // comes from a plain GET of the playlist, never from YouTube: 'live' when the playlist answers 200 with an HLS
 // body, 'offline' otherwise. The answer is kept 60 seconds per channel; a failure never throws.
 export const HLS_CHECK_TIMEOUT_MS = 4000;
-export const HLS_STATUS_TTL_MS = 60 * 1000;
+export const HLS_STATUS_TTL_MS = 60 * 1000; // a 'live' answer
+export const HLS_OFFLINE_TTL_MS = 15 * 1000; // an 'offline' answer is read again sooner: the stream may come back
 const hlsInFlight = new Map();
 let hlsFetchImpl = null;
 
-/** Tests give the playlist check its own fetch; null (or no argument) goes back to the global fetch. */
+/**
+ * Tests give the playlist check its own fetch; null (or no argument) goes back to the global fetch.
+ * Under Vitest (process.env.VITEST) with no fetch given, the check answers 'offline' without any network call, so a
+ * test that forgets to inject one never reaches the real NIC playlists.
+ */
 export function setHlsFetch(fn) {
   hlsFetchImpl = typeof fn === 'function' ? fn : null;
 }
@@ -666,6 +671,7 @@ export function setHlsFetch(fn) {
 export const isHlsChannel = (c) => c?.source === 'hls';
 
 async function checkHlsPlaylist(channel) {
+  if (!hlsFetchImpl && process.env.VITEST) return 'offline';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), HLS_CHECK_TIMEOUT_MS);
   try {
@@ -691,7 +697,7 @@ export async function hlsStatusOf(channel) {
   if (hit && hit.isFresh) return hit.data;
   const open = hlsInFlight.get(channel.id);
   if (open) return open;
-  const run = checkHlsPlaylist(channel).then((status) => { setCached(key, status, HLS_STATUS_TTL_MS); return status; });
+  const run = checkHlsPlaylist(channel).then((status) => { setCached(key, status, status === 'live' ? HLS_STATUS_TTL_MS : HLS_OFFLINE_TTL_MS); return status; });
   hlsInFlight.set(channel.id, run);
   try {
     return await run;
@@ -1044,7 +1050,11 @@ function toListEntry(c) {
 export async function getLiveTvChannels(options = {}) {
   const category = (options.category || 'ALL').toUpperCase();
   const enabledChannels = YOUTUBE_SOURCES.filter((c) => c.enabled !== false);
-  const found = await fetchLiveChannelIds(enabledChannels);
+  // The playlist checks and the YouTube batched check run together; neither throws.
+  const [found, hlsEntries] = await Promise.all([
+    fetchLiveChannelIds(enabledChannels).catch(() => null),
+    Promise.all(enabledChannels.filter(isHlsChannel).map(async (c) => [c.id, await hlsStatusOf(c)])),
+  ]);
   const liveIds = new Set(found?.liveIds || []);
   const hints = found?.hints || {};
 
@@ -1052,7 +1062,7 @@ export async function getLiveTvChannels(options = {}) {
   // plays (its defaultVideoId) is live; a live upload elsewhere on the channel does not count.
   // A channel someone opened recently may hold a live video of its own in the per-channel cache (written
   // by getLiveTvVideos from YouTube data). Read it from memory only: no request, no search.list (ADR 0009).
-  const hlsStatus = new Map(await Promise.all(enabledChannels.filter(isHlsChannel).map(async (c) => [c.id, await hlsStatusOf(c)])));
+  const hlsStatus = new Map(hlsEntries);
   let channels = enabledChannels.map((c) => {
     if (isHlsChannel(c)) return { ...c, status: hlsStatus.get(c.id) };
     if (liveIds.has(c.id)) return { ...c, status: 'live', ...embeddableOf(found?.embeddable, c.defaultVideoId) };

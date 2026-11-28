@@ -8,11 +8,15 @@ vi.mock('hls.js', () => {
   class Hls {
     static isSupported() { return hlsMock.supported; }
     static Events = { ERROR: 'hlsError' };
-    constructor(config) { this.config = config; this.handlers = {}; this.destroyed = false; hlsMock.instances.push(this); }
+    static ErrorTypes = { MEDIA_ERROR: 'mediaError', NETWORK_ERROR: 'networkError' };
+    constructor(config) { this.config = config; this.handlers = {}; this.destroyed = false; this.calls = []; hlsMock.instances.push(this); }
     on(name, fn) { this.handlers[name] = fn; }
     loadSource(src) { this.src = src; }
     attachMedia(video) { this.media = video; }
     destroy() { this.destroyed = true; }
+    recoverMediaError() { this.calls.push('recoverMediaError'); }
+    swapAudioCodec() { this.calls.push('swapAudioCodec'); }
+    startLoad() { this.calls.push('startLoad'); }
   }
   return { default: Hls };
 });
@@ -42,7 +46,7 @@ beforeEach(() => {
   hlsMock.instances = []; hlsMock.supported = true;
   handlers = { onMutedChange: vi.fn(), onError: vi.fn() };
 });
-afterEach(() => { harness.refFactory = null; vi.restoreAllMocks(); });
+afterEach(() => { harness.refFactory = null; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('the hls.js path (a browser without native HLS)', () => {
   it('loads hls.js, attaches the stream with lowLatencyMode off, and plays', async () => {
@@ -65,7 +69,7 @@ describe('the hls.js path (a browser without native HLS)', () => {
     const hls = hlsMock.instances[0];
     hls.handlers.hlsError('hlsError', { fatal: false });
     expect(handlers.onError).not.toHaveBeenCalled();
-    hls.handlers.hlsError('hlsError', { fatal: true, type: 'networkError' });
+    hls.handlers.hlsError('hlsError', { fatal: true, type: 'otherError' });
     expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
   });
 
@@ -144,6 +148,134 @@ describe('hls.js first, the browser\'s own HLS only as the fallback', () => {
     expect(video.removeAttribute).toHaveBeenCalledWith('src');
     expect(video.load).toHaveBeenCalled();
     expect(video.listeners.error.size).toBe(0);
+  });
+});
+
+const fatal = (hls, type) => hls.handlers.hlsError('hlsError', { fatal: true, type });
+
+describe('fatal error recovery', () => {
+  it('a fatal media error calls recoverMediaError; a second soon after swaps the audio codec first; a third is reported', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    fatal(hls, 'mediaError');
+    expect(hls.calls).toEqual(['recoverMediaError']);
+    fatal(hls, 'mediaError');
+    expect(hls.calls).toEqual(['recoverMediaError', 'swapAudioCodec', 'recoverMediaError']);
+    expect(handlers.onError).not.toHaveBeenCalled();
+    fatal(hls, 'mediaError');
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+    expect(hls.calls).toHaveLength(3);
+  });
+
+  it('a fatal network error calls startLoad after 2 s, then 5 s, and is reported on the third', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    vi.useFakeTimers();
+    fatal(hls, 'networkError');
+    vi.advanceTimersByTime(1999);
+    expect(hls.calls).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(hls.calls).toEqual(['startLoad']);
+    fatal(hls, 'networkError');
+    vi.advanceTimersByTime(4999);
+    expect(hls.calls).toEqual(['startLoad']);
+    vi.advanceTimersByTime(1);
+    expect(hls.calls).toEqual(['startLoad', 'startLoad']);
+    expect(handlers.onError).not.toHaveBeenCalled();
+    fatal(hls, 'networkError');
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+  });
+
+  it('failures far apart in time are not counted together', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    vi.useFakeTimers();
+    for (let i = 0; i < 4; i += 1) { fatal(hls, 'mediaError'); vi.advanceTimersByTime(60000); }
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+
+  it('a pending network retry is cancelled when the player is torn down', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    vi.useFakeTimers();
+    fatal(hls, 'networkError');
+    harness.unmount();
+    vi.advanceTimersByTime(10000);
+    expect(hls.calls).toEqual([]);
+  });
+});
+
+describe('a blocked start with sound', () => {
+  it('mutes the video, plays again, and reports the mute', async () => {
+    const video = fakeVideo(); video.muted = false; harness.refFactory = () => video;
+    video.play = vi.fn()
+      .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' })))
+      .mockImplementation(() => Promise.resolve());
+    hook(true);
+    await flush();
+    expect(video.muted).toBe(true);
+    expect(video.play).toHaveBeenCalledTimes(2);
+    expect(handlers.onMutedChange).toHaveBeenCalledWith(true);
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+  it('does nothing extra for another play() failure', async () => {
+    const video = fakeVideo(); video.muted = false; harness.refFactory = () => video;
+    video.play = vi.fn(() => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    hook(true);
+    await flush();
+    expect(video.muted).toBe(false);
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('closing and reopening the page', () => {
+  it('inactive destroys the instance; active again with a new <video> attaches a new one to it', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    await flush();
+    const first = hlsMock.instances[0];
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: false }); // closed
+    expect(first.destroyed).toBe(true);
+    const video2 = fakeVideo();
+    player.mediaRef.current = video2; // the reopened page mounts a new <video>
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: true });
+    await flush();
+    expect(hlsMock.instances).toHaveLength(2);
+    expect(hlsMock.instances[1].media).toBe(video2);
+  });
+
+  it('attaches again when the element changes while everything else stays the same', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    await flush();
+    const first = hlsMock.instances[0];
+    const video2 = fakeVideo();
+    player.mediaRef.current = video2;
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: true });
+    await flush();
+    expect(first.destroyed).toBe(true);
+    expect(hlsMock.instances).toHaveLength(2);
+    expect(hlsMock.instances[1].media).toBe(video2);
+  });
+
+  it('reports playing once the video plays, and not after teardown', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const onPlaying = vi.fn();
+    hook(true, { onPlaying });
+    await flush();
+    video.emit('playing');
+    expect(onPlaying).toHaveBeenCalledTimes(1);
+    harness.unmount();
+    video.emit('playing');
+    expect(onPlaying).toHaveBeenCalledTimes(1);
   });
 });
 

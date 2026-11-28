@@ -6,6 +6,7 @@ import {
   YOUTUBE_SOURCES,
   HLS_CHECK_TIMEOUT_MS,
   HLS_STATUS_TTL_MS,
+  HLS_OFFLINE_TTL_MS,
   clearCache,
   fetchYouTubeChannelVideos,
   getLiveTvChannels,
@@ -218,6 +219,47 @@ describe('the playlist check', () => {
     const res = await getLiveTvChannels();
     expect(hlsCalls).toHaveLength(4);
     expect(byId(res, 'sansad-tv').status).toBe('offline');
+  });
+
+  it('keeps an offline answer only 15 seconds, much shorter than a live one', async () => {
+    vi.useFakeTimers();
+    answerWith(() => new Response('', { status: 503 }));
+    await getLiveTvChannels();
+    expect(hlsCalls).toHaveLength(2);
+    expect(HLS_OFFLINE_TTL_MS).toBe(15 * 1000);
+    expect(HLS_OFFLINE_TTL_MS).toBeLessThan(HLS_STATUS_TTL_MS);
+    vi.setSystemTime(Date.now() + HLS_OFFLINE_TTL_MS - 1000);
+    await getLiveTvChannels();
+    expect(hlsCalls).toHaveLength(2);
+    vi.setSystemTime(Date.now() + 2000);
+    answerWith(playlistOk); // the stream came back
+    const res = await getLiveTvChannels();
+    expect(hlsCalls).toHaveLength(4); // asked again once the 15 s had passed
+    expect(byId(res, 'sansad-tv').status).toBe('live');
+  });
+
+  it('runs the playlist checks and the YouTube batched check together, not one after the other', async () => {
+    const order = [];
+    const releases = [];
+    answerWith(() => new Promise((resolve) => { order.push('hls-started'); releases.push(() => resolve(playlistOk())); }));
+    vi.stubGlobal('fetch', vi.fn(async (url) => { order.push('youtube-started'); youtubeCalls.push(String(url)); return new Response('{"items":[]}', { status: 200 }); }));
+    const pending = getLiveTvChannels();
+    await new Promise((r) => setTimeout(r, 20)); // the playlist answer is still held back
+    expect(order).toContain('hls-started');
+    expect(order).toContain('youtube-started'); // sequential code would not have reached YouTube yet
+    releases.forEach((r) => r());
+    const res = await pending;
+    expect(res.ok).toBe(true);
+  });
+
+  it('under Vitest with no fetch given, answers offline and makes no network call', async () => {
+    setHlsFetch(null);
+    const globalFetch = vi.fn(async () => new Response('#EXTM3U\n', { status: 200 }));
+    vi.stubGlobal('fetch', globalFetch);
+    const res = await getLiveTvChannels();
+    expect(byId(res, 'sansad-tv').status).toBe('offline');
+    expect(byId(res, 'sansad-tv-2').status).toBe('offline');
+    expect(youtubeCalls.concat(globalFetch.mock.calls.map((c) => String(c[0]))).filter((u) => /nic\.in/.test(u))).toEqual([]);
   });
 
   it('shares one check between callers that arrive together', async () => {
