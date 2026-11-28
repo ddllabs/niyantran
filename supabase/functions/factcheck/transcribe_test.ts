@@ -287,3 +287,157 @@ Deno.test('real response shape: the scribe fixture gives its text and its report
   assertEquals(json.text, fx.text.trim());
   assertEquals(h.logRows[0].cost_usd, fx.usage.cost);
 });
+
+// ---- saved lines (F428) ----------------------------------------------------------------------
+
+const lineCalls = (h: ReturnType<typeof harness>) => h.rpcCalls.filter((c) => c.name === 'factcheck_line_store');
+
+Deno.test('a line is saved with exact arguments when start_ms is valid, and the answer says saved: true', async () => {
+  const h = harness();
+  const res = await handleFactcheck(
+    transcribeRequest(wav({ seconds: 8 }), { seq: '12', start_ms: '90000', overlap_ms: '1500', video_s: '123.456' }),
+    h.deps,
+  );
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { seq: 12, text: 'नमस्ते दर्शकों', seconds_left: 240, saved: true });
+  assertEquals(lineCalls(h), [{
+    name: 'factcheck_line_store',
+    args: {
+      p_user: USER,
+      p_session: SESSION,
+      p_seq: 12,
+      p_start_ms: 90000,
+      p_overlap_ms: 1500,
+      p_video_s: 123.456,
+      p_text: 'नमस्ते दर्शकों',
+    },
+  }]);
+  assertEquals(h.events.indexOf('fetch:transcribe') < h.events.indexOf('rpc:factcheck_line_store'), true);
+});
+
+Deno.test('a missing or malformed overlap_ms stores 0 and a missing or malformed video_s stores null', async () => {
+  for (const overlap of [undefined, '', 'abc', '-1', '1.5', '123456']) {
+    for (const video of [undefined, '', 'abc', '-3', '1.2345', '1e3']) {
+      const h = harness();
+      const fields: Record<string, string> = { start_ms: '500' };
+      if (overlap !== undefined) fields.overlap_ms = overlap;
+      if (video !== undefined) fields.video_s = video;
+      const json = await (await handleFactcheck(transcribeRequest(wav(), fields), h.deps)).json();
+      assertEquals(json.saved, true, `${overlap} ${video}`);
+      const args = lineCalls(h)[0].args;
+      assertEquals([args.p_overlap_ms, args.p_video_s], [0, null], `${overlap} ${video}`);
+    }
+  }
+});
+
+Deno.test('a missing or malformed start_ms saves nothing and the transcription is unchanged', async () => {
+  for (const start of [undefined, '', 'abc', '-5', '1.5', '123456789', ' 12']) {
+    const h = harness();
+    const fields: Record<string, string> = { overlap_ms: '100', video_s: '5' };
+    if (start !== undefined) fields.start_ms = start;
+    const res = await handleFactcheck(transcribeRequest(wav(), fields), h.deps);
+    assertEquals(res.status, 200, String(start));
+    assertEquals((await res.json()).text, 'नमस्ते दर्शकों', String(start));
+    assertEquals(lineCalls(h), [], String(start));
+  }
+});
+
+Deno.test('a silent or short piece never calls the store and says saved: false', async () => {
+  for (const file of [wav({ samples: new Int16Array(32000) }), wav({ samples: tone(4800, 12000) })]) {
+    const h = harness();
+    const res = await handleFactcheck(transcribeRequest(file, { start_ms: '1000' }), h.deps);
+    assertEquals(await res.json(), { seq: 3, text: '', seconds_left: 240, saved: false });
+    assertEquals(lineCalls(h), []);
+  }
+});
+
+Deno.test('a provider reply with empty text never calls the store', async () => {
+  const h = harness();
+  h.models.transcribe = () => ({ text: '   ' });
+  const json = await (await handleFactcheck(transcribeRequest(wav(), { start_ms: '1000' }), h.deps)).json();
+  assertEquals([json.text, json.saved], ['', false]);
+  assertEquals(lineCalls(h), []);
+});
+
+Deno.test('a failing, throwing, missing or refusing store function still returns 200 with the text and saved: false', async () => {
+  const cases: [string, (h: ReturnType<typeof harness>) => void][] = [
+    ['rpc error', (h) => (h.rpcResult.factcheck_line_store = { data: null, error: { message: 'boom' } })],
+    [
+      'PGRST202',
+      (h) => (h.rpcResult.factcheck_line_store = {
+        data: null,
+        error: { code: 'PGRST202', message: 'Could not find the function public.factcheck_line_store' },
+      }),
+    ],
+    [
+      'function does not exist',
+      (h) => (h.rpcResult.factcheck_line_store = {
+        data: null,
+        error: { code: '42883', message: 'function public.factcheck_line_store does not exist' },
+      }),
+    ],
+    ['thrown', (h) => (h.rpcImpl.factcheck_line_store = () => {
+      throw new Error('db down');
+    })],
+    ['not ok', (h) => (h.rpcResult.factcheck_line_store = { data: { ok: false, reason: 'full' }, error: null })],
+    ['ok is truthy but not true', (h) => (h.rpcResult.factcheck_line_store = { data: { ok: 'yes' }, error: null })],
+    ['no data', (h) => (h.rpcResult.factcheck_line_store = { data: null, error: null })],
+    ['undefined result', (h) => delete (h.rpcResult as Record<string, unknown>).factcheck_line_store],
+  ];
+  for (const [why, set] of cases) {
+    const h = harness();
+    set(h);
+    const res = await handleFactcheck(transcribeRequest(wav(), { start_ms: '1000' }), h.deps);
+    assertEquals(res.status, 200, why);
+    assertEquals(await res.json(), { seq: 3, text: 'नमस्ते दर्शकों', seconds_left: 240, saved: false }, why);
+  }
+});
+
+Deno.test('a rejected store promise is also saved: false', async () => {
+  const h = harness();
+  const inner = h.deps.rpc;
+  h.deps.rpc = (name, args) => name === 'factcheck_line_store' ? Promise.reject(new Error('x')) : inner(name, args);
+  const res = await handleFactcheck(transcribeRequest(wav(), { start_ms: '1000' }), h.deps);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).saved, false);
+});
+
+Deno.test('with a shared position too, both stores are called, each answer field reports its own result', async () => {
+  const h = harness();
+  const res = await handleFactcheck(
+    transcribeRequest(wav({ seconds: 10 }), {
+      start_ms: '1000',
+      piece_no: '4',
+      pos_start_s: '100',
+      pos_end_s: '110',
+    }),
+    h.deps,
+  );
+  assertEquals(await res.json(), { seq: 3, text: 'नमस्ते दर्शकों', seconds_left: 240, stored: true, saved: true });
+  assertEquals(h.rpcCalls.map((c) => c.name).sort(), [
+    'factcheck_line_store',
+    'factcheck_piece_store',
+    'factcheck_touch',
+  ]);
+  // A failing line store does not touch the shared piece's result, and the other way round.
+  const a = harness();
+  a.rpcResult.factcheck_line_store = { data: null, error: { message: 'x' } };
+  const ja = await (await handleFactcheck(
+    transcribeRequest(wav({ seconds: 10 }), { start_ms: '1', piece_no: '4', pos_start_s: '100', pos_end_s: '110' }),
+    a.deps,
+  )).json();
+  assertEquals([ja.stored, ja.saved], [true, false]);
+  const b = harness();
+  b.rpcResult.factcheck_piece_store = { data: { ok: false }, error: null };
+  const jb = await (await handleFactcheck(
+    transcribeRequest(wav({ seconds: 10 }), { start_ms: '1', piece_no: '4', pos_start_s: '100', pos_end_s: '110' }),
+    b.deps,
+  )).json();
+  assertEquals([jb.stored, jb.saved], [false, true]);
+});
+
+Deno.test('the saved text never reaches the logs', async () => {
+  const h = harness();
+  await handleFactcheck(transcribeRequest(wav(), { start_ms: '1000' }), h.deps);
+  assertEquals(JSON.stringify(h.logRows).includes('नमस्ते'), false);
+});
