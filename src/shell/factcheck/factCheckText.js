@@ -295,7 +295,7 @@ export function recheckPriceChangedText(price) {
 // F360: "Past sessions" on the Live TV page. Server error text is never shown: every failure is one of these.
 export const PAST_TEXT = {
   heading: 'Past sessions',
-  intro: 'Your finished fact-check sessions. A live-stream session keeps its verdicts only; no transcript is stored.',
+  intro: 'Your finished fact-check sessions. Newer sessions also keep their transcript; older ones keep their verdicts only.',
   loading: 'Loading past sessions…',
   empty: 'No past sessions yet.',
   loadError: 'Could not load your past sessions.',
