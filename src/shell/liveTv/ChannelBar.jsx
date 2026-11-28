@@ -4,7 +4,7 @@
 // On phones a "Channels" button opens the same choices as a full sheet.
 // Presentational: the page owns the playing channel and the followed list; this owns only what is open.
 import { useEffect, useRef, useState } from 'react';
-import { channelSubline } from './channelView.js';
+import { channelSubline, channelStatusKey } from './channelView.js';
 import { matchChannels, regionChips, primaryLanguage } from './channelSearch.js';
 import { trapTab } from './focusTrap.js';
 
@@ -31,7 +31,7 @@ function Tile({ ch, active, onPick, className = '' }) {
       <span className="ltv-chip-tag" style={{ background: ch.color || '#3b82f6' }}>{ch.short || ch.name.slice(0, 3)}</span>
       <span className="ltv-chip-text">
         <span className="ltv-chip-name">{ch.name}</span>
-        {sub ? <span className={`ltv-chip-status ltv-chip-status-${ch.status || 'recent'}`}>{sub}</span> : null}
+        {sub ? <span className={`ltv-chip-status ltv-chip-status-${channelStatusKey(ch)}`}>{sub}</span> : null}
       </span>
     </button>
   );
