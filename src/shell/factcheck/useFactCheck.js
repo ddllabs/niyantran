@@ -2,6 +2,7 @@
 // factCheckController.js. Uses only useState and useEffect, called unconditionally, so the hook
 // order of LiveTvPage stays the same whether the page is open or closed.
 import { useEffect, useState } from 'react';
+import { startCapture } from '../../lib/factcheck/capture.js';
 import { INITIAL_VIEW, createFactCheckController } from './factCheckController.js';
 
 /**
@@ -10,6 +11,7 @@ import { INITIAL_VIEW, createFactCheckController } from './factCheckController.j
  * getPosition  () => { positionS, playerState } | null, the player's position (recorded videos only are used)
  * seek    (seconds) => boolean, moves the player ("Re-analyze this block"); read through a holder, like getPosition
  * start   { videoId, channelId, videoKind, startPositionS, seed } for a session started now;
+ *         external: true when the video plays in its own YouTube window (F426): capture asks for another tab
  *         getStartPositionS(), when given, is read at confirm time and replaces startPositionS
  */
 export function withPosition(start) {
@@ -28,6 +30,7 @@ export function useFactCheck({ open, target, start, getPosition, seek }) {
   mover.seek = seek || null;
   const [controller] = useState(() => createFactCheckController({
     onChange: (next) => setView(next),
+    startCapture,
     getPosition: () => (source.read ? source.read() : null),
     seek: (s) => (mover.seek ? mover.seek(s) : false),
   }));
@@ -40,7 +43,7 @@ export function useFactCheck({ open, target, start, getPosition, seek }) {
 
   useEffect(() => { controller.setTarget(target); }, [target, controller]);
   // Shared results are looked up for the video that is playing, when it is a recorded one.
-  useEffect(() => { controller.setVideo({ videoId: start.videoId, videoKind: start.videoKind }); }, [start.videoId, start.videoKind, controller]);
+  useEffect(() => { controller.setVideo({ videoId: start.videoId, videoKind: start.videoKind, external: start.external === true }); }, [start.videoId, start.videoKind, start.external, controller]);
 
   const actions = {
     choose: () => controller.choose(),

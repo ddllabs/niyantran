@@ -247,6 +247,12 @@ export function playingTarget(channelId, playbackMode, videoId) {
   return channelId && videoId ? `${channelId}|${playbackMode}|${videoId}` : null;
 }
 
+/** F426: the card of a channel that plays only on YouTube, once its video was opened in a window of its own. */
+export const externalWindowText = (name) => `${name || 'The channel'} is playing in its own window. Start the fact-check and, in the browser's prompt, choose that YouTube tab with 'Also share tab audio' on.`;
+/** F426: the panel may move the video only for a recorded YouTube video playing in the page (not live, not an official stream, not the YouTube window). */
+export const canSeekVideo = ({ live, hls, external, videoId }) => !live && !hls && !external && Boolean(videoId);
+export const WINDOW_BLOCKED_TEXT = 'Your browser blocked the window';
+
 export const RECHECK_FAILED = 'The new check failed. Nothing was charged.';
 export const RECHECK_LOST = 'The answer did not arrive. The check may have finished and been charged. Press Check again to see it.';
 export const RECHECK_ALREADY = 'This verdict was already checked again. Showing that result.';
