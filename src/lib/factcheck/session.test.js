@@ -140,8 +140,8 @@ describe('transcript', () => {
     await w.start();
     await w.emit(piece(0), piece(1));
     expect(w.session.getState().transcript).toEqual([
-      { seq: 0, text: 'We are supporting the adoption', startMs: 0 },
-      { seq: 1, text: 'of the resolution passed', startMs: 11000 },
+      { seq: 0, text: 'We are supporting the adoption', startMs: 0, atMs: 1_700_000_000_000, videoS: null },
+      { seq: 1, text: 'of the resolution passed', startMs: 11000, atMs: 1_700_000_011_000, videoS: null },
     ]);
     await w.session.stop();
   });

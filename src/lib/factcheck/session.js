@@ -86,6 +86,7 @@ export function createFactCheckSession({
   function idleState(status) {
     return {
       status, sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
+      startedAt: null, videoKind: null,
       transcript: [], claims: [], silentFor: 0, skippedPieces: 0, droppedTurns: 0, budgetReached: false, shareable: false,
       final: null, endReason: null, endDetail: null, error: null,
     };
@@ -172,10 +173,10 @@ export function createFactCheckSession({
       publish();
     };
     const snapshot = () => ({
-      status, sessionId, videoId, minutesBought: minutes, creditsPerMinute, creditsHeld,
+      status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought: minutes, creditsPerMinute, creditsHeld,
       secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutes * 60 : 0),
-      transcript: lines.map(l => ({ ...l })),
-      claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources] })),
+      transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
+      claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
       skippedPieces: skipped, droppedTurns: dropped, budgetReached: noMoreChecks || noMoreExtracts, shareable, final, endReason, endDetail, error: error && { ...error },
     });
@@ -321,6 +322,15 @@ export function createFactCheckSession({
       pump();
       publish();
     }
+    // Recorded only: the sampled player position of the piece (after its overlap), else the start
+    // position plus the line time, else null. Independent of sharing.
+    function lineVideoS(seq, overlapMs, startMs) {
+      if (videoKind !== 'recorded') return null;
+      const pos = posByPiece.get(seq);
+      if (pos) return Math.round((pos.posStartS + overlapMs / 1000) * 1000) / 1000;
+      if (startPositionS !== null) return Math.round((startPositionS + startMs / 1000) * 1000) / 1000;
+      return null;
+    }
     function applyReady() {
       while (results.has(nextSeq)) {
         const { piece, text } = results.get(nextSeq);
@@ -338,7 +348,7 @@ export function createFactCheckSession({
           clean = merged.next;
         }
         const startMs = piece.startMs + (piece.overlapMs || 0);
-        if (clean) lines.push({ seq: piece.seq, text: clean, startMs });
+        if (clean) lines.push({ seq: piece.seq, text: clean, startMs, videoS: lineVideoS(piece.seq, piece.overlapMs || 0, startMs) });
         for (const turn of builder.add({ seq: piece.seq, text: clean, startMs, endMs: piece.endMs, endPauseMs: piece.endPauseMs })) {
           enqueueExtract(turn);
         }
@@ -374,6 +384,11 @@ export function createFactCheckSession({
       };
       // A turn whose pieces the server all stored is sent as a range: the server builds the text.
       const seqs = batch.flatMap(b => b.turn.seqs || []).sort((a, b) => a - b);
+      const firstLine = lines.find(l => seqs.includes(l.seq));
+      const where = {
+        lineSeqs: seqs, atMs: startedAt + turn.startMs,
+        videoS: firstLine?.videoS ?? (when.position_s === null ? null : Math.round(when.position_s * 1000) / 1000),
+      };
       const ranged = shareable && seqs.length > 0 && seqs.length <= 12
         && seqs.every((q, i) => storedSeqs.has(q) && (i === 0 || q === seqs[i - 1] + 1));
       const payload = {
@@ -386,7 +401,7 @@ export function createFactCheckSession({
         if (!dead) {
           succeeded();
           if (r && r.ledger !== undefined) ledger = r.ledger;
-          for (const c of r?.claims || []) takeClaim(c);
+          for (const c of r?.claims || []) takeClaim(c, where);
         }
       } catch (e) {
         if (!dead) {
@@ -407,7 +422,7 @@ export function createFactCheckSession({
     // Updates the claim in place. A claim that is queued, running or finished
     // keeps its state; one returned again as pending (a held claim resolved) is
     // queued for a check under the same id.
-    function takeClaim(c) {
+    function takeClaim(c, where = { lineSeqs: [], atMs: null, videoS: null }) {
       if (!c || !c.id) return;
       const old = claims.get(c.id);
       if (old && (checkQueued.has(c.id) || old.status === 'checked' || old.status === 'error')) return;
@@ -421,6 +436,7 @@ export function createFactCheckSession({
           id: c.id, quote: c.quote ?? '', claim_en: c.claim_en ?? '', claimant: c.claimant ?? null,
           reported_by: c.reported_by ?? null, kind: c.kind ?? 'claim', status: c.status,
           verdict: null, reason: null, sources: [], checked_at: null, fail_reason: null,
+          lineSeqs: [...where.lineSeqs], atMs: where.atMs, videoS: where.videoS,
         });
       }
       if (c.status === 'pending' && !noMoreChecks) {
