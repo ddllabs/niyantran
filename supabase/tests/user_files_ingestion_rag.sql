@@ -61,10 +61,16 @@ BEGIN
     SELECT COUNT(*) INTO v_shared_chunk_count_before FROM public.document_chunks;
   END IF;
 
-  -- 2. Explicitly request AI indexing
+  -- 2. Explicitly request AI indexing. The job is written as service_role, standing in for
+  -- user_file_enqueue_indexing's own (SECURITY DEFINER) write: that function refuses while the billing flag is off, and
+  -- since F426 a signed-in user may not insert a job row directly (file_manager_write_grants.sql checks that).
+  RESET ROLE;
+  SET LOCAL ROLE service_role;
   INSERT INTO public.user_file_jobs (file_id, user_id, status, step)
   VALUES (v_file_id, v_user_a, 'queued', 'ocr')
   RETURNING id INTO v_job_id;
+  RESET ROLE;
+  SET LOCAL ROLE authenticated;
 
   UPDATE public.user_files
   SET index_status = 'indexing_queued'
