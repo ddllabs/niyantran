@@ -33,12 +33,16 @@ export function formatClockTime(epochMs, timeZone = undefined) {
   }
 }
 
-/** 'IST' for Asia/Kolkata (and its old name Asia/Calcutta), else the short name Intl gives; '' for a bad zone. */
-export function zoneLabel(timeZone = undefined) {
+/**
+ * 'IST' for Asia/Kolkata (and its old name Asia/Calcutta), else the short name Intl gives; '' for a bad zone. `atMs`
+ * is the moment the label is for (the session's time, so a zone's summer or winter name is the one in force then);
+ * today when omitted or not a number.
+ */
+export function zoneLabel(timeZone = undefined, atMs = undefined) {
   try {
     const zone = timeZone || new Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (IST_ZONES.has(zone)) return 'IST';
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(new Date());
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(new Date(num(atMs) ?? Date.now()));
     return parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
   } catch {
     return '';
@@ -54,6 +58,15 @@ export function lineTime(line, { kind = null, timeZone = undefined } = {}) {
   return { label: startMs === null ? '' : formatVideoTime(startMs / 1000), seconds: null };
 }
 
+/**
+ * True when a non-live line's label is a position from the start of the SESSION (startMs) because the line has no
+ * video time (videoS): such a label is not a video time and exports mark it. False for live lines (a clock time) and
+ * for a line with no time at all.
+ */
+export function isSessionTime(line, { kind = null, timeZone = undefined } = {}) {
+  return kind !== 'live' && num(line?.videoS) === null && lineTime(line, { kind, timeZone }).label !== '';
+}
+
 /** { label, seconds } of a claim; the same shape as lineTime. A recorded claim without videoS falls back to position_s. */
 export function claimTime(claim, { kind = null, timeZone = undefined } = {}) {
   if (kind === 'live') return { label: formatClockTime(claim?.atMs, timeZone), seconds: null };
@@ -65,13 +78,21 @@ const clusters = (s) => (typeof Intl !== 'undefined' && Intl.Segmenter
   ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), (x) => ({ text: x.segment, start: x.index }))
   : (() => { let at = 0; return Array.from(s, (ch) => { const c = { text: ch, start: at }; at += ch.length; return c; }); })());
 
-/** Lower-cased, NFC, runs of white space as one space, trimmed. */
-const fold = (s) => String(s ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+/**
+ * Lower-cased text with the differences a transcript engine makes invisible removed: ZWJ and ZWNJ (U+200D, U+200C)
+ * dropped, curly single quotes and apostrophes folded to ' and curly double quotes to ". Each replacement is one
+ * UTF-16 unit or none, so quoteRange can map indices back to the original.
+ */
+const canon = (s) => s.replace(/[\u200C\u200D]/g, '').replace(/[\u2018\u2019\u201A\u201B]/g, "'").replace(/[\u201C\u201D\u201E\u201F]/g, '"');
+
+/** Lower-cased, NFC, ZWJ/ZWNJ dropped, quotes straightened, runs of white space as one space, trimmed. */
+const fold = (s) => canon(String(s ?? '').normalize('NFC').toLowerCase()).replace(/\s+/g, ' ').trim();
 
 /**
  * Where `quote` sits in `text`, case and white space blind: { start, end } as indices into the ORIGINAL string (a
  * match that begins or ends inside a character cluster, such as a Devanagari conjunct, is widened to the cluster),
- * or null. Text is compared as NFC, so a composed and a decomposed form of a letter match.
+ * or null. Text is compared as NFC, so a composed and a decomposed form of a letter match; ZWJ and ZWNJ and the curly or
+ * straight form of a quote or apostrophe do not matter.
  */
 export function quoteRange(text, quote) {
   const q = fold(quote);
@@ -86,7 +107,7 @@ export function quoteRange(text, quote) {
       from.push({ start: c.start, end });
       continue;
     }
-    for (const unit of c.text.normalize('NFC').toLowerCase()) {
+    for (const unit of canon(c.text.normalize('NFC').toLowerCase())) {
       for (let i = 0; i < unit.length; i += 1) { folded.push(unit[i]); from.push({ start: c.start, end }); }
     }
   }
@@ -121,21 +142,36 @@ const srtStamp = (seconds) => {
 };
 const MAX_CUE_S = 7;
 const LAST_CUE_S = 4;
+const MIN_CUE_S = 1;
 const INTRO_CUE_S = 3;
 
 /**
- * SubRip text for a transcript. Recorded: cue start = videoS (else startMs / 1000). Live: cue start = startMs / 1000
- * and a first cue states the real start time and day. A cue ends where the next begins, at most 7 s after its own
- * start; the last lasts 4 s; an end is never before its start. Empty lines are skipped.
+ * SubRip text for a transcript. Rules:
+ * - Start of a cue. Recorded: videoS. A line without videoS takes startMs / 1000 only when NO line has a videoS (one
+ *   time basis for the whole file); when others have one it keeps the previous cue's start, so video time and
+ *   session time are never mixed. Live: startMs / 1000 (the previous start when unknown).
+ * - Starts never go backwards: a start earlier than the previous cue's is clamped UP to it (the transcript order is
+ *   kept; lines are not re-sorted or dropped).
+ * - End of a cue: where the next begins, at most 7 s after its own start; the last lasts 4 s. A cue is never empty
+ *   or negative: when the next cue starts at the very same moment (so the end would equal the start) it lasts 1 s,
+ *   overlapping the next one, which is the only case where an end passes the next start.
+ * - Live with a known start: an intro cue "Recorded live from ..." runs from 0 to min(3 s, the first line's start),
+ *   so it never overlaps the first line. When the first line starts before 1 s there is no room for it, so the same
+ *   text is put above the first line's own text in that cue instead.
+ * Empty lines are skipped.
  */
 export function buildSrt({ lines = [], kind = null, startedAt = null, timeZone = undefined } = {}) {
   const live = kind === 'live';
+  const list = Array.isArray(lines) ? lines : [];
+  const anyVideo = !live && list.some((l) => num(l?.videoS) !== null);
   let prev = 0;
-  const cues = (Array.isArray(lines) ? lines : []).flatMap((l) => {
+  const cues = list.flatMap((l) => {
     const text = cleanLine(l?.text).replace(/-->/g, '->');
     if (!text) return [];
     const startMs = num(l?.startMs);
-    const start = live ? (startMs === null ? prev : startMs / 1000) : (num(l?.videoS) ?? (startMs === null ? prev : startMs / 1000));
+    const fromSession = startMs === null ? prev : startMs / 1000;
+    const raw = live ? fromSession : (num(l?.videoS) ?? (anyVideo ? prev : fromSession));
+    const start = Math.max(prev, raw);
     prev = start;
     return [{ start, text }];
   });
@@ -143,12 +179,15 @@ export function buildSrt({ lines = [], kind = null, startedAt = null, timeZone =
   const startMs = num(startedAt);
   if (live && startMs !== null && cues.length) {
     const day = dateStamp(new Date(startMs), timeZone);
-    const zone = zoneLabel(timeZone);
-    out.push({ start: 0, end: INTRO_CUE_S, text: `Recorded live from ${formatClockTime(startMs, timeZone)}${zone ? ` ${zone}` : ''}${day ? ` on ${day}` : ''}` });
+    const zone = zoneLabel(timeZone, startMs);
+    const intro = `Recorded live from ${formatClockTime(startMs, timeZone)}${zone ? ` ${zone}` : ''}${day ? ` on ${day}` : ''}`;
+    if (cues[0].start >= 1) out.push({ start: 0, end: Math.min(INTRO_CUE_S, cues[0].start), text: intro });
+    else cues[0].text = `${intro}\n${cues[0].text}`;
   }
   cues.forEach((c, i) => {
     const next = cues[i + 1]?.start;
-    const end = next === undefined ? c.start + LAST_CUE_S : Math.max(c.start, Math.min(next, c.start + MAX_CUE_S));
+    let end = next === undefined ? c.start + LAST_CUE_S : Math.min(next, c.start + MAX_CUE_S);
+    if (end <= c.start) end = c.start + MIN_CUE_S;
     out.push({ start: c.start, end, text: c.text });
   });
   return out.map((c, i) => `${i + 1}\n${srtStamp(c.start)} --> ${srtStamp(c.end)}\n${c.text}\n`).join('\n');

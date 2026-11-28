@@ -349,21 +349,49 @@ describe('timed transcript in the PDF (F427)', () => {
     expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe('%PDF-');
   });
 
-  it('draws the appendix at full scale up to 300 lines and smaller for a longer transcript; excerpts stay at 2', async () => {
+  it('uses one scale for excerpts and appendix, chosen from the total of rasterised lines (excerpts + appendix)', async () => {
     const mk = (n) => Array.from({ length: n }, (_, i) => line(i + 1, `पंक्ति ${i + 1}`, i * 5));
-    const appendix = async (n) => {
+    const scales = async (n, over = {}) => {
       const calls = [];
-      await make({ lines: mk(n), kind: 'recorded', items: [timedItem({ lineSeqs: [-1] })] }, calls); // no excerpt: only the appendix is drawn
+      await make({ lines: mk(n), kind: 'recorded', items: [timedItem({ lineSeqs: [-1] })], ...over }, calls); // no excerpt: only the appendix is drawn
       return new Set(calls.filter((c) => c.text.startsWith('[')).map((c) => c.scale));
     };
-    expect(await appendix(180)).toEqual(new Set([2]));
-    expect(await appendix(300)).toEqual(new Set([2]));
-    expect(await appendix(301)).toEqual(new Set([1.5]));
-    expect(await appendix(451)).toEqual(new Set([1]));
-    const excerpt = [];
-    await make({ lines: mk(451), kind: 'recorded', includeTranscript: false, items: [timedItem({ quote: '' })] }, excerpt);
-    expect(new Set(excerpt.map((c) => c.scale))).toEqual(new Set([2]));
-    expect(excerpt.length).toBeGreaterThan(0);
+    expect(await scales(180)).toEqual(new Set([2]));
+    expect(await scales(300)).toEqual(new Set([2]));
+    expect(await scales(301)).toEqual(new Set([1.5]));
+    expect(await scales(451)).toEqual(new Set([1]));
+    // 299 appendix lines plus a 3-line excerpt is 302: both the excerpt and the appendix drop to 1.5
+    const calls = [];
+    await make({ lines: mk(299), kind: 'recorded', items: [timedItem({ lineSeqs: [150], quote: '' })] }, calls);
+    expect(new Set(calls.filter((c) => c.text.startsWith('[')).map((c) => c.scale))).toEqual(new Set([1.5]));
+    // excerpts alone count too: 451 lines in an excerpt-only export give the excerpt scale 1 only if the sum passes 450
+    const many = Array.from({ length: 200 }, (_, i) => timedItem({ lineSeqs: [i + 2], quote: '' }));
+    const ex = [];
+    await make({ lines: mk(300), kind: 'recorded', includeTranscript: false, items: many }, ex);
+    expect(new Set(ex.filter((c) => c.text.startsWith('[')).map((c) => c.scale))).toEqual(new Set([1]));
+    expect(ex.length).toBeGreaterThan(0);
+  });
+
+  it('options.appendixScale forces the scale of excerpts and appendix', async () => {
+    const hi = [line(1, 'नमस्ते', 5), line(2, 'दुनिया', 9)];
+    const calls = [];
+    await sessionPdfBytes({ timeZone: IST, items: [timedItem()], lines: hi, kind: 'recorded' }, { rasterise: fakeRasterise(calls), loadLogo: async () => null, appendixScale: 1.25 });
+    expect(new Set(calls.filter((c) => c.text.startsWith('[')).map((c) => c.scale))).toEqual(new Set([1.25]));
+  });
+
+  it('recorded with a line lacking videoS: the note says so and the line is marked *', async () => {
+    const mixed = [line(1, 'before', 60), { seq: 2, text: 'the tax rate is 18 percent', startMs: 4000, atMs: T0 + 4000, videoS: null }, line(3, 'after', 190)];
+    const { text } = await runs(await make({ lines: mixed, kind: 'recorded' }));
+    expect(text).toContain('Times are video times; lines marked * are from the start of the session');
+    expect(text).toContain('[0:04*] the tax rate is 18 percent');
+    expect(text).toContain('[1:00] before');
+    expect(text).not.toContain('[1:00*]');
+  });
+
+  it('live: the zone in the note is the one in force at the session start', async () => {
+    const summer = Date.UTC(2026, 6, 15, 12, 0, 0);
+    const bytes = await sessionPdfBytes({ timeZone: 'America/New_York', items: [timedItem({ videoS: null, atMs: summer })], lines: [{ seq: 2, text: 'x', atMs: summer, startMs: 0 }], kind: 'live', startedAt: summer }, { rasterise: fakeRasterise([]), loadLogo: async () => null });
+    expect((await runs(bytes)).text).toMatch(/Times are (EDT|GMT-4) time of day/);
   });
 
   it('wraps a very long appendix over several pages', async () => {

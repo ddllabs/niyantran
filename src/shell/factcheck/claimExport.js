@@ -4,8 +4,9 @@
 import { FILTER_KEYS } from './claimFilter.js';
 import { VERDICTS, claimBadge, safeSourceUrl } from './factCheckText.js';
 import { cleanLine, dateStamp, transcriptFileName } from './transcriptTools.js';
-import { claimLineIndex, claimTime, excerptFor, lineTime, zoneLabel } from './timeline.js';
+import { claimLineIndex, claimTime, excerptFor, isSessionTime, lineTime, zoneLabel } from './timeline.js';
 
+export const SESSION_TIME_NOTE = '* Time from the start of the session, not the video.';
 export const AUTOMATED_LINE = 'Automated check; read the sources before quoting.';
 
 /** One line of text from untrusted input (see cleanLine): no new lines, no bidi or zero-width tricks. */
@@ -26,16 +27,21 @@ function sourceLines(result) {
 
 /**
  * What a timed export adds under a claim: its time label (a live time carries its zone) and the transcript lines
- * around it as { label, text, own }. `timed` is false, and nothing is added, unless transcript lines or a kind are
+ * around it as { label, text, own, fromSession }. A recorded line with no video time shows its time from the start of
+ * the session instead; its label ends in '*' and `fromSession` is true. `timed` is false, and nothing is added, unless transcript lines or a kind are
  * given, so an export without a transcript (past sessions) stays as it was.
  */
 export function claimContext(claim, { lines = [], kind = null, timeZone = undefined } = {}) {
   const have = Array.isArray(lines) && lines.length > 0;
   if (!have && !kind) return { timed: false, time: '', excerpt: [] };
   const base = claimTime(claim, { kind, timeZone }).label;
-  const time = base && kind === 'live' ? [base, zoneLabel(timeZone)].filter(Boolean).join(' ') : base;
+  const time = base && kind === 'live' ? [base, zoneLabel(timeZone, claim?.atMs)].filter(Boolean).join(' ') : base;
   const own = have ? lines[claimLineIndex(claim, lines)] : undefined;
-  const excerpt = (have ? excerptFor(claim, lines) : []).map((l) => ({ label: lineTime(l, { kind, timeZone }).label, text: oneLine(l?.text), own: l === own }));
+  const excerpt = (have ? excerptFor(claim, lines) : []).map((l) => {
+    const fromSession = isSessionTime(l, { kind, timeZone });
+    const label = lineTime(l, { kind, timeZone }).label;
+    return { label: fromSession ? `${label}*` : label, text: oneLine(l?.text), own: l === own, fromSession };
+  });
   return { timed: true, time, excerpt };
 }
 
@@ -90,7 +96,8 @@ export function sessionExportText({ title = '', date = '', minutes = null, items
     out.push('');
     return out;
   }) : ['No claims.', ''];
-  return `${[...head, '', ...body, AUTOMATED_LINE].join('\n')}\n`;
+  const marked = items.some(({ claim }) => claimContext(claim, { lines, kind, timeZone }).excerpt.some((l) => l.fromSession));
+  return `${[...head, '', ...body, ...(marked ? [SESSION_TIME_NOTE] : []), AUTOMATED_LINE].join('\n')}\n`;
 }
 
 export const exportFileName = ({ title = '', date = '', timeZone = undefined } = {}) => transcriptFileName({ title, date, prefix: 'fact-check', timeZone });

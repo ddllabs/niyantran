@@ -1,7 +1,7 @@
 // F427 (T3): the pure time formatters, claim-to-line lookup and SubRip builder. Time zones are always passed in.
 import { describe, expect, it } from 'vitest';
 import {
-  buildSrt, claimLineIndex, claimTime, excerptFor, formatClockTime, formatVideoTime, lineTime, quoteRange, srtFileName, zoneLabel,
+  buildSrt, claimLineIndex, claimTime, excerptFor, formatClockTime, formatVideoTime, isSessionTime, lineTime, quoteRange, srtFileName, zoneLabel,
 } from './timeline.js';
 
 const IST = 'Asia/Kolkata';
@@ -93,7 +93,42 @@ describe('claimTime', () => {
   it('tolerates null', () => expect(claimTime(null, { kind: 'live' })).toEqual({ label: '', seconds: null }));
 });
 
+describe('zoneLabel at a given moment', () => {
+  it('uses the given epoch for a zone with summer time, not today', () => {
+    expect(zoneLabel('America/New_York', Date.UTC(2026, 0, 15))).toMatch(/^(EST|GMT-5)$/);
+    expect(zoneLabel('America/New_York', Date.UTC(2026, 6, 15))).toMatch(/^(EDT|GMT-4)$/);
+  });
+  it('ignores a bad moment', () => expect(zoneLabel('UTC', 'nope')).toBe('UTC'));
+});
+
+describe('isSessionTime', () => {
+  it('is true for a recorded line labelled from startMs, false with a videoS, live, or no time', () => {
+    expect(isSessionTime({ startMs: 2500 }, { kind: 'recorded' })).toBe(true);
+    expect(isSessionTime({ startMs: 2500, videoS: 5 }, { kind: 'recorded' })).toBe(false);
+    expect(isSessionTime({ startMs: 2500, atMs: T0 }, { kind: 'live', timeZone: IST })).toBe(false);
+    expect(isSessionTime({}, { kind: 'recorded' })).toBe(false);
+  });
+});
+
 describe('quoteRange', () => {
+  it('ignores ZWJ and ZWNJ differences, with indices into the original', () => {
+    const withZwj = 'यह क्\u200Dष बात है';
+    const r = quoteRange(withZwj, 'क्ष बात');
+    expect(withZwj.slice(r.start, r.end)).toBe('क्\u200Dष बात');
+    const plain = 'यह क्ष बात है';
+    const r2 = quoteRange(plain, 'क्\u200Dष बात');
+    expect(plain.slice(r2.start, r2.end)).toBe('क्ष बात');
+    const zwnj = 'می\u200Cخواهم';
+    expect(quoteRange(zwnj, 'میخواهم')).not.toBeNull();
+  });
+  it('matches curly and straight quotes and apostrophes either way', () => {
+    const curly = 'He said \u201Cit\u2019s fine\u201D today';
+    const r = quoteRange(curly, 'said "it\'s fine"');
+    expect(curly.slice(r.start, r.end)).toBe('said \u201Cit\u2019s fine\u201D');
+    const straight = 'He said "it\'s fine" today';
+    expect(quoteRange(straight, 'said \u201Cit\u2019s fine\u201D')).toEqual({ start: 3, end: 19 });
+  });
+  it('a quote of only ZWJ is no quote', () => expect(quoteRange('abc', '\u200D')).toBeNull());
   it('finds an exact quote', () => expect(quoteRange('the tax is 18 percent here', 'tax is 18')).toEqual({ start: 4, end: 13 }));
   it('ignores case and runs of whitespace on both sides', () => {
     const text = 'The  TAX\n is   18 percent';
@@ -206,17 +241,44 @@ describe('buildSrt', () => {
     const out = buildSrt({ lines: [{ seq: 1, text: 'a', startMs: 0, videoS: 0 }, { seq: 2, text: 'b', startMs: 0, videoS: 100 }], kind: 'recorded' });
     expect(out).toContain('00:00:00,000 --> 00:00:07,000\na');
   });
-  it('an end never precedes its start (out-of-order times)', () => {
+  it('out-of-order times: starts are clamped up to the previous start, order kept, no empty or negative cue', () => {
     const out = buildSrt({ lines: [{ seq: 1, text: 'a', videoS: 50 }, { seq: 2, text: 'b', videoS: 10 }], kind: 'recorded' });
-    expect(out).toContain('00:00:50,000 --> 00:00:50,000\na');
-    expect(out).toContain('00:00:10,000 --> 00:00:14,000\nb');
+    expect(out).toBe(['1', '00:00:50,000 --> 00:00:51,000', 'a', '', '2', '00:00:50,000 --> 00:00:54,000', 'b', ''].join('\n'));
+  });
+  it('600, 120, 126: no zero-length first cue and starts never decrease', () => {
+    const out = buildSrt({ lines: [{ seq: 1, text: 'a', videoS: 600 }, { seq: 2, text: 'b', videoS: 120 }, { seq: 3, text: 'c', videoS: 126 }], kind: 'recorded' });
+    const cues = [...out.matchAll(/(\d+):(\d+):(\d+),(\d+) --> (\d+):(\d+):(\d+),(\d+)/g)].map((m) => {
+      const t = (h, mi, s, ms) => Number(h) * 3600 + Number(mi) * 60 + Number(s) + Number(ms) / 1000;
+      return { start: t(...m.slice(1, 5)), end: t(...m.slice(5, 9)) };
+    });
+    expect(cues).toHaveLength(3);
+    cues.forEach((c, i) => {
+      expect(c.end).toBeGreaterThan(c.start);
+      if (i) expect(c.start).toBeGreaterThanOrEqual(cues[i - 1].start);
+    });
+    expect(out).not.toContain('00:10:00,000 --> 00:10:00,000');
+  });
+  it('mixed sources: a line without videoS keeps the previous start instead of mixing in session time', () => {
+    const out = buildSrt({ lines: [{ seq: 1, text: 'a', videoS: 100, startMs: 0 }, { seq: 2, text: 'b', startMs: 9000 }, { seq: 3, text: 'c', videoS: 130, startMs: 20000 }], kind: 'recorded' });
+    expect(out).toBe(['1', '00:01:40,000 --> 00:01:41,000', 'a', '', '2', '00:01:40,000 --> 00:01:47,000', 'b', '', '3', '00:02:10,000 --> 00:02:14,000', 'c', ''].join('\n'));
   });
   it('live: a first cue with the real start, then lines from the session start', () => {
     const out = buildSrt({ lines: [{ seq: 1, text: 'hello', startMs: 1000, atMs: T0 + 1000, videoS: null }, { seq: 2, text: 'again', startMs: 6000 }], kind: 'live', startedAt: T0, timeZone: IST });
     expect(out).toBe([
-      '1', '00:00:00,000 --> 00:00:03,000', 'Recorded live from 14:32:05 IST on 2026-11-29', '',
+      '1', '00:00:00,000 --> 00:00:01,000', 'Recorded live from 14:32:05 IST on 2026-11-29', '',
       '2', '00:00:01,000 --> 00:00:06,000', 'hello', '',
       '3', '00:00:06,000 --> 00:00:10,000', 'again', '',
+    ].join('\n'));
+  });
+  it('live: the intro lasts 3 s and ends where a later first line starts', () => {
+    const out = buildSrt({ lines: [{ seq: 1, text: 'a', startMs: 5000 }], kind: 'live', startedAt: T0, timeZone: IST });
+    expect(out.startsWith('1\n00:00:00,000 --> 00:00:03,000\nRecorded live')).toBe(true);
+  });
+  it('live: a first line before 1 s leaves no room, so the intro text goes above its text and nothing overlaps', () => {
+    const out = buildSrt({ lines: [{ seq: 1, text: 'hello', startMs: 500 }, { seq: 2, text: 'again', startMs: 6000 }], kind: 'live', startedAt: T0, timeZone: IST });
+    expect(out).toBe([
+      '1', '00:00:00,500 --> 00:00:06,000', 'Recorded live from 14:32:05 IST on 2026-11-29', 'hello', '',
+      '2', '00:00:06,000 --> 00:00:10,000', 'again', '',
     ].join('\n'));
   });
   it('live: the date is the date in the zone, not UTC', () => {

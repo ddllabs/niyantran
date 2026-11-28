@@ -198,4 +198,20 @@ describe('sessionExportText with transcript lines (F427)', () => {
     const t = sessionExportText({ items: [item({ lineSeqs: [2] })], lines: evil, kind: 'recorded', timeZone: IST });
     expect(t.split('\n').filter((l) => l.startsWith('   Verdict:')).length).toBe(1);
   });
+  it('recorded: a line without a video time is marked * and a note says why; with video times there is no mark', () => {
+    const mixed = [{ seq: 1, text: 'before', startMs: 4000 }, lines[1], lines[2]];
+    const t = sessionExportText({ items: [item({ lineSeqs: [2], quote: 'tax rate', videoS: 185 })], lines: mixed, kind: 'recorded', timeZone: IST });
+    expect(t).toContain('     [0:04*] before');
+    expect(t).toContain('   > [3:05] the tax rate is 18 percent');
+    expect(t).toContain('* Time from the start of the session, not the video.');
+    const plain = sessionExportText({ items: [withTurn()], lines, kind: 'recorded', timeZone: IST });
+    expect(plain).not.toContain('*');
+  });
+  it('live: the claim zone name is the one in force at the claim time', () => {
+    const summer = Date.UTC(2026, 6, 15, 12, 0, 0);
+    const winter = Date.UTC(2026, 0, 15, 12, 0, 0);
+    const at = (ms) => sessionExportText({ items: [item({ lineSeqs: [], atMs: ms })], lines: [{ seq: 1, text: 'x', atMs: ms }], kind: 'live', timeZone: 'America/New_York' });
+    expect(at(summer)).toMatch(/Time: 08:00:00 (EDT|GMT-4)/);
+    expect(at(winter)).toMatch(/Time: 07:00:00 (EST|GMT-5)/);
+  });
 });
