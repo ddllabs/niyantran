@@ -81,7 +81,7 @@ describe('the transcript of an opened session', () => {
 });
 
 describe('when there are no lines', () => {
-  const NOT_SAVED = "This session's transcript was not saved (sessions before this change did not keep one).";
+  const NOT_SAVED = 'No transcript was saved for this session.';
   it('says it was not saved, with no transcript controls', () => {
     const html = render(detail({ lines: [] }));
     expect(text(html)).toContain(NOT_SAVED);
@@ -99,10 +99,22 @@ describe('when there are no lines', () => {
     expect(html).toContain('Claim a');
     expect(html).toContain('data-pst="export"');
   });
+  it('offers Try again on a failed lines read, and not on a good one', () => {
+    const bad = render(detail({ lines: [], linesPhase: 'error' }));
+    expect(bad).toMatch(/<button[^>]*data-pst="retry-lines"[^>]*>Try again<\/button>/);
+    expect(render(detail())).not.toContain('retry-lines');
+  });
   it('an older state without the line fields shows no message at all', () => {
     const t = text(render({ phase: 'ready', claims: [claim('a', { lineSeqs: [] })], capped: false }));
     expect(t).not.toContain('not saved');
     expect(t).not.toContain('could not be loaded');
+  });
+});
+
+describe('landmarks', () => {
+  it('names the transcript landmark once', () => {
+    const html = render(detail());
+    expect(html.match(/aria-label="Transcript"/g)).toHaveLength(1);
   });
 });
 

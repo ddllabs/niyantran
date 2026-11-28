@@ -3,6 +3,7 @@
 // Every async result is dropped after unmount or when a newer load has started.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient.js';
+import { linkClaims } from '../../lib/factcheck/transcriptLines.js';
 import { buildSessionTranscript, deleteLiveSession, fetchSessionClaims, fetchSessionLines, listSettledSessions } from './pastSessions.js';
 
 const FINISHED = new Set(['ended', 'error']);
@@ -50,8 +51,13 @@ export function usePastSessions({ client = supabase, sessionStatus = 'idle' } = 
       if (!alive.current) return;
       if (again && !out.ok) return; // keep what is shown
       setDetails((d) => {
+        // A quiet re-read whose lines read failed keeps the transcript already shown.
+        const kept = again && !saved.ok ? d[id] : null;
         if (!out.ok) return { ...d, [id]: { phase: 'error', claims: [], capped: false, lines: [], linesPhase: 'error' } };
         const built = buildSessionTranscript({ rows: saved.ok ? saved.rows : [], claims: out.claims, session: row });
+        if (kept && Array.isArray(kept.lines)) {
+          return { ...d, [id]: { phase: 'ready', claims: linkClaims(out.claims, kept.lines), capped: out.capped, lines: kept.lines, linesPhase: kept.linesPhase } };
+        }
         return { ...d, [id]: { phase: 'ready', claims: built.claims, capped: out.capped, lines: built.lines, linesPhase: saved.ok ? 'ready' : 'error' } };
       });
       if (out.ok && out.pendingUntil !== null && !again) {

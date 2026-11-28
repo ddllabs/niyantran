@@ -93,6 +93,18 @@ describe('See in transcript', () => {
   });
 });
 
+describe('a failed read of the lines', () => {
+  it('has a Try again button that re-reads the session through retryDetail', () => {
+    const retryDetail = vi.fn();
+    const out = harness.render(Detail, { session: session(), state: state({ lines: [], linesPhase: 'error' }), past: { retryDetail }, source: 'DD News' });
+    const btns = all(out).filter((e) => e.props?.['data-pst'] === 'retry-lines');
+    expect(btns).toHaveLength(1);
+    expect(btns[0].type).toBe('button');
+    btns[0].props.onClick();
+    expect(retryDetail).toHaveBeenCalledWith('s1');
+  });
+});
+
 describe('the PDF choice', () => {
   const pdfArgs = (out) => find(out, PdfButton).props.build();
   const box = (out) => all(out).find((e) => e.type === 'input' && e.props.type === 'checkbox');
