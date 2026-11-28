@@ -114,8 +114,16 @@ describe('the hls.js path (a browser without native HLS)', () => {
   });
 });
 
-describe('the native path (Safari)', () => {
-  it('sets the video source itself and never loads hls.js', async () => {
+describe('hls.js first, the browser\'s own HLS only as the fallback', () => {
+  it('uses hls.js even when the browser says it can play HLS itself (Chrome 156 says "maybe" and failed Sansad TV 2)', async () => {
+    const video = fakeVideo({ native: true }); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    expect(hlsMock.instances).toHaveLength(1);
+    expect(video.src).toBe(''); // nothing assigned natively
+  });
+  it('plays natively where hls.js cannot run (iPhone Safari): sets the source, never builds an Hls instance', async () => {
+    hlsMock.supported = false;
     const video = fakeVideo({ native: true }); harness.refFactory = () => video;
     hook(true);
     await flush();
@@ -123,11 +131,13 @@ describe('the native path (Safari)', () => {
     expect(video.src).toBe(SRC);
     expect(hlsMock.instances).toHaveLength(0);
     expect(video.play).toHaveBeenCalled();
+    expect(handlers.onError).not.toHaveBeenCalled();
   });
-
-  it('reports a media error as a fatal error, and detaches the source on unmount', async () => {
+  it('on the native fallback, reports a media error as fatal and detaches the source on unmount', async () => {
+    hlsMock.supported = false;
     const video = fakeVideo({ native: true }); harness.refFactory = () => video;
     hook(true);
+    await flush();
     video.emit('error');
     expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
     harness.unmount();

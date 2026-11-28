@@ -1,7 +1,7 @@
 // F425: React glue for an official HLS stream played in a <video> element (Sansad TV from the NIC webcast).
 // Same returned shape as useYoutubePlayer, with `mediaRef` where that has `iframeRef`. hls.js is loaded with a
-// dynamic import, so it is a separate chunk fetched only when an HLS channel is chosen; a browser that plays
-// HLS itself (Safari) uses the stream natively and never loads it.
+// dynamic import, so it is a separate chunk fetched only when an HLS channel is chosen. It is used wherever it
+// runs; the browser's own HLS is the fallback where it does not (iPhone Safari) or when the chunk fails to load.
 import { useEffect, useRef } from 'react';
 import { positionSample } from './position.js';
 
@@ -37,25 +37,29 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError } =
     const onVolume = () => { if (!dead) handlers.current.onMutedChange?.(Boolean(video.muted)); };
     video.addEventListener('volumechange', onVolume);
 
+    // hls.js first wherever it runs (Media Source Extensions); the browser's own HLS only where it does not (iPhone
+    // Safari). Chrome 156 answers canPlayType 'maybe' for HLS, and its own player failed on Sansad TV 2 where
+    // hls.js plays the same stream (measured 2026-11-28), so a 'maybe' must not win.
+    let nativeOk = false;
+    try { nativeOk = Boolean(video.canPlayType?.(NATIVE_HLS)); } catch { nativeOk = false; }
     let native = false;
-    try { native = Boolean(video.canPlayType?.(NATIVE_HLS)); } catch { native = false; }
     const onNativeError = () => fail(HLS_FATAL);
-    if (native) {
+    const playNative = () => {
+      native = true;
       video.addEventListener('error', onNativeError);
       video.src = src;
       Promise.resolve(video.play?.()).catch(swallow);
-    } else {
-      import('hls.js').then((mod) => {
-        if (dead) return;
-        const Hls = mod.default ?? mod.Hls;
-        if (!Hls || !Hls.isSupported()) { fail(HLS_UNSUPPORTED); return; }
-        hls = new Hls({ lowLatencyMode: false });
-        hls.on(Hls.Events.ERROR, (_event, data) => { if (data?.fatal) fail(HLS_FATAL); });
-        hls.loadSource(src);
-        hls.attachMedia(video);
-        Promise.resolve(video.play?.()).catch(swallow);
-      }).catch(() => fail(HLS_LOAD_FAILED));
-    }
+    };
+    import('hls.js').then((mod) => {
+      if (dead) return;
+      const Hls = mod.default ?? mod.Hls;
+      if (!Hls || !Hls.isSupported()) { if (nativeOk) playNative(); else fail(HLS_UNSUPPORTED); return; }
+      hls = new Hls({ lowLatencyMode: false });
+      hls.on(Hls.Events.ERROR, (_event, data) => { if (data?.fatal) fail(HLS_FATAL); });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+      Promise.resolve(video.play?.()).catch(swallow);
+    }).catch(() => { if (dead) return; if (nativeOk) playNative(); else fail(HLS_LOAD_FAILED); });
 
     return () => {
       dead = true;
