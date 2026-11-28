@@ -359,6 +359,16 @@ Deno.test('a provider reply with empty text never calls the store', async () => 
   assertEquals(lineCalls(h), []);
 });
 
+Deno.test('the 5000 character cap counts code points and never splits a surrogate pair', async () => {
+  const h = harness();
+  h.models.transcribe = () => ({ text: 'a'.repeat(4999) + '\u{1F600}\u{1F600}' });
+  const json = await (await handleFactcheck(transcribeRequest(wav(), { start_ms: '1000' }), h.deps)).json();
+  assertEquals(Array.from(json.text).length, 5000);
+  assertEquals(json.text.endsWith('\u{1F600}'), true);
+  assertEquals(json.text.length, 5001);
+  assertEquals(lineCalls(h)[0].args.p_text, json.text);
+});
+
 Deno.test('a failing, throwing, missing or refusing store function still returns 200 with the text and saved: false', async () => {
   const cases: [string, (h: ReturnType<typeof harness>) => void][] = [
     ['rpc error', (h) => (h.rpcResult.factcheck_line_store = { data: null, error: { message: 'boom' } })],

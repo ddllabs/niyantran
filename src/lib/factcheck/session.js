@@ -602,6 +602,15 @@ export function createFactCheckSession({
       shareable = res.shareable === true;
       creditsPerMinute = res.credits_per_minute ?? null;
       creditsHeld = res.credits_held ?? null;
+      // F428: put the session on the server's clock. The server sets started_at and ends_at from one now()
+      // (ends_at = started_at + minutes), and the saved transcript's line times are that started_at plus each
+      // line's startMs. The client's own startedAt was taken before the start request, so it is earlier by the
+      // round trip, the function time and any clock skew; a claim's spoken_at (base + turn.startMs) would then
+      // fall just before its own saved line and link to the line before it. startMs values stay relative to
+      // the capture start, so base + startMs means the same instant live and saved. An unreadable ends_at
+      // keeps the client time.
+      const serverStart = typeof res.ends_at === 'string' ? Date.parse(res.ends_at) - minutes * 60000 : Number.NaN;
+      if (Number.isFinite(serverStart)) startedAt = serverStart;
       // The local clock rules until the first seconds_left arrives.
       endsAt = now() + minutes * 60000;
       // The user agreed to one price; a session started at another is ended at once (the server
