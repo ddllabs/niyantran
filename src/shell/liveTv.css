@@ -290,6 +290,12 @@
   max-width: 440px;
 }
 
+/* F426: the line under the title of a YouTube-only card (its window is open, or the browser blocked it). */
+.ltv-offline-card p.ltv-yt-note {
+  margin-bottom: 8px;
+  color: #e2e8f0;
+}
+
 /* Now playing: tile, title, line, then the action buttons. */
 .ltv-nowplaying {
   display: flex;

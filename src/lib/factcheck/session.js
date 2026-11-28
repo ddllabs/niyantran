@@ -86,6 +86,7 @@ export function createFactCheckSession({
   function idleState(status) {
     return {
       status, sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
+      startedAt: null, videoKind: null,
       transcript: [], claims: [], silentFor: 0, skippedPieces: 0, droppedTurns: 0, budgetReached: false, shareable: false,
       final: null, endReason: null, endDetail: null, error: null,
     };
@@ -124,6 +125,9 @@ export function createFactCheckSession({
     let dropped = 0;
     let shareable = false;       // the server confirmed this recorded video can be shared
     const posByPiece = new Map(); // seq -> { posStartS, posEndS } for pieces with a sane position
+    // seq -> { posStartS, startMs } for every piece whose own reading was playing, also one refused as a
+    // piece (a pause or a seek ended just before it): the line time of a piece without a sampled position.
+    const anchors = new Map();
     const storedSeqs = new Set(); // seqs the server stored (answered stored: true)
     let lastSample = null;        // player position when the previous piece was cut
     let noMoreChecks = false;
@@ -172,10 +176,10 @@ export function createFactCheckSession({
       publish();
     };
     const snapshot = () => ({
-      status, sessionId, videoId, minutesBought: minutes, creditsPerMinute, creditsHeld,
+      status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought: minutes, creditsPerMinute, creditsHeld,
       secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutes * 60 : 0),
-      transcript: lines.map(l => ({ ...l })),
-      claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources] })),
+      transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
+      claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
       skippedPieces: skipped, droppedTurns: dropped, budgetReached: noMoreChecks || noMoreExtracts, shareable, final, endReason, endDetail, error: error && { ...error },
     });
@@ -262,13 +266,23 @@ export function createFactCheckSession({
       const prev = lastSample;
       if (cur) cur.atMs = piece.endMs + (piece.heldMs || 0);
       lastSample = cur;
+      const span = (piece.endMs - piece.startMs) / 1000;
+      const window = () => {
+        const endS = cur.positionS - (piece.heldMs || 0) / 1000;
+        let startS = endS - span;
+        if (startS < 0) { if (startS < -1.5) return null; startS = 0; }
+        return endS < startS ? null : { startS, endS };
+      };
+      if (cur?.playing) {
+        // Its own reading is the best a refused piece has; counted back by its length (a pause inside it would shift it).
+        const w = window();
+        if (w) anchors.set(piece.seq, { posStartS: w.startS, startMs: piece.startMs });
+      }
       if (!prev || !cur || !prev.playing || !cur.playing) return;
       if (Math.abs((cur.positionS - prev.positionS) - (cur.atMs - prev.atMs) / 1000) > 1.5) return;
-      const endS = cur.positionS - (piece.heldMs || 0) / 1000;
-      let startS = endS - (piece.endMs - piece.startMs) / 1000;
-      if (startS < 0) { if (startS < -1.5) return; startS = 0; }
-      if (endS < startS) return;
-      posByPiece.set(piece.seq, { posStartS: Math.round(startS * 1000) / 1000, posEndS: Math.round(endS * 1000) / 1000 });
+      const w = window();
+      if (!w) return;
+      posByPiece.set(piece.seq, { posStartS: Math.round(w.startS * 1000) / 1000, posEndS: Math.round(w.endS * 1000) / 1000 });
     }
     // With sharing off or no position getter the piece is passed on untouched.
     // The three piece fields go together or not at all: the server refuses a piece with only some.
@@ -321,6 +335,20 @@ export function createFactCheckSession({
       pump();
       publish();
     }
+    // Recorded only: the sampled player position of the piece (after its overlap), else counted from the
+    // piece's own playing reading or the nearest earlier one (a pause or seek has moved the player since the
+    // start, so the start position is no anchor), else the start position plus the line time before any
+    // reading, else null. A line is not rewritten when a later reading shows it was off. Independent of sharing.
+    function lineVideoS(seq, overlapMs, startMs) {
+      if (videoKind !== 'recorded') return null;
+      const pos = posByPiece.get(seq);
+      if (pos) return Math.round((pos.posStartS + overlapMs / 1000) * 1000) / 1000;
+      let a = anchors.get(seq);
+      for (let q = seq - 1; !a && q >= 0; q--) a = anchors.get(q);
+      if (a) return Math.round((a.posStartS + (startMs - a.startMs) / 1000) * 1000) / 1000;
+      if (startPositionS !== null) return Math.round((startPositionS + startMs / 1000) * 1000) / 1000;
+      return null;
+    }
     function applyReady() {
       while (results.has(nextSeq)) {
         const { piece, text } = results.get(nextSeq);
@@ -338,7 +366,7 @@ export function createFactCheckSession({
           clean = merged.next;
         }
         const startMs = piece.startMs + (piece.overlapMs || 0);
-        if (clean) lines.push({ seq: piece.seq, text: clean, startMs });
+        if (clean) lines.push({ seq: piece.seq, text: clean, startMs, videoS: lineVideoS(piece.seq, piece.overlapMs || 0, startMs) });
         for (const turn of builder.add({ seq: piece.seq, text: clean, startMs, endMs: piece.endMs, endPauseMs: piece.endPauseMs })) {
           enqueueExtract(turn);
         }
@@ -374,6 +402,11 @@ export function createFactCheckSession({
       };
       // A turn whose pieces the server all stored is sent as a range: the server builds the text.
       const seqs = batch.flatMap(b => b.turn.seqs || []).sort((a, b) => a - b);
+      const firstLine = lines.find(l => seqs.includes(l.seq));
+      const where = {
+        lineSeqs: seqs, atMs: startedAt + turn.startMs,
+        videoS: firstLine?.videoS ?? (when.position_s === null ? null : Math.round(when.position_s * 1000) / 1000),
+      };
       const ranged = shareable && seqs.length > 0 && seqs.length <= 12
         && seqs.every((q, i) => storedSeqs.has(q) && (i === 0 || q === seqs[i - 1] + 1));
       const payload = {
@@ -386,7 +419,7 @@ export function createFactCheckSession({
         if (!dead) {
           succeeded();
           if (r && r.ledger !== undefined) ledger = r.ledger;
-          for (const c of r?.claims || []) takeClaim(c);
+          for (const c of r?.claims || []) takeClaim(c, where);
         }
       } catch (e) {
         if (!dead) {
@@ -407,7 +440,7 @@ export function createFactCheckSession({
     // Updates the claim in place. A claim that is queued, running or finished
     // keeps its state; one returned again as pending (a held claim resolved) is
     // queued for a check under the same id.
-    function takeClaim(c) {
+    function takeClaim(c, where = { lineSeqs: [], atMs: null, videoS: null }) {
       if (!c || !c.id) return;
       const old = claims.get(c.id);
       if (old && (checkQueued.has(c.id) || old.status === 'checked' || old.status === 'error')) return;
@@ -421,6 +454,7 @@ export function createFactCheckSession({
           id: c.id, quote: c.quote ?? '', claim_en: c.claim_en ?? '', claimant: c.claimant ?? null,
           reported_by: c.reported_by ?? null, kind: c.kind ?? 'claim', status: c.status,
           verdict: null, reason: null, sources: [], checked_at: null, fail_reason: null,
+          lineSeqs: [...where.lineSeqs], atMs: where.atMs, videoS: where.videoS,
         });
       }
       if (c.status === 'pending' && !noMoreChecks) {

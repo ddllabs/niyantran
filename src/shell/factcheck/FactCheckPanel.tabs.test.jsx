@@ -61,7 +61,7 @@ describe('block line', () => {
     const html = render(running());
     expect(html).toMatch(/role="progressbar"[^>]*aria-valuenow="33"[^>]*aria-valuetext="1:40 of 5 minutes used"/);
     expect(text(html)).not.toContain('of 5 minutes used'); // F417: not shown as text while running
-    expect(html.match(/2,500 credits held/g)).toHaveLength(1); // only the rate line
+    expect(text(html).match(/2,500 credits held/g)).toHaveLength(1); // only the rate line (F427: on the Summary tab; Stop's title and description carry it as attributes)
   });
   it('says one minute left when a minute or less remains', () => {
     const html = render(running({ secondsLeft: 45 }));
@@ -302,15 +302,15 @@ describe('F417 the running top row', () => {
     expect(chrome).not.toMatch(/fc-status-line|class="fc-status /);
     expect(chrome).not.toMatch(/fc-livedot/);
   });
-  it('is the same header and top row in every state: the idle panel has none, the ended panel keeps the title, the status line, the block text and the tabs (no running controls)', () => {
+  it('is the same header and top row in every state: the idle panel has none, the ended panel keeps the running head (F427: so the panel does not change height when a session ends): the title and status for screen readers, the 3px line, the tabs and an Ended tag (no running controls)', () => {
     const idle = render(view());
     expect(idle).not.toMatch(/fc-toprow|data-fc="link"/);
     expect(idle).toMatch(/class="fc-title"/);
     const ended = render(view({ status: 'ended', endReason: 'time', minutesBought: 5, final: { minutes_used: 2, credits_charged: 1000, balance: 4000 }, claims: [claim('1', 'supported')] }));
-    expect(ended).toMatch(/<header class="fc-head fc-head--stack"><h3 id="fc-title" class="fc-title" tabindex="-1">Fact-check<\/h3><div class="fc-toprow"><div class="fc-tabs" role="tablist"/);
+    expect(ended).toMatch(/<header class="fc-head fc-head--live"><h3 id="fc-title" class="fc-title fc-sr" tabindex="-1">Fact-check<\/h3><div class="fc-toprow"><div class="fc-tabs" role="tablist"/);
     expect(ended).not.toMatch(/data-fc="link"|data-fc="stop"|fc-clock|fc-livedot/);
-    expect(ended).toMatch(/class="fc-status fc-status--off"/);
-    expect(text(ended)).toContain('2 of 5 minutes used');
+    expect(ended).toMatch(/<p class="fc-sr">Ended<\/p>/);
+    expect(ended).toContain('aria-valuetext="2 of 5 minutes used"');
   });
   it('wraps its pieces in the same order running or ended: heading, row, block, status', () => {
     const at = (html, needle) => html.indexOf(needle);

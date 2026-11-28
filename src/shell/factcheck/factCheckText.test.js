@@ -256,3 +256,24 @@ describe('silenceNoticeText (F424)', () => {
     expect(silenceNoticeText(45000, 120000)).toContain('for 120 seconds');
   });
 });
+
+describe('errorMessage when the video plays in the YouTube window', () => {
+  const cap = (reason) => ({ source: 'capture', reason, status: 0 });
+  it.each(['denied', 'no_audio', 'blocked', 'failed'])('%s: names the YouTube window’s tab and "Also share tab audio", not "This tab"', (reason) => {
+    const m = errorMessage(cap(reason), { external: true });
+    expect(m.text).toContain('YouTube window');
+    expect(m.text).toContain('Also share tab audio');
+    expect(m.text).not.toMatch(/This tab|this tab/);
+    expect(m.text).toContain('Nothing was charged.');
+  });
+  it('also after two failures in a row', () => {
+    const m = errorMessage(cap('failed'), { external: true, captureFailures: 2 });
+    expect(m.text).toContain('Also share tab audio');
+    expect(m.text).not.toMatch(/this tab/);
+  });
+  it('is unchanged without it', () => {
+    expect(errorMessage(cap('denied'), { external: false }).text).toBe(errorMessage(cap('denied')).text);
+    expect(errorMessage(cap('denied')).text).toMatch(/This tab/);
+    expect(errorMessage(cap('no_audio')).text).toMatch(/This tab/);
+  });
+});
