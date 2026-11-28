@@ -35,7 +35,7 @@ export function AppProvider({ children }) {
   const [entitlement, setEntitlement] = useState(null);
   const [cycle, setCycle] = useState(null);
   const [models, setModels] = useState([]);
-  const [tab, setTabState] = useState('home');
+  const [tab, setTabState] = useState('ask');
   const [stacks, setStacks] = useState(EMPTY_STACKS);
   const [sheet, setSheet] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
@@ -80,7 +80,12 @@ export function AppProvider({ children }) {
     setProfile(p);
     refreshAccount();
     api.getWatchlist().then((w) => { if (Array.isArray(w) && w.length) setWatchlistState(w); }).catch(() => {});
-    setStage(p?.persona ? 'app' : 'persona');
+    if (p?.persona) {
+      setTabState('ask');
+      setStage('app');
+    } else {
+      setStage('persona');
+    }
   }, [refreshAccount, toast]);
 
   useEffect(() => {
@@ -102,7 +107,10 @@ export function AppProvider({ children }) {
       if (s) await loadSignedIn();
       else {
         const guest = await getJSON('nter.guest', false);
-        if (guest) setStage('app');
+        if (guest) {
+          setTabState('ask');
+          setStage('app');
+        }
       }
       setBooting(false);
     })();
@@ -156,13 +164,14 @@ export function AppProvider({ children }) {
     await api.signOut();
     setSession(null); setProfile(null); setEntitlement(null); setCycle(null);
     setWatchlistState(DEFAULT_WATCHLIST);
-    setStacks(EMPTY_STACKS); setTabState('home'); setSheet(null);
+    setStacks(EMPTY_STACKS); setTabState('ask'); setSheet(null);
     await setJSON('nter.guest', false);
     setStage('welcome');
   }, []);
 
   const browseAsGuest = useCallback(async () => {
     await setJSON('nter.guest', true);
+    setTabState('ask');
     setStage(guestPersona ? 'app' : 'persona');
   }, [guestPersona]);
 
@@ -178,6 +187,7 @@ export function AppProvider({ children }) {
       if (p.id === 'lawyer' || p.db === 'legal_researcher') {
         setStage('lawyer_profile');
       } else {
+        setTabState('ask');
         setStage('app');
       }
     }
@@ -208,16 +218,16 @@ export function AppProvider({ children }) {
   const openSheet = useCallback((k, props = {}) => setSheet({ k, ...props }), []);
   const closeSheet = useCallback(() => setSheet(null), []);
 
-  // Android back button: sheet → stack → home tab → leave the app
+  // Android back button: sheet → stack → ask tab → leave the app
   const backRef = useRef(null);
   backRef.current = () => {
     if (sheet) { setSheet(null); return true; }
     if (stage !== 'app') {
-      if (['signin', 'signup', 'forgot', 'verify'].includes(stage)) { setStage('welcome'); return true; }
+      if (['signin', 'signup', 'forgot', 'verify', 'persona', 'lawyer_profile'].includes(stage)) { setStage('welcome'); return true; }
       return false;
     }
     if (stacks[tab].length) { pop(); return true; }
-    if (tab !== 'home') { setTabState('home'); return true; }
+    if (tab !== 'ask') { setTabState('ask'); return true; }
     return false;
   };
   useEffect(() => {

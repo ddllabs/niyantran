@@ -23,7 +23,7 @@ import { asset } from './lib/asset.js';
 // The desk card (the website's adapters and their data) loads the first time a record is opened.
 const RecordScreen = lazy(() => import('./screens/Record.jsx'));
 
-const ROOTS = { home: Home, ask: Ask, library: Library, me: Me };
+const ROOTS = { ask: Ask, home: Home, library: Library, me: Me };
 const VIEWS = { story: Story, desk: DeskScreen, sector: Sector, module: ModuleScreen, record: RecordScreen, search: Search, make: Make, mylib: MyLibrary, about: About, fileManager: FileManager };
 
 // Each tab keeps its root and every pushed view mounted, so going back returns to the same

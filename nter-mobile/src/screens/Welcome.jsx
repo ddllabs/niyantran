@@ -1,10 +1,9 @@
 // Screen 01: Outcome-led Sign In.
 // First impression promises a useful result: turn today's live record into work a lawyer can file.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useApp } from '../state/app.jsx';
 import { api, isSample } from '../services/index.js';
 import { SITE_FIGURES } from '../services/shape.js';
-import { loadGlobe } from '../globe/index.js';
 import { asset } from '../lib/asset.js';
 import Icon from '../ui/Icon.jsx';
 
@@ -15,12 +14,9 @@ export default function Welcome() {
   const [figures, setFigures] = useState(SITE_FIGURES);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
-  const [paused, setPaused] = useState(false);
-  const [globe, setGlobe] = useState(false);
 
-  useEffect(() => {
+  useState(() => {
     let alive = true;
-    loadGlobe().then((ok) => alive && setGlobe(ok));
     api.siteFigures().then((f) => alive && setFigures(f)).catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -82,22 +78,6 @@ export default function Welcome() {
           <p className="outcome-sub">
             Search trusted public records, analyse the evidence and create a cited document in one flow.
           </p>
-
-          <div className="hero-globe-mini">
-            {globe ? (
-              <nter-data-globe {...(paused ? { paused: '' } : {})} />
-            ) : (
-              <img className="globe-still-mini" src={asset('/textures/globe-still.webp')} alt="" />
-            )}
-            <button
-              type="button"
-              className="mini-globe-toggle"
-              onClick={() => setPaused((p) => !p)}
-              aria-label={paused ? 'Resume globe' : 'Pause globe'}
-            >
-              {paused ? '▶' : '❚❚'}
-            </button>
-          </div>
         </div>
 
         {/* Outcome Sign-in Card */}
