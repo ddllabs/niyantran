@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import {
   buildTranscriptText, copyToClipboard, downloadTextFile, highlightParts, matchLines, transcriptFileName,
 } from './transcriptTools.js';
+import { buildSrt, srtFileName, zoneLabel } from './timeline.js';
 
 export const TRANSCRIPT_TEXT = {
   searchLabel: 'Search the transcript',
@@ -15,15 +16,24 @@ export const TRANSCRIPT_TEXT = {
   copyFailed: 'Could not copy. Select the text and copy it yourself.',
   downloaded: 'Transcript downloaded.',
   downloadFailed: 'Could not make the file. Copy the text instead.',
+  srtLabel: 'Download subtitles (.srt)',
+  srtDownloaded: 'Subtitles downloaded.',
   noMatch: 'No line matches',
 };
+
+/** The one sentence that names the zone of a live transcript's times (said once, in the bar, never on a line). */
+export function timesNote(timeZone = undefined) {
+  const zone = zoneLabel(timeZone);
+  return zone ? `Times are ${zone}` : 'Times are in your time zone';
+}
 
 /**
  * `lines` are { key, time?, text }; the hook returns the lines to show for the typed phrase and the actions.
  * `date` is the day of the transcript (an ISO string or a Date); the day of pressing Download when not given.
- * `say` writes to the view's shared status node.
+ * `say` writes to the view's shared status node. `srt` ({ lines, kind, startedAt }: the session's timed lines) adds
+ * downloadSrt; without it the hook has none and the bar draws no subtitles button (a shared part's transcript).
  */
-export function useTranscriptTools({ lines, title = '', date = null, say = () => {} }) {
+export function useTranscriptTools({ lines, title = '', date = null, say = () => {}, srt = null, timeZone = undefined }) {
   const [query, setQuery] = useState('');
   const shown = matchLines(lines, query);
   const noMatch = lines.length > 0 && shown.length === 0;
@@ -38,6 +48,11 @@ export function useTranscriptTools({ lines, title = '', date = null, say = () =>
       const text = buildTranscriptText({ title, date: day, lines });
       say(downloadTextFile(transcriptFileName({ title, date: day }), text) ? TRANSCRIPT_TEXT.downloaded : TRANSCRIPT_TEXT.downloadFailed);
     },
+    downloadSrt: srt ? () => {
+      const day = date ?? new Date();
+      const text = buildSrt({ ...srt, timeZone });
+      say(downloadTextFile(srtFileName({ title, date: day, timeZone }), text) ? TRANSCRIPT_TEXT.srtDownloaded : TRANSCRIPT_TEXT.downloadFailed);
+    } : undefined,
   };
 }
 
@@ -49,10 +64,10 @@ export function HighlightedText({ text, query }) {
 }
 
 /**
- * The search box, Copy and Download. The live transcript is the one `role="search"` landmark; a stored part
+ * The search box, Copy, Download and (a session's own transcript) Download subtitles, with an optional `note` (the zone). The live transcript is the one `role="search"` landmark; a stored part
  * (`landmark={false}`) is a plain labelled group, so a long list of parts does not fill the landmark list.
  */
-export function TranscriptBar({ tools, total, landmark = true, label = TRANSCRIPT_TEXT.searchLabel }) {
+export function TranscriptBar({ tools, total, landmark = true, label = TRANSCRIPT_TEXT.searchLabel, note = '' }) {
   const { query, setQuery, shown } = tools;
   const searching = query.trim() !== '';
   const input = useRef(null);
@@ -71,7 +86,9 @@ export function TranscriptBar({ tools, total, landmark = true, label = TRANSCRIP
         {searching ? <button type="button" className="ltv-action-btn fc-btn" data-fc="tsearch-clear" onClick={clear}>Clear</button> : null}
         <button type="button" className="ltv-action-btn fc-btn" data-fc="tcopy" onClick={tools.copy}>Copy</button>
         <button type="button" className="ltv-action-btn fc-btn" data-fc="tdownload" onClick={tools.download}>Download</button>
+        {tools.downloadSrt ? <button type="button" className="ltv-action-btn fc-btn" data-fc="tsrt" onClick={tools.downloadSrt}>{TRANSCRIPT_TEXT.srtLabel}</button> : null}
       </div>
+      {note ? <p className="fc-tsearch-note">{note}</p> : null}
       {searching ? <p className="fc-tsearch-count" data-fc="tsearch-count">{`${shown.length} of ${total} lines`}</p> : null}
     </div>
   );

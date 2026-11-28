@@ -1,6 +1,7 @@
 // F366 slice B: the panel header's status line and the block line. Both read only figures the session
 // view already carries (state, minutes bought, seconds left, the final answer; the credits held are in the rate line); nothing is
 // charged or computed here beyond a time shown.
+import { creditsText } from '../../lib/creditsStore.js';
 import { formatClock, minutesText } from './factCheckText.js';
 
 // Seconds of silence after which the panel says it is not hearing anything; the panel's notice (FactCheckPanel.jsx)
@@ -44,4 +45,14 @@ export function blockLine(session) {
     return { text: `${used} of ${minutesText(bought)} used`, fraction: Math.min(1, used / bought), low: false };
   }
   return null;
+}
+
+/**
+ * F427: the price line ("500 credits a minute · 2,500 credits held"), or null before the server has priced the session
+ * and while the choose, sharing and starting screens show. It lives in Stop's title and on the Summary tab, not in the
+ * scrolling body.
+ */
+export function rateLine(session) {
+  if (session.creditsPerMinute == null || ['choosing', 'sharing', 'starting'].includes(session.status)) return null;
+  return `${creditsText(session.creditsPerMinute)} a minute${session.creditsHeld != null ? ` · ${creditsText(session.creditsHeld)} held` : ''}`;
 }

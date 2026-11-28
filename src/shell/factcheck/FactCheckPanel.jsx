@@ -3,26 +3,29 @@
 // only text a provider returned and verdicts a check returned; where there is nothing it says so.
 // Styles: factCheck.css is pulled in by liveTv.css (@import), because a lazy chunk may not carry a
 // stylesheet of its own (scripts/check-bundle.mjs) and terminalStyles.js is generated.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
   COVERS_REST_TEXT, DELAY_SECONDS, NO_SOURCES_TEXT, PAST_TEXT, VERDICTS, blockOptions, claimBadge, confirmStart, coverLength, defaultBlock, endReasonText, errorMessage, formatClock, kindTag, minutesText, silenceNoticeText, reanalyzeIntroText, safeSourceUrl, seekLateText, seekPendingText, sourceLabel,
 } from './factCheckText.js';
 import { CoveredBanner, Parts, ReportControls } from './FactCheckParts.jsx';
 import { formatPosition, partModel } from './factCheckShare.js';
-import { filterClaims, shownResult, verdictCounts } from './claimFilter.js';
+import { badgeOf, filterClaims, shownResult, verdictCounts } from './claimFilter.js';
 import { RovingTabs, VerdictTiles } from './FactCheckTabs.jsx';
-import { SILENT_NOTICE_MS, blockLine, statusLine } from './panelStatus.js';
+import { SILENT_NOTICE_MS, blockLine, rateLine, statusLine } from './panelStatus.js';
+import { claimLineIndex, claimTime, lineTime, quoteRange } from './timeline.js';
 import { LIMITS } from '../../lib/factcheck/session.js';
 import { SummaryTab } from './SummaryTab.jsx';
 import { CopyClaimButton, ExportButton, PdfButton, videoWatchLink } from './ClaimExport.jsx';
 import { AnnounceProvider, AnnouncerRegion, createAnnouncer, useAnnounce } from './announce.jsx';
 import { claimCopyText, exportFileName, sessionExportText, sessionStartOf } from './claimExport.js';
-import { HighlightedText, TRANSCRIPT_TEXT, TranscriptBar, useTranscriptTools } from './TranscriptTools.jsx';
+import { HighlightedText, TRANSCRIPT_TEXT, TranscriptBar, timesNote, useTranscriptTools } from './TranscriptTools.jsx';
 
 const LINK_SLOT_ID = 'fc-linkslot';
 // How long the Transcript tab's dot pulses after a new line (the CSS animation is of the same length).
 const PULSE_MS = 1200;
+// How long a "See in transcript" highlight stays (it also clears on the next press, key, wheel or search).
+const HIGHLIGHT_MS = 6000;
 // The panel stacks below the player at this width and under (factCheck.css, same number).
 const STACKED_QUERY = '(max-width: 1080px)';
 
@@ -85,7 +88,7 @@ function MutedWarning({ onUnmute }) {
 
 // `reanalysis` is set when "Re-analyze this block" opened this screen (F363): the length is preselected,
 // the already-covered banner is skipped, and focus moves here. The panel mounts it again for each press.
-export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, onShowPart, sharing, reanalysis = null, remainingSeconds = null }) {
+export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, onShowPart, sharing, reanalysis = null, remainingSeconds = null, external = false }) {
   // B7: on a recorded video whose remaining time the page knows, the shortest length that covers it is
   // preselected and marked. Worked out when the screen opens, so it does not move as the video plays. If the
   // figure was still unknown then, the first one to arrive is applied unless the user has already picked a
@@ -152,7 +155,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         ))}
       </div>
       <ul className="fc-facts">
-        <li>Your browser will ask to share this tab’s audio.</li>
+        <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>
         <li>The whole block is held from your credits when you start.</li>
         <li>Each minute that starts is charged in full, with a one-minute minimum. Silence counts as use.</li>
         <li>Unused whole minutes are released when the session ends.</li>
@@ -202,23 +205,90 @@ function Waiting({ status, onStop }) {
   );
 }
 
+// F427: a time (the video time, or the time of day) before a line or on a claim card. A button that moves the video
+// only when the page said it can (`seek` is then a function) and the time has a position; otherwise plain text.
+export function TimeLabel({ label, seconds, seek, className, say }) {
+  if (!label) return null;
+  if (typeof seek === 'function' && typeof seconds === 'number') {
+    return (
+      <button
+        type="button" className={`${className} fc-time-btn`} data-fc="seek" aria-label={`Go to ${label} in the video`}
+        onClick={() => { seek(seconds); say(`Moved the video to ${label}.`); }}
+      >
+        {label}
+      </button>
+    );
+  }
+  return <span className={className}>{label}</span>;
+}
+
+// A line's text with the matching search text marked and, for a "See in transcript" line, the claim's quote marked.
+export function LineText({ text, query, range }) {
+  if (!range) return <HighlightedText text={text} query={query} />;
+  return (
+    <>
+      <HighlightedText text={text.slice(0, range.start)} query={query} />
+      <mark className="fc-mark fc-mark--claim">{text.slice(range.start, range.end)}</mark>
+      <HighlightedText text={text.slice(range.end)} query={query} />
+    </>
+  );
+}
+
 // Keeps the newest line in view until the reader scrolls up; a button brings them back. A search box,
 // Copy and Download work on the lines held here (B2): a typed phrase narrows the view only, and new lines
 // keep arriving and keep being matched.
-function Transcript({ lines, emptyText, listening = false, visible = true, title = '', date = null }) {
+// F427: each line carries its time (kind: 'recorded' the video time, 'live' the time of day, the zone said once in
+// the bar), the newest is marked while live, a line that produced a claim carries that claim's verdict marker
+// (`markers`: seq -> [{ id, text, badge }]), and `target` ({ seq, range, token }, from "See in transcript") scrolls
+// to a line, highlights it and puts focus on it until the next press, key, wheel, search or HIGHLIGHT_MS.
+export function Transcript({
+  lines, emptyText, listening = false, visible = true, title = '', date = null, kind = null, startedAt = null, timeZone = undefined,
+  live = false, canSeek = false, onSeekTo = null, markers = null, onOpenClaim = null, target = null,
+}) {
   const box = useRef(null);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
-  const rows = lines.map((l) => ({ key: l.seq, time: typeof l.startMs === 'number' ? formatPosition(l.startMs / 1000) : null, text: l.text }));
+  const [marked, setMarked] = useState(null);
+  const times = lines.map((l) => lineTime(l, { kind, timeZone }));
+  const rows = lines.map((l, i) => ({ key: l.seq, time: times[i].label, seconds: times[i].seconds, text: l.text, line: l }));
   const say = useAnnounce();
-  const tools = useTranscriptTools({ lines: rows, title, date, say });
+  const tools = useTranscriptTools({ lines: rows, title, date, say, timeZone, srt: lines.length ? { lines, kind, startedAt } : null });
   const searching = tools.query.trim() !== '';
   const shown = tools.shown;
+  const seek = canSeek === true && kind === 'recorded' && typeof onSeekTo === 'function' ? onSeekTo : null;
+  const newestSeq = lines.length ? lines[lines.length - 1].seq : null;
   const tail = shown.length ? `${shown.length}:${shown[shown.length - 1].text.length}:${listening && !searching ? 'l' : ''}:${searching ? tools.query : ''}` : `:${tools.query}`;
   useEffect(() => {
     const el = box.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [tail, visible]);
+  const endMark = () => setMarked((m) => (m && m.on ? { ...m, on: false } : m));
+  // A new "See in transcript" request: the search is cleared (it could hide the line) and the line is marked...
+  const targetToken = target?.token;
+  useEffect(() => {
+    if (!target) return;
+    tools.setQuery('');
+    setMarked({ ...target, on: true });
+    // Runs for a new request only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetToken]);
+  // ...then, once it is drawn, centred in the box (the page does not move), given focus, and the mark timed out.
+  const markToken = marked?.token;
+  useEffect(() => {
+    if (!marked) return undefined;
+    const region = box.current;
+    const el = region?.querySelector?.(`[data-seq="${marked.seq}"]`);
+    if (el) {
+      follow.current = false;
+      region.scrollTop += el.getBoundingClientRect().top - region.getBoundingClientRect().top - (region.clientHeight - el.getBoundingClientRect().height) / 2;
+      el.focus?.({ preventScroll: true });
+    }
+    const timer = setTimeout(endMark, HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+    // Runs for a new mark only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markToken]);
+  useEffect(() => { if (searching) endMark(); }, [searching]);
   const onScroll = () => {
     const el = box.current;
     if (!el) return;
@@ -234,12 +304,32 @@ function Transcript({ lines, emptyText, listening = false, visible = true, title
   };
   return (
     <>
-      {lines.length > 0 ? <TranscriptBar tools={tools} total={lines.length} /> : null}
+      {lines.length > 0 ? <TranscriptBar tools={tools} total={lines.length} note={kind === 'live' ? timesNote(timeZone) : ''} /> : null}
       <div className="fc-transcript-wrap">
-        <div className="fc-transcript" role="region" aria-label="Transcript" aria-live="off" tabIndex={0} ref={box} onScroll={onScroll}>
+        <div
+          className="fc-transcript" role="region" aria-label="Transcript" aria-live="off" tabIndex={0} ref={box} onScroll={onScroll}
+          onPointerDown={endMark} onKeyDown={endMark} onWheel={endMark}
+        >
           {lines.length === 0 ? <p className="fc-empty">{emptyText}</p> : null}
           {tools.noMatch ? <p className="fc-empty">{`${TRANSCRIPT_TEXT.noMatch}. Clear the search to see every line.`}</p> : null}
-          {shown.map((l) => <p className="fc-line" dir="auto" key={l.key}><HighlightedText text={l.text} query={tools.query} /></p>)}
+          {shown.map((l) => {
+            const on = marked?.on === true && marked.seq === l.key;
+            const classes = `fc-line${live && l.key === newestSeq ? ' fc-line--newest' : ''}${on ? ' fc-line--target' : ''}`;
+            return (
+              <p className={classes} dir="auto" key={l.key} data-seq={l.key} tabIndex={marked?.seq === l.key ? -1 : undefined}>
+                <TimeLabel label={l.time} seconds={l.seconds} seek={seek} className="fc-line-time" say={say} />
+                {(markers?.get(l.key) ?? []).map((m) => (
+                  <button
+                    type="button" key={m.id} className={`fc-line-mark fc-line-mark--${m.badge.key}`} data-fc="line-claim" data-claim={m.id}
+                    aria-label={`${m.badge.label}: show the claim ${m.text}`} title="Show the claim" onClick={() => onOpenClaim?.(m.id)}
+                  >
+                    <span className="fc-glyph" aria-hidden="true">{m.badge.glyph}</span>
+                  </button>
+                ))}
+                <LineText text={l.text} query={tools.query} range={on ? marked.range : null} />
+              </p>
+            );
+          })}
           {lines.length > 0 && listening && !searching ? <p className="fc-listening" aria-hidden="true" key="listening">Listening…</p> : null}
         </div>
         {away ? <button type="button" className="ltv-action-btn fc-btn fc-jump" onClick={jump}>Jump to latest</button> : null}
@@ -376,8 +466,10 @@ function RecheckControls({ id, price, balance, recheck, onAsk, onConfirm, onCanc
 
 // `anchor` marks a card of the live Claims list: it gets an id and can take focus (the latest-claim strip's
 // "See why"). Cards inside a shared part do not, as their ids may repeat the live ones.
-function Card({ claim, price, balance, recheck, onAsk, onConfirm, onCancel, share, anchor = false, source = '', copyKey = 'fc' }) {
+function Card({ claim, price, balance, recheck, onAsk, onConfirm, onCancel, share, anchor = false, source = '', copyKey = 'fc', timing = {}, onSeeTranscript = null }) {
   const say = useAnnounce();
+  // F427: the claim's time (a shared part's claim is always from a recorded video); the "See in transcript" control.
+  const when = claimTime(claim, { kind: share ? 'recorded' : timing.kind ?? null, timeZone: timing.timeZone });
   // With no re-check price the card is exactly what it was before re-checks existed.
   const priced = typeof price === 'number';
   const chain = priced && recheck?.results?.length ? [...recheck.results, claim] : [claim];
@@ -400,7 +492,19 @@ function Card({ claim, price, balance, recheck, onAsk, onConfirm, onCancel, shar
       </div>
       <p className="fc-claim" dir="auto">{claim.claim_en}</p>
       {by ? <p className="fc-by">{by}</p> : null}
-      {share && typeof claim.position_s === 'number' ? <p className="fc-by">{`At ${formatPosition(claim.position_s)}`}</p> : null}
+      {when.label || onSeeTranscript ? (
+        <p className="fc-by fc-when">
+          {when.label ? <span>At <TimeLabel label={when.label} seconds={when.seconds} seek={timing.seek} className="fc-when-time" say={say} /></span> : null}
+          {onSeeTranscript ? (
+            <button
+              type="button" className="fc-see-btn" data-fc="see-transcript" data-claim={claim.id}
+              aria-label={`See in transcript: ${String(claim.claim_en ?? '').slice(0, 60)}`} onClick={onSeeTranscript}
+            >
+              See in transcript
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       {noSources ? <p className="fc-reason fc-nosources" dir="auto">{NO_SOURCES_TEXT}</p> : null}
       {shown.ended_unchecked === true ? <p className="fc-reason" dir="auto">{PAST_TEXT.endedUnchecked}</p> : null}
       {shown.reason ? <p className="fc-reason" dir="auto">{shown.reason}</p> : null}
@@ -469,7 +573,7 @@ function NowHearing({ line, onOpenTranscript, hearing = 'hearing' }) {
  * `live` (a running or ending session) with no claims shows the listening state instead of the tiles and the
  * empty text; with claims it adds the "Now hearing" line above the list. Not live: as before (tiles always).
  */
-export function Claims({ claims, emptyText, recheck, filters, onToggle, onClear, source = '', live = false, lines = [], onOpenTranscript = () => {}, hearing = 'hearing' }) {
+export function Claims({ claims, emptyText, recheck, filters, onToggle, onClear, source = '', live = false, lines = [], onOpenTranscript = () => {}, hearing = 'hearing', timing = {}, onSeeInTranscript = null }) {
   const ctx = { rechecks: recheck.states, price: recheck.price };
   const shown = filterClaims(claims, filters, ctx);
   if (live && claims.length === 0) return <LiveEmpty lines={lines} onOpenTranscript={onOpenTranscript} hearing={hearing} />;
@@ -484,6 +588,7 @@ export function Claims({ claims, emptyText, recheck, filters, onToggle, onClear,
         <ol className="fc-claims" aria-label="Claims">
           {[...shown].reverse().map((c) => (
             <Card key={c.id} claim={c} anchor source={source} price={recheck.price} balance={recheck.balance} recheck={recheck.states[c.id]}
+              timing={timing} onSeeTranscript={onSeeInTranscript && claimLineIndex(c, lines) >= 0 ? () => onSeeInTranscript(c) : null}
               onAsk={recheck.onAsk} onConfirm={recheck.onConfirm} onCancel={recheck.onCancel} />
           ))}
         </ol>
@@ -577,14 +682,19 @@ function LinkIcon() {
 // F417: the controls that follow the tabs in the top row while a session runs: the dot (the normal checking state
 // shows as the dot alone), the time left (or "Finishing…"), Stop, then the link button. The row itself, the
 // heading and the status line are in PanelBody, the same in every state, so focus survives the session's end.
-export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkButton }) {
+export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkButton, rate = null }) {
   const st = statusLine(session);
   const low = session.status === 'running' && blockLine(session)?.low === true;
   return (
     <>
       {st.tone === 'on' ? <span className={`fc-livedot fc-status--${st.tone}`} aria-hidden="true"><span className="fc-dot" /></span> : null}
       <span className={`fc-clock${low ? ' fc-clock--low' : ''}`}>{session.status === 'ending' ? 'Finishing…' : `${formatClock(session.secondsLeft)} left`}</span>
-      <button type="button" className="ltv-action-btn fc-btn" data-fc="stop" disabled={session.status === 'ending'} onClick={onStop}>Stop</button>
+      <button
+        type="button" className="ltv-action-btn fc-btn" data-fc="stop" disabled={session.status === 'ending'} onClick={onStop}
+        title={rate || undefined} aria-description={rate || undefined}
+      >
+        Stop
+      </button>
       <button
         type="button" className="ltv-action-btn fc-btn fc-iconbtn" data-fc="link" ref={linkButton}
         aria-label="Paste a video link" title="Paste a video link" aria-expanded={Boolean(linkOpen)} aria-controls={LINK_SLOT_ID} onClick={onToggleLink}
@@ -652,7 +762,7 @@ export function FactCheckPanel(props) {
 
 // Mounted while a session is on screen: focus moves to the heading when it opens, and back to the
 // entry button when it is dismissed (unless the user has already moved focus elsewhere).
-export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop, onRetry, onDismiss, onEndOrphan, onRecheckAsk, onRecheckConfirm, onRecheckCancel, persistent = false, channelName = '', playable = true, pasted = false, loadingChannels = false, onChoose, focusRequest = null, videoTitle = '', remainingSeconds = null, linkForm = null, linkOpen = false, onToggleLink = () => {} }) {
+export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop, onRetry, onDismiss, onEndOrphan, onRecheckAsk, onRecheckConfirm, onRecheckCancel, persistent = false, channelName = '', playable = true, pasted = false, loadingChannels = false, onChoose, focusRequest = null, videoTitle = '', remainingSeconds = null, linkForm = null, linkOpen = false, onToggleLink = () => {}, canSeek = false, onSeekTo = null, timeZone = undefined, external = false }) {
   const heading = useRef(null);
   const panel = useRef(null);
   const linkButton = useRef(null);
@@ -664,6 +774,9 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const [tab, setTab] = useState('claims');
   const [filters, setFilters] = useState([]);
   const [pendingFocus, setPendingFocus] = useState(null);
+  // F427: the line "See in transcript" asked for ({ seq, range, token }) and the PDF's "Include full transcript" box.
+  const [target, setTarget] = useState(null);
+  const [includeTranscript, setIncludeTranscript] = useState(true);
   const toggleFilter = (key) => setFilters((f) => (f.includes(key) ? f.filter((k) => k !== key) : [...f, key]));
   const opensForNotice = useRef(view.session.status === 'idle'); // a late message must not take focus
   useEffect(() => {
@@ -687,6 +800,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     return {
       title: videoTitle || channelName, date: sessionDay ?? new Date(), minutes: s.final?.minutes_used,
       items: s.claims.map((c) => ({ claim: c, shown: shownResult(c, view.rechecks?.[c.id], priced) })),
+      lines: s.transcript, kind: s.videoKind ?? null, timeZone,
     };
   };
   // A failure is news: when the panel is stacked below the player it may be off screen.
@@ -703,6 +817,26 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     if (target && filterClaims([target], filters, ctx).length === 0) setFilters([]);
     setPendingFocus(claimId);
   };
+  // F427 "See in transcript": the Transcript tab opens at the claim's line, the quote highlighted (Transcript does the rest).
+  const seeInTranscript = (claim) => {
+    const at = claimLineIndex(claim, s.transcript);
+    if (at < 0) return;
+    const line = s.transcript[at];
+    setTarget((t) => ({ seq: line.seq, range: quoteRange(line.text, claim.quote), token: (t?.token ?? 0) + 1 }));
+    setTab('transcript');
+  };
+  const priced = typeof view.flag.recheckCredits === 'number';
+  const markers = useMemo(() => {
+    const map = new Map();
+    for (const c of s.claims) {
+      const at = claimLineIndex(c, s.transcript);
+      if (at < 0) continue;
+      const seq = s.transcript[at].seq;
+      map.set(seq, [...(map.get(seq) ?? []), { id: c.id, text: String(c.claim_en ?? '').slice(0, 80), badge: badgeOf(c, { rechecks: view.rechecks || {}, price: priced ? view.flag.recheckCredits : null }) }]);
+    }
+    return map;
+  }, [s.claims, s.transcript, view.rechecks, priced, view.flag.recheckCredits]);
+  const seekable = canSeek === true && s.videoKind === 'recorded' && typeof onSeekTo === 'function';
   useEffect(() => {
     if (!focusRequest) return;
     openClaim(focusRequest.claimId);
@@ -735,10 +869,14 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const hasContent = s.transcript.length > 0 || s.claims.length > 0;
   const slotShown = live ? Boolean(linkOpen && linkForm) : Boolean(linkForm);
   const showWork = live || s.status === 'ended' || (s.status === 'error' && hasContent);
+  // F427: a session that has ended keeps the running head (compact row, 3px line, title and status for screen readers
+  // only), so the panel does not change height at the moment it ends; "Ended" takes the place of the running controls.
+  const compact = live || s.status === 'ended';
+  const rate = rateLine(s);
   const gaps = s.skippedPieces > 0 || s.droppedTurns > 0;
   // A new session needs a known price (the flag can be off after a failed load or an `off` ending).
   const canRestart = s.status === 'ended' && view.flag.available === true && typeof view.flag.creditsPerMinute === 'number';
-  const problem = s.status === 'error' ? errorMessage(s.error, { captureFailures: view.captureFailures || 0 }) : null;
+  const problem = s.status === 'error' ? errorMessage(s.error, { captureFailures: view.captureFailures || 0, external }) : null;
   // "Re-analyze this block" starts a new session, so it is offered only where a new session is: the choose
   // step, an ended session with a known price, and an error that offers Try again.
   // F424: the dot on the Transcript tab while live; it pulses briefly for each new transcript line (not at all
@@ -822,16 +960,17 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       {/* The tree is the same in every state (a session ending must not remount the tabs, the heading or the
           paste field and drop focus): one header, one top row with the tabs, one slot. Only classes and the
           running controls change; the row shows wherever the tabs do. */}
-      <header className={`fc-head ${live ? 'fc-head--live' : 'fc-head--stack'}`}>
-        <h3 id="fc-title" className={`fc-title${live ? ' fc-sr' : ''}`} tabIndex={heading ? -1 : undefined} ref={heading}>Fact-check</h3>
+      <header className={`fc-head ${compact ? 'fc-head--live' : 'fc-head--stack'}`}>
+        <h3 id="fc-title" className={`fc-title${compact ? ' fc-sr' : ''}`} tabIndex={heading ? -1 : undefined} ref={heading}>Fact-check</h3>
         {showWork ? (
           <div className="fc-toprow">
             {tabsEl}
-            {live ? <RunningControls session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} /> : null}
+            {live ? <RunningControls session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} /> : null}
+            {s.status === 'ended' ? <span className="fc-ended-tag" aria-hidden="true">Ended</span> : null}
           </div>
         ) : null}
-        <BlockLine session={s} line={live} />
-        <StatusLine session={s} live={live} />
+        <BlockLine session={s} line={compact} />
+        <StatusLine session={s} live={compact} />
       </header>
       {/* F417: outside a session the form is at the top as before (CSS order); while one runs it folds away and
           opens under the top row. */}
@@ -851,12 +990,6 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
 
       {/* One scroll area (factCheck.css): the head above and the foot below stay put; this body scrolls. */}
       <div className="fc-body">
-      {s.creditsPerMinute != null && s.status !== 'choosing' && s.status !== 'sharing' && s.status !== 'starting' ? (
-        <p className="fc-rate">
-          {`${creditsText(s.creditsPerMinute)} a minute${s.creditsHeld != null ? ` · ${creditsText(s.creditsHeld)} held` : ''}`}
-        </p>
-      ) : null}
-
       {view.recheckNotices?.length ? (
         <div className="fc-notices">
           {view.recheckNotices.map((n, i) => <p className="fc-notice" role="note" key={i}>{n}</p>)}
@@ -874,7 +1007,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       {s.status === 'choosing' ? (
         <Choose
           key={screenKey.current} view={view} isMuted={isMuted} onUnmute={onUnmute} onConfirm={onConfirm} onCancel={onCancel}
-          covered={covered} onShowPart={showPart} sharing={sharedOn} reanalysis={reanalysis} remainingSeconds={remainingSeconds}
+          covered={covered} onShowPart={showPart} sharing={sharedOn} external={external} reanalysis={reanalysis} remainingSeconds={remainingSeconds}
         />
       ) : null}
       {s.status === 'sharing' || s.status === 'starting' ? <Waiting status={s.status} onStop={onStop} /> : null}
@@ -913,6 +1046,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
             <Claims
               claims={s.claims} live={live} lines={s.transcript} onOpenTranscript={openTranscript} hearing={hearingState}
               emptyText={live ? 'No claims yet.' : 'No claims were found.'}
+              timing={{ kind: s.videoKind ?? null, timeZone, seek: seekable ? onSeekTo : null }} onSeeInTranscript={seeInTranscript}
               filters={filters} onToggle={toggleFilter} onClear={() => setFilters([])} source={videoTitle || channelName}
               recheck={{
                 price: view.flag.recheckCredits ?? null, balance: view.balance, states: view.rechecks || {},
@@ -929,9 +1063,13 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
               emptyText={live ? `Listening… Text appears about ${DELAY_SECONDS} seconds behind the speaker.` : 'No speech was transcribed.'}
               listening={hearing}
               title={videoTitle || channelName} date={sessionDay}
+              kind={s.videoKind ?? null} startedAt={s.startedAt ?? null} timeZone={timeZone} live={live}
+              canSeek={seekable} onSeekTo={seekable ? onSeekTo : null}
+              markers={markers} onOpenClaim={openClaim} target={target}
             />
           </div>
           <div className="fc-work" id="fc-panel-summary" role="tabpanel" aria-labelledby="fc-tab-summary" hidden={tab !== 'summary'}>
+            {rate ? <p className="fc-rate">{rate}</p> : null}
             <SummaryTab
               claims={s.claims} onSee={openClaim}
               ctx={{ rechecks: view.rechecks || {}, price: view.flag.recheckCredits ?? null }}
@@ -963,11 +1101,17 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
               <ExportButton
                 say={say}
                 build={() => {
-                  const { title, date, minutes, items } = endedInput();
-                  return { name: exportFileName({ title, date }), text: sessionExportText({ title, date, minutes, items }) };
+                  const { title, date, minutes, items, lines, kind } = endedInput();
+                  return { name: exportFileName({ title, date, timeZone }), text: sessionExportText({ title, date, minutes, items, lines, kind, timeZone }) };
                 }}
               />
-              <PdfButton say={say} build={() => ({ ...endedInput(), link: videoWatchLink(s.videoId ?? s.video_id) })} />
+              <PdfButton say={say} build={() => ({ ...endedInput(), startedAt: s.startedAt ?? null, includeTranscript, link: videoWatchLink(s.videoId ?? s.video_id) })} />
+              {s.transcript.length > 0 ? (
+                <label className="fc-check">
+                  <input type="checkbox" checked={includeTranscript} onChange={(e) => setIncludeTranscript(e.target.checked)} />
+                  Include full transcript
+                </label>
+              ) : null}
             </>
           ) : null}
           <button type="button" className="ltv-action-btn fc-btn" data-fc="dismiss" onClick={onDismiss}>Close</button>
