@@ -1,6 +1,6 @@
 // F366: pure helpers behind the redrawn channel card and the now-playing row.
 import { describe, expect, it } from 'vitest';
-import { channelSubline, nowPlayingLine, segmentCounts } from './channelView.js';
+import { channelStatusKey, channelStatusLabel, channelSubline, isOnYoutubeOnly, nowPlayingLine, segmentCounts } from './channelView.js';
 
 const channels = [
   { id: 'a', name: 'Alpha', category: 'NEWS', status: 'live', lang: 'Hindi' },
@@ -53,5 +53,26 @@ describe('nowPlayingLine', () => {
   });
   it('is empty with no channel', () => {
     expect(nowPlayingLine({ mode: 'live', channel: null })).toBe('');
+  });
+});
+
+// F425: a channel that plays only on YouTube says so instead of LIVE.
+describe('channels that play only on YouTube', () => {
+  it('say "On YouTube" instead of LIVE, whatever the server status', () => {
+    expect(channelSubline({ status: 'live', lang: 'Hindi', playsOnYouTubeOnly: true })).toBe('On YouTube · Hindi');
+    expect(channelStatusLabel({ status: 'live', playsOnYouTubeOnly: true })).toBe('On YouTube');
+    expect(channelStatusLabel({ status: 'soon', onYoutube: true })).toBe('On YouTube');
+  });
+  it('are recognised by the server flag or the page\'s runtime mark only', () => {
+    expect(isOnYoutubeOnly({ playsOnYouTubeOnly: true })).toBe(true);
+    expect(isOnYoutubeOnly({ onYoutube: true })).toBe(true);
+    expect(isOnYoutubeOnly({ playsOnYouTubeOnly: false, status: 'live' })).toBe(false);
+    expect(isOnYoutubeOnly(null)).toBe(false);
+    expect(channelSubline({ status: 'live', lang: 'Hindi', playsOnYouTubeOnly: false })).toBe('LIVE · Hindi');
+  });
+  it('get their own style key, never the green live one', () => {
+    expect(channelStatusKey({ status: 'live', playsOnYouTubeOnly: true })).toBe('onyoutube');
+    expect(channelStatusKey({ status: 'live' })).toBe('live');
+    expect(channelStatusKey({})).toBe('recent');
   });
 });

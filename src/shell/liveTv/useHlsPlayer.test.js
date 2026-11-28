@@ -1,0 +1,322 @@
+// F425: the HLS player hook, with a fake <video> and a mocked hls.js module. The hook harness runs the real effects.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { harness } from '../hookHarness.js';
+
+vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
+const hlsMock = vi.hoisted(() => ({ instances: [], supported: true }));
+vi.mock('hls.js', () => {
+  class Hls {
+    static isSupported() { return hlsMock.supported; }
+    static Events = { ERROR: 'hlsError' };
+    static ErrorTypes = { MEDIA_ERROR: 'mediaError', NETWORK_ERROR: 'networkError' };
+    constructor(config) { this.config = config; this.handlers = {}; this.destroyed = false; this.calls = []; hlsMock.instances.push(this); }
+    on(name, fn) { this.handlers[name] = fn; }
+    loadSource(src) { this.src = src; }
+    attachMedia(video) { this.media = video; }
+    destroy() { this.destroyed = true; }
+    recoverMediaError() { this.calls.push('recoverMediaError'); }
+    swapAudioCodec() { this.calls.push('swapAudioCodec'); }
+    startLoad() { this.calls.push('startLoad'); }
+  }
+  return { default: Hls };
+});
+const { useHlsPlayer, HLS_FATAL, HLS_UNSUPPORTED } = await import('./useHlsPlayer.js');
+
+const SRC = 'https://playhls.media.nic.in/hls/live/lstv/lstv.m3u8';
+function fakeVideo({ native = false } = {}) {
+  const listeners = {};
+  return {
+    muted: true, currentTime: 12.9, paused: false, src: '', listeners,
+    canPlayType: vi.fn(() => (native ? 'maybe' : '')),
+    addEventListener: vi.fn((n, f) => { (listeners[n] ||= new Set()).add(f); }),
+    removeEventListener: vi.fn((n, f) => { listeners[n]?.delete(f); }),
+    emit(n) { for (const f of [...(listeners[n] || [])]) f(); },
+    play: vi.fn(() => Promise.resolve()),
+    load: vi.fn(),
+    removeAttribute: vi.fn(function (a) { if (a === 'src') this.src = ''; }),
+  };
+}
+// a dynamic import settles after a few macrotasks, not microtasks
+const flush = () => new Promise((r) => setTimeout(r, 30));
+let handlers;
+const hook = (active, extra = {}) => harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers, ...extra }), { active });
+
+beforeEach(() => {
+  harness.reset();
+  hlsMock.instances = []; hlsMock.supported = true;
+  handlers = { onMutedChange: vi.fn(), onError: vi.fn() };
+});
+afterEach(() => { harness.refFactory = null; vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('the hls.js path (a browser without native HLS)', () => {
+  it('loads hls.js, attaches the stream with lowLatencyMode off, and plays', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    expect(hlsMock.instances).toHaveLength(1);
+    const hls = hlsMock.instances[0];
+    expect(hls.config).toEqual({ lowLatencyMode: false });
+    expect(hls.src).toBe(SRC);
+    expect(hls.media).toBe(video);
+    expect(video.play).toHaveBeenCalled();
+    expect(video.src).toBe(''); // nothing assigned natively
+  });
+
+  it('reports a fatal error and ignores a non-fatal one', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    hls.handlers.hlsError('hlsError', { fatal: false });
+    expect(handlers.onError).not.toHaveBeenCalled();
+    hls.handlers.hlsError('hlsError', { fatal: true, type: 'otherError' });
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+  });
+
+  it('reports a browser that cannot play HLS at all', async () => {
+    hlsMock.supported = false;
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    expect(hlsMock.instances).toHaveLength(0);
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_UNSUPPORTED);
+  });
+
+  it('destroys the Hls instance on unmount and when the source changes, and reports nothing after', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const first = hlsMock.instances[0];
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 1, ...handlers }), { active: true }); // Reload feed
+    await flush();
+    expect(first.destroyed).toBe(true);
+    expect(hlsMock.instances).toHaveLength(2);
+    const second = hlsMock.instances[1];
+    harness.unmount();
+    expect(second.destroyed).toBe(true);
+    second.handlers.hlsError('hlsError', { fatal: true });
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+
+  it('attaches nothing while inactive or without a source', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(false);
+    await flush();
+    harness.reset();
+    harness.render((p) => useHlsPlayer(p.active, { src: '', ...handlers }), { active: true });
+    await flush();
+    expect(hlsMock.instances).toHaveLength(0);
+    expect(video.addEventListener).not.toHaveBeenCalled();
+  });
+
+  it('does not attach if it is torn down before hls.js has loaded', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    harness.unmount(); // before the dynamic import resolved
+    await flush();
+    expect(hlsMock.instances).toHaveLength(0);
+  });
+});
+
+describe('hls.js first, the browser\'s own HLS only as the fallback', () => {
+  it('uses hls.js even when the browser says it can play HLS itself (Chrome 156 says "maybe" and failed Sansad TV 2)', async () => {
+    const video = fakeVideo({ native: true }); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    expect(hlsMock.instances).toHaveLength(1);
+    expect(video.src).toBe(''); // nothing assigned natively
+  });
+  it('plays natively where hls.js cannot run (iPhone Safari): sets the source, never builds an Hls instance', async () => {
+    hlsMock.supported = false;
+    const video = fakeVideo({ native: true }); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    expect(video.canPlayType).toHaveBeenCalledWith('application/vnd.apple.mpegurl');
+    expect(video.src).toBe(SRC);
+    expect(hlsMock.instances).toHaveLength(0);
+    expect(video.play).toHaveBeenCalled();
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+  it('on the native fallback, reports a media error as fatal and detaches the source on unmount', async () => {
+    hlsMock.supported = false;
+    const video = fakeVideo({ native: true }); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    video.emit('error');
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+    harness.unmount();
+    expect(video.removeAttribute).toHaveBeenCalledWith('src');
+    expect(video.load).toHaveBeenCalled();
+    expect(video.listeners.error.size).toBe(0);
+  });
+});
+
+const fatal = (hls, type) => hls.handlers.hlsError('hlsError', { fatal: true, type });
+
+describe('fatal error recovery', () => {
+  it('a fatal media error calls recoverMediaError; a second soon after swaps the audio codec first; a third is reported', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    fatal(hls, 'mediaError');
+    expect(hls.calls).toEqual(['recoverMediaError']);
+    fatal(hls, 'mediaError');
+    expect(hls.calls).toEqual(['recoverMediaError', 'swapAudioCodec', 'recoverMediaError']);
+    expect(handlers.onError).not.toHaveBeenCalled();
+    fatal(hls, 'mediaError');
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+    expect(hls.calls).toHaveLength(3);
+  });
+
+  it('a fatal network error calls startLoad after 2 s, then 5 s, and is reported on the third', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    vi.useFakeTimers();
+    fatal(hls, 'networkError');
+    vi.advanceTimersByTime(1999);
+    expect(hls.calls).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(hls.calls).toEqual(['startLoad']);
+    fatal(hls, 'networkError');
+    vi.advanceTimersByTime(4999);
+    expect(hls.calls).toEqual(['startLoad']);
+    vi.advanceTimersByTime(1);
+    expect(hls.calls).toEqual(['startLoad', 'startLoad']);
+    expect(handlers.onError).not.toHaveBeenCalled();
+    fatal(hls, 'networkError');
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+  });
+
+  it('failures far apart in time are not counted together', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    vi.useFakeTimers();
+    for (let i = 0; i < 4; i += 1) { fatal(hls, 'mediaError'); vi.advanceTimersByTime(60000); }
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+
+  it('a pending network retry is cancelled when the player is torn down', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await flush();
+    const hls = hlsMock.instances[0];
+    vi.useFakeTimers();
+    fatal(hls, 'networkError');
+    harness.unmount();
+    vi.advanceTimersByTime(10000);
+    expect(hls.calls).toEqual([]);
+  });
+});
+
+describe('a blocked start with sound', () => {
+  it('mutes the video, plays again, and reports the mute', async () => {
+    const video = fakeVideo(); video.muted = false; harness.refFactory = () => video;
+    video.play = vi.fn()
+      .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' })))
+      .mockImplementation(() => Promise.resolve());
+    hook(true);
+    await flush();
+    expect(video.muted).toBe(true);
+    expect(video.play).toHaveBeenCalledTimes(2);
+    expect(handlers.onMutedChange).toHaveBeenCalledWith(true);
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+  it('does nothing extra for another play() failure', async () => {
+    const video = fakeVideo(); video.muted = false; harness.refFactory = () => video;
+    video.play = vi.fn(() => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    hook(true);
+    await flush();
+    expect(video.muted).toBe(false);
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('closing and reopening the page', () => {
+  it('inactive destroys the instance; active again with a new <video> attaches a new one to it', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    await flush();
+    const first = hlsMock.instances[0];
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: false }); // closed
+    expect(first.destroyed).toBe(true);
+    const video2 = fakeVideo();
+    player.mediaRef.current = video2; // the reopened page mounts a new <video>
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: true });
+    await flush();
+    expect(hlsMock.instances).toHaveLength(2);
+    expect(hlsMock.instances[1].media).toBe(video2);
+  });
+
+  it('attaches again when the element changes while everything else stays the same', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    await flush();
+    const first = hlsMock.instances[0];
+    const video2 = fakeVideo();
+    player.mediaRef.current = video2;
+    harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: true });
+    await flush();
+    expect(first.destroyed).toBe(true);
+    expect(hlsMock.instances).toHaveLength(2);
+    expect(hlsMock.instances[1].media).toBe(video2);
+  });
+
+  it('reports playing once the video plays, and not after teardown', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const onPlaying = vi.fn();
+    hook(true, { onPlaying });
+    await flush();
+    video.emit('playing');
+    expect(onPlaying).toHaveBeenCalledTimes(1);
+    harness.unmount();
+    video.emit('playing');
+    expect(onPlaying).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the returned controls', () => {
+  it('requestMute sets the video and reports the mute', () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(false);
+    player.requestMute(false);
+    expect(video.muted).toBe(false);
+    expect(handlers.onMutedChange).toHaveBeenCalledWith(false);
+  });
+
+  it("the native controls' volumechange is reported, and not after unmount", async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    video.muted = false; video.emit('volumechange');
+    expect(handlers.onMutedChange).toHaveBeenCalledWith(false);
+    handlers.onMutedChange.mockClear();
+    harness.unmount();
+    video.emit('volumechange');
+    expect(handlers.onMutedChange).not.toHaveBeenCalled();
+  });
+
+  it('seekS is false; positions come from the video, null when unknown', () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(false);
+    expect(player.seekS(30)).toBe(false);
+    expect(player.getPositionS()).toBe(12);
+    expect(player.getPosition()).toEqual({ positionS: 12.9, playerState: 1 });
+    video.paused = true;
+    expect(player.getPosition().playerState).toBe(2);
+    video.currentTime = NaN;
+    expect(player.getPositionS()).toBeNull();
+    expect(player.getPosition()).toBeNull();
+  });
+
+  it('are safe with no video mounted', () => {
+    const player = hook(true);
+    expect(player.getPositionS()).toBeNull();
+    expect(player.getPosition()).toBeNull();
+    expect(() => player.requestMute(true)).not.toThrow();
+    expect(handlers.onMutedChange).toHaveBeenCalledWith(true);
+  });
+});

@@ -4,12 +4,13 @@ import {
   getLiveTvSchedule,
   getLiveTvArchive,
   getLiveTvTranscript,
+  setHlsFetch,
 } from '../../server/liveTvApi.mjs';
 
 describe('CR-08 — Live TV Contracts and Data Verification', () => {
   // no key: no test here may reach YouTube
-  beforeEach(() => { vi.stubEnv('YOUTUBE_API_KEY', ''); });
-  afterEach(() => { vi.unstubAllEnvs(); });
+  beforeEach(() => { vi.stubEnv('YOUTUBE_API_KEY', ''); setHlsFetch(async () => new Response('', { status: 503 })); });
+  afterEach(() => { vi.unstubAllEnvs(); setHlsFetch(null); });
 
   it('loads canonical channels catalogue with verified attributes', async () => {
     const data = await getLiveTvChannels();
@@ -25,7 +26,8 @@ describe('CR-08 — Live TV Contracts and Data Verification', () => {
       expect(ch.name.length).toBeGreaterThan(0);
       expect(ch.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
       expect(ch.lang).toBeDefined();
-      expect(ch.channelId).toBeDefined();
+      if (ch.source === 'hls') expect(ch.hlsUrl).toMatch(/^https:\/\//); // an official stream has no YouTube channel id
+      else expect(ch.channelId).toBeDefined();
       if (ch.embedUrl) expect(ch.embedUrl).toContain('youtube'); // a channel added without a curated video has none
       expect(['live', 'recent', 'soon', 'offline']).toContain(ch.status);
       // Live count/viewer verification: must be null or positive integer, NEVER fake fabricated numbers

@@ -9,8 +9,15 @@ export function segmentCounts(channels, categories) {
   }));
 }
 
-/** LIVE or SOON; '' for anything else. The server marks every channel 'recent' unless it detects a live stream, so "RECENT" says nothing and is not printed. */
+/** True for a channel that cannot play in this page: the server says it plays only on YouTube, or the player refused it here (the page sets `onYoutube`). */
+export const isOnYoutubeOnly = (channel) => channel?.playsOnYouTubeOnly === true || channel?.onYoutube === true;
+
+/** The status word's style key: 'onyoutube' for a channel that plays only on YouTube, else the status. */
+export const channelStatusKey = (channel) => (isOnYoutubeOnly(channel) ? 'onyoutube' : channel?.status || 'recent');
+
+/** "On YouTube" for a channel that plays only on YouTube (never LIVE); LIVE or SOON; '' for anything else. The server marks every channel 'recent' unless it detects a live stream, so "RECENT" says nothing and is not printed. */
 export function channelStatusLabel(channel) {
+  if (isOnYoutubeOnly(channel)) return 'On YouTube';
   return channel?.status === 'live' ? 'LIVE' : channel?.status === 'soon' ? 'SOON' : '';
 }
 

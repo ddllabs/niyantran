@@ -125,6 +125,13 @@ describe('Live TV cache headers on responses (F380)', () => {
     expect(res.headers['vercel-cdn-cache-control']).toBeUndefined();
   });
 
+  it('a videos answer of an official-stream channel (dataOrigin hls) is not kept (F425)', async () => {
+    live.body = { ok: true, channelId: 'sansad-tv', status: 'live', liveVideo: null, recentVideos: [], upcomingVideos: [], dataOrigin: 'hls' };
+    const res = await send('GET', 'livetv/videos?channel=sansad-tv');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['vercel-cdn-cache-control']).toBeUndefined();
+  });
+
   it('channels without dataOrigin youtube-api is not kept', async () => {
     live.body = { ok: true, channels: [], count: 0 };
     const res = await send('GET', 'livetv/channels');

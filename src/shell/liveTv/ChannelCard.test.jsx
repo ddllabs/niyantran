@@ -67,3 +67,11 @@ describe('segments', () => {
     expect(render()).not.toMatch(/type="search"|My list|Find a channel/);
   });
 });
+
+describe('F425: a channel that plays only on YouTube', () => {
+  it('is marked "On YouTube", not LIVE, with its own style', () => {
+    const html = render({ visible: [{ id: 'w', name: 'WION', category: 'NEWS', status: 'live', lang: 'English', playsOnYouTubeOnly: true }] });
+    expect(html).toMatch(/class="ltv-chip-status ltv-chip-status-onyoutube">On YouTube · English</);
+    expect(text(html)).not.toContain('LIVE');
+  });
+});
