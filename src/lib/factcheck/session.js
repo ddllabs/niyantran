@@ -42,7 +42,8 @@
 import { startCapture } from './capture.js';
 import { createFactCheckClient } from './client.js';
 import { createTranscriber } from './transcriber.js';
-import { createTurnBuilder, mergeOverlap, stripSoundTags } from './pieces.js';
+import { createTurnBuilder } from './pieces.js';
+import { applyPiece } from './transcriptLines.js';
 
 export const LIMITS = Object.freeze({
   transcribeConcurrency: 2,
@@ -288,7 +289,11 @@ export function createFactCheckSession({
     // The three piece fields go together or not at all: the server refuses a piece with only some.
     const forServer = piece => {
       const pos = shareable && getPosition ? posByPiece.get(piece.seq) : null;
-      return pos ? { ...piece, pieceNo: piece.seq + 1, ...pos } : piece;
+      const out = pos ? { ...piece, pieceNo: piece.seq + 1, ...pos } : piece;
+      // F428: what the server keeps to rebuild the line; the video position only for a recorded session.
+      const overlapMs = piece.overlapMs || 0;
+      const videoS = videoKind === 'recorded' ? lineVideoS(piece.seq, overlapMs, piece.startMs + overlapMs) : null;
+      return { ...out, overlapMs, ...(videoS === null ? {} : { videoS }) };
     };
 
     // ---- transcription ----
@@ -355,18 +360,12 @@ export function createFactCheckSession({
         results.delete(nextSeq);
         nextSeq++;
         if (text === null) continue;
-        let clean = stripSoundTags(text);
-        const prev = lines.at(-1);
-        if (clean && prev && prev.seq === piece.seq - 1 && piece.overlapMs > 0) {
-          const merged = mergeOverlap(prev.text, clean);
-          if (merged.prev !== prev.text) {
-            builder.amend(prev.seq, merged.prev);
-            if (merged.prev) prev.text = merged.prev; else lines.pop();
-          }
-          clean = merged.next;
-        }
-        const startMs = piece.startMs + (piece.overlapMs || 0);
-        if (clean) lines.push({ seq: piece.seq, text: clean, startMs, videoS: lineVideoS(piece.seq, piece.overlapMs || 0, startMs) });
+        // the clean-up is shared with the saved view (transcriptLines.js), so the two cannot drift
+        const { clean, startMs, amended } = applyPiece(
+          lines, { seq: piece.seq, text, startMs: piece.startMs, overlapMs: piece.overlapMs },
+          { videoS: ms => lineVideoS(piece.seq, piece.overlapMs || 0, ms) },
+        );
+        if (amended) builder.amend(amended.seq, amended.text);
         for (const turn of builder.add({ seq: piece.seq, text: clean, startMs, endMs: piece.endMs, endPauseMs: piece.endPauseMs })) {
           enqueueExtract(turn);
         }

@@ -10,6 +10,7 @@ export function createTranscriber(client) {
       const reply = await client.transcribe({
         session_id: sessionId, seq: piece.seq, file: piece.wav, signal,
         pieceNo: piece.pieceNo, posStartS: piece.posStartS, posEndS: piece.posEndS,
+        startMs: piece.startMs, overlapMs: piece.overlapMs, videoS: piece.videoS,
       });
       return {
         seq: reply?.seq ?? piece.seq,

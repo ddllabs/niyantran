@@ -1299,9 +1299,42 @@ describe('shared results: piece numbers, positions and piece ranges', () => {
   it('requests are identical with and without a position getter when the session is not shareable', async () => {
     const without = await wire(undefined);
     const withGetter = await wire(() => ({ positionS: 130, playerState: 1 }));
-    expect(withGetter).toEqual(without);
+    // F428: video_s is the line's own position, which does follow the player's readings; nothing else may differ
+    const sansVideo = log => log.map(c => (Array.isArray(c.body) ? { ...c, body: c.body.filter(([k]) => k !== 'video_s') } : c));
+    expect(sansVideo(withGetter)).toEqual(sansVideo(without));
+    for (const log of [withGetter, without]) expect(JSON.stringify(log)).toContain('video_s');
     expect(JSON.stringify(withGetter)).not.toMatch(/piece_no|pos_start_s|piece_from/);
     expect(without.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('what the transcriber is given to keep the line (F428)', () => {
+  const p0 = { seq: 0, startMs: 0, endMs: 10000, overlapMs: 0, endPauseMs: 0, silent: false, wav: new Blob([]) };
+  const p1 = { seq: 1, startMs: 9000, endMs: 20000, overlapMs: 1000, endPauseMs: 0, silent: false, wav: new Blob([]) };
+  it('a live session passes startMs and overlapMs, never videoS', async () => {
+    const w = world();
+    await w.start({ ...PARAMS, videoKind: 'live', startPositionS: null });
+    await w.emit(p0, p1);
+    const sent = w.transcribe.mock.calls.map(c => c[0]);
+    expect(sent.map(x => [x.startMs, x.overlapMs])).toEqual([[0, 0], [9000, 1000]]);
+    expect(sent.every(x => !('videoS' in x))).toBe(true);
+    await w.session.stop();
+  });
+  it('a recorded session passes the line videoS (start position plus line time without readings), and it matches the line', async () => {
+    const w = world();
+    await w.start({ ...PARAMS, videoKind: 'recorded', startPositionS: 30 });
+    await w.emit(p0, p1);
+    const sent = w.transcribe.mock.calls.map(c => c[0]);
+    expect(sent.map(x => x.videoS)).toEqual([30, 40]);
+    expect(w.session.getState().transcript.map(l => l.videoS)).toEqual([30, 40]);
+    await w.session.stop();
+  });
+  it('a recorded session with no known position passes no videoS', async () => {
+    const w = world();
+    await w.start({ ...PARAMS, videoKind: 'recorded', startPositionS: null });
+    await w.emit(p0);
+    expect('videoS' in w.transcribe.mock.calls[0][0]).toBe(false);
+    await w.session.stop();
   });
 });
 
