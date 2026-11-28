@@ -84,6 +84,32 @@ describe('snapshot times', () => {
   });
 });
 
+describe('recorded line times after a pause or a seek', () => {
+  // Each step is [positionS, playerState] as read when that piece arrives; the first read (capture start) is 100.
+  async function run(steps, startPositionS = 30) {
+    let cur = [100, 1];
+    const w = make({ getPosition: () => ({ positionS: cur[0], playerState: cur[1] }) });
+    await w.start({ videoKind: 'recorded', startPositionS });
+    for (let i = 0; i < steps.length; i++) { cur = steps[i]; await w.emit(rp(i)); }
+    const out = w.session.getState().transcript.map(l => l.videoS);
+    await w.session.stop();
+    return out;
+  }
+
+  it('a pause: lines are counted from the nearest right sample, never from the start position', async () => {
+    // piece 2 ends paused at 120 (refused); piece 3 plays again (refused: the reading before it was paused);
+    // piece 4 is sampled and starts at 130 after its overlap, so piece 3's line began 10 s earlier.
+    const out = await run([[110, 1], [120, 1], [120, 2], [130, 1], [140, 1]]);
+    expect(out).toEqual([100, 110, 120, 120, 130]); // the stale start-position fallback would say 60 and 70 for pieces 2 and 3
+  });
+
+  it('a seek: the piece that follows it is counted from the later sample', async () => {
+    // piece 2 plays on after a seek from 120 to 300 (refused: position jumped); piece 3 is sampled again
+    const out = await run([[110, 1], [120, 1], [300, 1], [310, 1]]);
+    expect(out).toEqual([100, 110, 290, 300]);
+  });
+});
+
 describe('claim times', () => {
   it('a single-line turn: lineSeqs, atMs, videoS from its line', async () => {
     const w = make({

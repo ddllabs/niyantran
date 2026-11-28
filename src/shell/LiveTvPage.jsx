@@ -31,9 +31,9 @@ const LINK_CHANNEL_ID = 'youtube-link'; // what the fact-check server stores for
 const SESSION_ACTIVE = new Set(['sharing', 'starting', 'running', 'ending']);
 const SESSION_OPEN = new Set([...SESSION_ACTIVE, 'choosing']); // the panel is busy with a session or a start screen
 
-// How long a read of the channel list is believed about who is live (the server keeps its own answer that long).
 // F426: where a YouTube-only channel's live video opens, so it can be chosen in the capture prompt.
 const YOUTUBE_WINDOW_FEATURES = 'popup,width=960,height=600,left=0,top=0';
+// How long a read of the channel list is believed about who is live (the server keeps its own answer that long).
 const LIST_MAX_AGE_MS = 10 * 60 * 1000;
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 // The list's "live" is about the channel's own video; a liveVideoId is a different video, found later.
@@ -386,6 +386,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   }
 
   function handleReturnToLive() {
+    setYoutubeWindow(null);
     setPlaybackMode('live');
     setActiveVideo(null);
     setStreamError(false);
@@ -582,18 +583,18 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // F425: where "Watch on YouTube" goes for a channel that plays only on YouTube: its live video when this page knows one.
   const knownLiveId = [lookupAuth?.videoId, liveSwitchedId, activeChannel?.liveVideoId].find((id) => REAL_VIDEO_ID.test(id || '')) || '';
   const youtubeOnlyWatchUrl = knownLiveId ? `https://www.youtube.com/watch?v=${knownLiveId}` : activeChannel?.channelUrl || 'https://www.youtube.com';
-  // Reload Feed or Try again on an HLS channel: the stream is attached again and the list is read again (it carries
-  // the server's last check of the playlist, so an "offline" that has passed clears).
   // F426: opens the channel's live video in its own window, inside the click (so the browser allows it), and makes
   // the fact-check target that window. The window is cut off from this page afterwards.
   function openYoutubeWindow() {
     if (!knownLiveId || !activeChannel) return;
     let popup = null;
     try { popup = window.open(youtubeOnlyWatchUrl, 'niyantran-yt', YOUTUBE_WINDOW_FEATURES); } catch { popup = null; }
-    if (!popup) { setYoutubeWindow({ channelId: activeChannel.id, blocked: true }); return; }
+    if (!popup || popup.closed === true) { setYoutubeWindow({ channelId: activeChannel.id, blocked: true }); return; }
     try { popup.opener = null; } catch { /* the browser already cut it off */ }
     setYoutubeWindow({ channelId: activeChannel.id, videoId: knownLiveId });
   }
+  // Reload Feed or Try again on an HLS channel: the stream is attached again and the list is read again (it carries
+  // the server's last check of the playlist, so an "offline" that has passed clears).
   function reloadHls() {
     setStreamError(false);
     setReloadKey((k) => k + 1);
@@ -657,7 +658,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // presses its entry button (nothing here asks the controller to do anything on its own).
   const playable = isPlaying && !streamError && !hlsNoSrc && (!ytOnly || Boolean(externalWatch));
   // F426/F427: the panel may move the video only for a recorded YouTube video playing in this page.
-  const canSeek = canSeekVideo({ live: treatAsLive, hls: hlsMode, external: Boolean(externalWatch), videoId: factCheckVideoId });
+  // The session on screen must be the one of the video on screen: an ended session of another video is still shown.
+  const canSeek = canSeekVideo({ live: treatAsLive, hls: hlsMode, external: Boolean(externalWatch), videoId: factCheckVideoId })
+    && Boolean(factCheckVideoId) && factCheck.view?.session?.videoId === factCheckVideoId;
 
   // F366: "See why" on the latest-claim strip asks the panel to show that claim's card (the token makes a
   // second press on the same claim count).
@@ -778,12 +781,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             {ytOnly ? (
               <div className="ltv-offline-card" role="status">
                 <h4>{activeChannel?.name} plays only on YouTube</h4>
-                {externalWatch ? <p className="ltv-yt-note">{externalWindowText(activeChannel?.name)}</p> : <p>Its owner does not allow it to play on other sites.</p>}
+                {externalWatch && sessionStatus !== 'ended' && sessionStatus !== 'error' ? <p className="ltv-yt-note">{externalWindowText(activeChannel?.name)}</p> : <p>Its owner does not allow it to play on other sites.</p>}
                 {windowBlocked ? <p className="ltv-yt-note" role="alert">{WINDOW_BLOCKED_TEXT}</p> : null}
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  {knownLiveId && !externalWatch ? (
+                  {knownLiveId && !(externalWatch && SESSION_ACTIVE.has(sessionStatus)) ? (
                     <button type="button" className="ltv-action-btn primary" onClick={openYoutubeWindow}>
-                      Watch on YouTube and fact-check
+                      {externalWatch ? 'Open the YouTube window again' : 'Watch on YouTube and fact-check'}
                     </button>
                   ) : null}
                   <a href={youtubeOnlyWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -1131,7 +1134,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               loadingChannels={channelsLoading}
               onChoose={factCheck.actions.choose}
               view={factCheck.view}
-              isMuted={isMuted}
+              isMuted={externalWatch ? false : isMuted}
+              external={Boolean(externalWatch)}
               onUnmute={() => applyMute(false)}
               onConfirm={(minutes, price) => {
                 if (linkId) kindLatch.current = { linkId, kind: treatAsLive ? 'live' : 'recorded' };

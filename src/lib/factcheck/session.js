@@ -125,6 +125,9 @@ export function createFactCheckSession({
     let dropped = 0;
     let shareable = false;       // the server confirmed this recorded video can be shared
     const posByPiece = new Map(); // seq -> { posStartS, posEndS } for pieces with a sane position
+    // seq -> { posStartS, startMs } for every piece whose own reading was playing, also one refused as a
+    // piece (a pause or a seek ended just before it): the line time of a piece without a sampled position.
+    const anchors = new Map();
     const storedSeqs = new Set(); // seqs the server stored (answered stored: true)
     let lastSample = null;        // player position when the previous piece was cut
     let noMoreChecks = false;
@@ -263,13 +266,23 @@ export function createFactCheckSession({
       const prev = lastSample;
       if (cur) cur.atMs = piece.endMs + (piece.heldMs || 0);
       lastSample = cur;
+      const span = (piece.endMs - piece.startMs) / 1000;
+      const window = () => {
+        const endS = cur.positionS - (piece.heldMs || 0) / 1000;
+        let startS = endS - span;
+        if (startS < 0) { if (startS < -1.5) return null; startS = 0; }
+        return endS < startS ? null : { startS, endS };
+      };
+      if (cur?.playing) {
+        // Its own reading is the best a refused piece has; counted back by its length (a pause inside it would shift it).
+        const w = window();
+        if (w) anchors.set(piece.seq, { posStartS: w.startS, startMs: piece.startMs });
+      }
       if (!prev || !cur || !prev.playing || !cur.playing) return;
       if (Math.abs((cur.positionS - prev.positionS) - (cur.atMs - prev.atMs) / 1000) > 1.5) return;
-      const endS = cur.positionS - (piece.heldMs || 0) / 1000;
-      let startS = endS - (piece.endMs - piece.startMs) / 1000;
-      if (startS < 0) { if (startS < -1.5) return; startS = 0; }
-      if (endS < startS) return;
-      posByPiece.set(piece.seq, { posStartS: Math.round(startS * 1000) / 1000, posEndS: Math.round(endS * 1000) / 1000 });
+      const w = window();
+      if (!w) return;
+      posByPiece.set(piece.seq, { posStartS: Math.round(w.startS * 1000) / 1000, posEndS: Math.round(w.endS * 1000) / 1000 });
     }
     // With sharing off or no position getter the piece is passed on untouched.
     // The three piece fields go together or not at all: the server refuses a piece with only some.
@@ -322,12 +335,17 @@ export function createFactCheckSession({
       pump();
       publish();
     }
-    // Recorded only: the sampled player position of the piece (after its overlap), else the start
-    // position plus the line time, else null. Independent of sharing.
+    // Recorded only: the sampled player position of the piece (after its overlap), else counted from the
+    // piece's own playing reading or the nearest earlier one (a pause or seek has moved the player since the
+    // start, so the start position is no anchor), else the start position plus the line time before any
+    // reading, else null. A line is not rewritten when a later reading shows it was off. Independent of sharing.
     function lineVideoS(seq, overlapMs, startMs) {
       if (videoKind !== 'recorded') return null;
       const pos = posByPiece.get(seq);
       if (pos) return Math.round((pos.posStartS + overlapMs / 1000) * 1000) / 1000;
+      let a = anchors.get(seq);
+      for (let q = seq - 1; !a && q >= 0; q--) a = anchors.get(q);
+      if (a) return Math.round((a.posStartS + (startMs - a.startMs) / 1000) * 1000) / 1000;
       if (startPositionS !== null) return Math.round((startPositionS + startMs / 1000) * 1000) / 1000;
       return null;
     }
