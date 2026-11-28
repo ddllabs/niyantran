@@ -83,9 +83,10 @@ chain() {
     # F341/F418: the contributor's private-file-manager fixtures, re-pointed at main's file-manager chain
     # F411's chain (file_manager_schema) is what each fixture proves, so the vacuity check drops 20261126150000 and the
     # tables go missing. The same fixture must also pass on main's final state (grants F412 and credit fixes F413
-    # applied, as on NTER): user_files_full_chain_check rebuilds that chain (USER_FILES_FULL=1) and runs it again.
+    # applied, as on NTER, and F428's write grants): user_files_full_chain_check rebuilds that chain (USER_FILES_FULL=1)
+    # and runs it again.
     user_files_isolation|user_files_lifecycle|user_files_retrieval|user_files_storage_lifecycle|user_files_reliability|user_files_priority3_storage_api|user_files_ingestion_rag|user_files_quota_complete)
-      if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_credit_fixes; else chain file_manager_schema; fi
+      if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_write_grants; else chain file_manager_schema; fi
       # These fixtures need public.user_profiles (and the admin helpers), which main's file-manager chain does not
       # create: insert backend/sql/auth_schema.sql right after bootstrap_auth.sql. user_files_quota_complete also
       # needs the plan chain (signup persona, plan entitlements, INR plans) that gives entitlement_from() its
@@ -240,6 +241,11 @@ chain() {
     file_manager_credit_fixes)
       chain file_manager_grants
       FILES+=("$TESTS/bootstrap_file_manager_credit_stubs.sql" "$(as_non_superuser 20261127100000_file_manager_credit_fixes.sql)") ;;
+    # F428: file_manager_credit_fixes' chain, then the write grants, as a non-superuser. The vacuity check drops the
+    # last: a signed-in user inserts a queued job for their own file again, and check 1a fails.
+    file_manager_write_grants)
+      chain file_manager_credit_fixes
+      FILES+=("$(as_non_superuser 20261128180000_file_manager_write_grants.sql)") ;;
     # The law publication policy on documents evaluated once per query (same rows), the second of
     # the pair: document_chunks_partitions' chain (which ends with the partitions), then the
     # migration, as a non-superuser. The vacuity check drops the last.
@@ -502,7 +508,7 @@ chain() {
 }
 
 # The user_files_* fixtures run against main's final file-manager state as well as against the schema chain their vacuity
-# check needs (see chain()). A database built through F413, then the fixture; it must pass.
+# check needs (see chain()). A database built through F428, then the fixture; it must pass.
 user_files_full_chain_check() {
   local name="$1" db="niyantran_${1}_full_test" rc=0
   USER_FILES_FULL=1 chain "$name"
@@ -512,7 +518,7 @@ user_files_full_chain_check() {
     psql_in "$db" < "$f" >/dev/null 2>&1 || { echo "  FULL CHAIN: bootstrap broke at $(basename "$f")"; return 1; }
   done
   if fixture_sql "$name" | psql_in "$db" >/dev/null 2>"$WORK/full_err.txt"; then
-    echo "  full chain (through 20261127100000) ok"
+    echo "  full chain (through 20261128180000) ok"
   else
     echo "  FULL CHAIN FAIL"; head -4 "$WORK/full_err.txt" | sed 's/^/    /'; rc=1
   fi
