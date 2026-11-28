@@ -118,18 +118,24 @@ describe('linkClaims', () => {
   const at = ms => new Date(T0 + ms).toISOString();
   it('exact time matches that line', () => {
     const [c] = linkClaims([{ id: 'x', spoken_at: at(10000) }], lines);
-    expect(c).toMatchObject({ id: 'x', lineSeqs: [1], atMs: T0 + 10000, videoS: 11 });
+    expect(c).toMatchObject({ id: 'x', lineSeqs: [1, 2], atMs: T0 + 10000, videoS: 11 });
   });
   it('after a line takes the latest line at or before it', () => {
-    expect(linkClaims([{ spoken_at: at(15000) }], lines)[0].lineSeqs).toEqual([1]);
+    expect(linkClaims([{ spoken_at: at(14000) }], lines)[0].lineSeqs).toEqual([1, 2]);
     expect(linkClaims([{ spoken_at: at(99000) }], lines)[0].lineSeqs).toEqual([2]);
   });
-  it('a claim up to 2 s before the first line counts; more does not', () => {
-    expect(linkClaims([{ spoken_at: at(-2000) }], lines)[0].lineSeqs).toEqual([0]);
-    expect(linkClaims([{ spoken_at: at(-2001) }], lines)[0].lineSeqs).toEqual([]);
+  it('a claim up to 3 s before the first line counts; more does not', () => {
+    expect(linkClaims([{ spoken_at: at(-3000) }], lines)[0].lineSeqs).toEqual([0, 1, 2]);
+    expect(linkClaims([{ spoken_at: at(-3001) }], lines)[0].lineSeqs).toEqual([]);
   });
-  it('a line at or before wins over one within 2 s after', () => {
-    expect(linkClaims([{ spoken_at: at(9000) }], lines)[0].lineSeqs).toEqual([0]);
+  it('the nearest line within 3 s wins, before or after (a claim 600 ms before its line is not the previous line)', () => {
+    expect(linkClaims([{ spoken_at: at(9400) }], lines)[0].lineSeqs[0]).toBe(1);
+    expect(linkClaims([{ spoken_at: at(10600) }], lines)[0].lineSeqs[0]).toBe(1);
+    expect(linkClaims([{ spoken_at: at(9000) }], lines)[0].lineSeqs[0]).toBe(1);
+  });
+  it('with no line within 3 s it falls back to the latest line at or before, else none', () => {
+    expect(linkClaims([{ spoken_at: at(14000) }], lines)[0].lineSeqs[0]).toBe(1);
+    expect(linkClaims([{ spoken_at: at(-4000) }], lines)[0].lineSeqs).toEqual([]);
   });
   it('none: empty lineSeqs, atMs from spoken_at, videoS from position_s; bad or missing time; no lines', () => {
     const [a] = linkClaims([{ spoken_at: at(-60000), position_s: 4.00049 }], lines);
@@ -144,5 +150,33 @@ describe('linkClaims', () => {
     const out = linkClaims([claim], lines);
     expect(claim).toEqual({ id: 'k', spoken_at: at(0), verdict: 'true' });
     expect(out[0]).toMatchObject({ id: 'k', verdict: 'true' });
+  });
+  describe('lineSeqs and the quote', () => {
+    const five = [0, 1, 2, 3, 4].map(q => ({ seq: q, text: `line ${q} words`, startMs: q * 9000, atMs: T0 + q * 9000, videoS: null }));
+    it('carries the hit line and the following lines, at most 3', () => {
+      expect(linkClaims([{ spoken_at: at(0) }], five)[0].lineSeqs).toEqual([0, 1, 2]);
+      expect(linkClaims([{ spoken_at: at(27000) }], five)[0].lineSeqs).toEqual([3, 4]);
+    });
+    it('stops before the next claim\'s hit line', () => {
+      const out = linkClaims([{ spoken_at: at(0) }, { spoken_at: at(18000) }, { spoken_at: at(18500) }], five);
+      expect(out[0].lineSeqs).toEqual([0, 1]);
+      expect(out[1].lineSeqs).toEqual([2, 3, 4]);
+      expect(out[2].lineSeqs).toEqual([2, 3, 4]);
+    });
+    it('prefers, among those lines, the one containing the quote, for atMs and videoS', () => {
+      const withV = five.map(l => ({ ...l, videoS: l.seq }));
+      const [c] = linkClaims([{ spoken_at: at(0), quote: 'LINE 2, words' }], withV);
+      expect(c).toMatchObject({ lineSeqs: [0, 1, 2], atMs: T0 + 18000, videoS: 2 });
+      const [d] = linkClaims([{ spoken_at: at(0), quote: 'not spoken here' }], withV);
+      expect(d).toMatchObject({ atMs: T0, videoS: 0 });
+    });
+    it('does not look past the next claim\'s line for the quote', () => {
+      const out = linkClaims([{ spoken_at: at(0), quote: 'line 2' }, { spoken_at: at(18000) }], five);
+      expect(out[0]).toMatchObject({ lineSeqs: [0, 1], atMs: T0 });
+    });
+    it('matches a quote written with different joiners and punctuation (Devanagari kept)', () => {
+      const hi = [{ seq: 0, text: 'क्\u200Dष बात है', startMs: 0, atMs: T0, videoS: null }, { seq: 1, text: 'दूसरी बात', startMs: 9000, atMs: T0 + 9000, videoS: null }];
+      expect(linkClaims([{ spoken_at: at(0), quote: 'दूसरी, बात!' }], hi)[0].atMs).toBe(T0 + 9000);
+    });
   });
 });

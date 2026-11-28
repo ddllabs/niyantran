@@ -100,13 +100,15 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
   }
   // The touch counted the block from its own clock; the provider call has used part of what it reported.
   const left = Math.max(0, Math.ceil(secondsLeft - (ctx.now() - touchedAt) / 1000));
-  const text = outcome.payload.text.trim().slice(0, MAX_TEXT);
+  // By code points, so the cap matches Postgres char_length and never splits a surrogate pair.
+  const text = Array.from(outcome.payload.text.trim()).slice(0, MAX_TEXT).join('');
   const answer: Obj = { seq, text, seconds_left: left };
   // Stored only when the declared length matches the audio actually sent (within 1.5 s), so a position
   // range cannot inflate or shrink what a stretch costs to unlock.
   const honest = place !== null && Math.abs(place.end - place.start - info.seconds) <= 1.5;
-  // Both stores are independent and best effort, so they run together: neither adds to the other's wait,
-  // and the shared piece is started first so the order of calls is fixed.
+  // Both stores are independent and best effort, so they run together and the shared piece is started first,
+  // so the order of calls is fixed. They lock the same session row FOR UPDATE, so in the database they
+  // serialize (milliseconds); running them together only overlaps the network round trips.
   const [stored, saved] = await Promise.all([
     place ? (text && honest ? storePiece(ctx, sessionId, place, text) : false) : undefined,
     line ? (text ? saveLine(ctx, sessionId, seq, line, text) : false) : undefined,

@@ -56,26 +56,51 @@ export function rebuildTranscript(rows, { startedAt, videoKind } = {}) {
   return lines.map(l => ({ seq: l.seq, text: l.text, startMs: l.startMs, atMs: base === null ? null : base + l.startMs, videoS: l.videoS }));
 }
 
-const AFTER_MS = 2000;
+const NEAR_MS = 3000;
+const MAX_LINES = 3;
+
+// Quote matching for the line choice: lower-cased, joiners and punctuation dropped, spaces collapsed. This is a
+// plain includes, not the shell's quoteRange (lib code does not import shell code); it only has to tell which of
+// a few neighbouring lines holds the quote.
+const flat = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\uFEFF]/g, '')
+  .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
 /**
- * Adds lineSeqs, atMs and videoS to each claim (a copy; inputs are not changed). The line is the one with the
- * latest atMs at or before the claim's spoken_at; failing that, the earliest line up to 2 s after it. No such
- * line: lineSeqs [], atMs = spoken_at (null when unreadable), videoS = position_s (3 decimals) or null.
- * There is no upper bound on how long after the line the claim may be.
+ * Adds lineSeqs, atMs and videoS to each claim (a copy; inputs are not changed). Lines are taken in the order
+ * given (seq order). The hit line is the one whose atMs is NEAREST the claim's spoken_at within 3 s (a turn
+ * starts on a line start, and the two clocks may differ by a little); none that near: the latest line at or
+ * before it (no upper bound); none: lineSeqs [], atMs = spoken_at (null when unreadable), videoS = position_s
+ * (3 decimals) or null.
+ * lineSeqs is the hit line and the lines after it up to, not including, the next claim's hit line, at most 3,
+ * so a viewer can choose among them by the claim's quote. When the claim has a quote, atMs and videoS are those
+ * of the first of those lines that contains it, else of the hit line.
  */
 export function linkClaims(claims, lines) {
   const timed = (Array.isArray(lines) ? lines : []).filter(l => Number.isFinite(l?.atMs));
-  return (Array.isArray(claims) ? claims : []).map(claim => {
-    const t = typeof claim?.spoken_at === 'string' ? Date.parse(claim.spoken_at) : Number.NaN;
-    let hit = null;
-    if (Number.isFinite(t)) {
-      for (const l of timed) {
-        if (l.atMs <= t) { if (!hit || hit.atMs > t || l.atMs >= hit.atMs) hit = l; }
-        else if (l.atMs - t <= AFTER_MS && (!hit || (hit.atMs > t && l.atMs < hit.atMs))) hit = l;
-      }
+  const list = Array.isArray(claims) ? claims : [];
+  const times = list.map(claim => (typeof claim?.spoken_at === 'string' ? Date.parse(claim.spoken_at) : Number.NaN));
+  const hits = times.map(t => {
+    if (!Number.isFinite(t)) return -1;
+    let near = -1;
+    let before = -1;
+    timed.forEach((l, i) => {
+      const d = Math.abs(l.atMs - t);
+      if (d <= NEAR_MS && (near < 0 || d < Math.abs(timed[near].atMs - t))) near = i;
+      if (l.atMs <= t && (before < 0 || l.atMs >= timed[before].atMs)) before = i;
+    });
+    return near >= 0 ? near : before;
+  });
+  return list.map((claim, k) => {
+    const t = times[k];
+    const h = hits[k];
+    if (h >= 0) {
+      let end = Math.min(h + MAX_LINES, timed.length);
+      for (const o of hits) if (o > h && o < end) end = o;
+      const win = timed.slice(h, end);
+      const q = flat(claim?.quote);
+      const pick = (q && win.find(l => flat(l.text).includes(q))) || win[0];
+      return { ...claim, lineSeqs: win.map(l => l.seq), atMs: pick.atMs, videoS: pick.videoS ?? null };
     }
-    if (hit) return { ...claim, lineSeqs: [hit.seq], atMs: hit.atMs, videoS: hit.videoS ?? null };
     const pos = Number(claim?.position_s);
     return {
       ...claim, lineSeqs: [], atMs: Number.isFinite(t) ? t : null,
