@@ -18,6 +18,8 @@
    day), search, copy, the timed text download and the `.srt` download; its PDF gets the excerpts under each
    claim and the "Include full transcript in the PDF" box (on by default); the text export gets the excerpts.
 3. Deleting a session (F360) deletes its transcript; deleting the account deletes everything (existing cascade).
+   Only live-stream sessions can be deleted from "My sessions" today (F360; recorded sessions may hold shared
+   parts), so a recorded session's transcript stays until the account is deleted. Unchanged by F428.
 4. Sessions from before the release say "This session's transcript was not saved (sessions before this change
    did not keep one)." Nothing is backfilled.
 5. A failure to save a line never fails or delays a transcription.
