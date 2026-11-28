@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   YOUTUBE_SOURCES,
   clearCache,
+  setHlsFetch,
   getLiveTvChannels,
   getLiveTvLiveStreams,
   setCached,
@@ -34,10 +35,13 @@ function videosAnswer(url, liveVideoIds) {
 let calls;
 beforeEach(() => {
   clearCache();
+  // the NIC playlist check of the two Sansad TV channels never reaches the network, nor the YouTube call counts
+  setHlsFetch(async () => new Response('', { status: 503 }));
   calls = [];
   vi.stubEnv('YOUTUBE_API_KEY', 'test-key-not-real');
 });
 afterEach(() => {
+  setHlsFetch(null);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -186,7 +190,8 @@ describe('a recently opened channel with a live video of its own (liveVideoId)',
 });
 
 describe('the channel list never gets worse than today', () => {
-  const staticStatuses = () => Object.fromEntries(enabled().map((c) => [c.id, c.status]));
+  // an HLS channel is 'offline' here: its playlist check is stubbed to fail
+  const staticStatuses = () => Object.fromEntries(enabled().map((c) => [c.id, c.source === 'hls' ? 'offline' : c.status]));
   const statuses = (res) => Object.fromEntries(res.channels.map((c) => [c.id, c.status]));
 
   it('with no key returns the static list and sends no request', async () => {

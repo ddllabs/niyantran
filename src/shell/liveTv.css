@@ -290,6 +290,12 @@
   max-width: 440px;
 }
 
+/* F426: the line under the title of a YouTube-only card (its window is open, or the browser blocked it). */
+.ltv-offline-card p.ltv-yt-note {
+  margin-bottom: 8px;
+  color: #e2e8f0;
+}
+
 /* Now playing: tile, title, line, then the action buttons. */
 .ltv-nowplaying {
   display: flex;
@@ -1002,4 +1008,23 @@
   .ltv-nowplaying .ltv-action-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
 
   .ltv-deck-tabs { gap: 14px; }
+}
+
+/* F425: a channel that plays only on YouTube is marked "On YouTube", in the muted colour, never green. */
+.ltv-chip-status-onyoutube { color: var(--muted); }
+
+/* F425: an official HLS stream plays in a <video> that fills the 16:9 container exactly as the iframe does. */
+.ltv-video-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+/* F425: the source credit under the now-playing line. */
+.ltv-np-credit { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.ltv-np-credit a { color: inherit; text-decoration: underline; }
+@media (max-width: 1080px), (pointer: coarse) {
+  .ltv-np-credit a { display: inline-flex; align-items: center; min-height: 40px; }
 }

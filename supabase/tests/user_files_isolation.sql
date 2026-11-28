@@ -112,7 +112,7 @@ VALUES (
   'indexed'
 );
 
--- F426: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
+-- F428: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
 SET LOCAL ROLE service_role;
 INSERT INTO public.user_file_chunks (id, user_id, file_id, chunk_index, chunk_hash, page_start, page_end, content, text_hash, embedding)
 VALUES (
@@ -204,7 +204,7 @@ BEGIN
   GET DIAGNOSTICS touched = ROW_COUNT;
   PERFORM pg_temp.assert_true(touched = 0, 'User A cannot UPDATE User B file');
 
-  -- F426: since the write grants a signed-in user is refused any chunk update (42501); before, row-level security
+  -- F428: since the write grants a signed-in user is refused any chunk update (42501); before, row-level security
   -- matched no rows. Either way User B's chunk is untouched.
   BEGIN
     UPDATE public.user_file_chunks SET content = 'Tampered' WHERE file_id = '20000000-0000-4000-8000-00000000000b';
@@ -458,7 +458,7 @@ BEGIN
   VALUES (v_sub_file_id, '00000000-0000-4000-8000-0000000000a1', v_sub_folder_id, 'SubFile.pdf', '00000000-0000-4000-8000-0000000000a1/' || v_sub_file_id || '/SubFile.pdf', 'application/pdf', 4096, 'uploaded', 'indexed', 1, repeat('f', 64));
 
   -- Insert chunks for both files
-  -- F426: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
+  -- F428: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
   SET LOCAL ROLE service_role;
   INSERT INTO public.user_file_chunks (id, user_id, file_id, chunk_index, chunk_hash, page_start, page_end, content, text_hash, embedding)
   VALUES (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a1', v_root_file_id, 0, repeat('1', 64), 1, 1, 'Contract clause section 1', repeat('a', 64), v_vec);
@@ -621,7 +621,7 @@ VALUES (
   now()
 );
 
--- F426: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
+-- F428: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
 SET LOCAL ROLE service_role;
 INSERT INTO public.user_file_chunks (id, user_id, file_id, chunk_index, chunk_hash, page_start, page_end, content, text_hash, embedding)
 VALUES (
@@ -678,7 +678,7 @@ VALUES (
 );
 
 -- Add chunks and jobs for Purge_Me_1
--- F426: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
+-- F428: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
 SET LOCAL ROLE service_role;
 INSERT INTO public.user_file_chunks (id, user_id, file_id, chunk_index, chunk_hash, page_start, page_end, content, text_hash, embedding)
 VALUES (

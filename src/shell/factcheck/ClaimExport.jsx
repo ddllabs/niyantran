@@ -54,7 +54,8 @@ export function ExportButton({ build, dataKey = 'fc', label = 'Export', say = ()
 
 /**
  * Saves the PDF made in the browser. The builder (pdf-lib, a canvas) is loaded only when this is pressed, so it stays
- * out of the main bundle. `build()` returns the claimPdf.js input: { title, link, date, minutes, items, note, timeZone }.
+ * out of the main bundle. `build()` returns the claimPdf.js input: { title, link, date, minutes, items, note, timeZone }
+ * and, for a session with a transcript, { lines, kind, startedAt, includeTranscript } (passed through unchanged).
  */
 export async function savePdf(args, env = {
   document: typeof document !== 'undefined' ? document : undefined,

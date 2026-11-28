@@ -174,6 +174,7 @@ export function confirmStart({ isMuted, onUnmute, onConfirm }, minutes, creditsP
 }
 
 const SHARE_STEPS = 'Use Chrome on a computer. When the browser asks, choose this tab and allow tab audio.';
+const SHARE_STEPS_EXTERNAL = 'Use Chrome on a computer. When the browser asks, choose the YouTube window’s tab and tick “Also share tab audio”.';
 
 /**
  * { text, retry } for a session error. `retry` means choosing a block again can help.
@@ -181,7 +182,7 @@ const SHARE_STEPS = 'Use Chrome on a computer. When the browser asks, choose thi
  * A capture error before the session starts never charges: the server session is started only
  * after the browser has granted the audio (session.js begin()).
  */
-export function errorMessage(error, { captureFailures = 0 } = {}) {
+export function errorMessage(error, { captureFailures = 0, external = false } = {}) {
   const e = error || {};
   const status = e.status ?? 0;
   if (e.reason === 'price_changed') return { text: priceChangedText(e.creditsPerMinute), retry: true };
@@ -201,20 +202,24 @@ export function errorMessage(error, { captureFailures = 0 } = {}) {
     }
     const free = 'Nothing was charged.';
     if (e.reason === 'denied') {
-      return { text: `Sharing was declined. ${free} Fact-check needs this tab’s audio: when Chrome asks, choose “This tab” and allow tab audio.`, retry: true };
+      return { text: external
+        ? `Sharing was declined. ${free} Fact-check needs the YouTube window’s audio: when Chrome asks, choose that window’s tab and tick “Also share tab audio”.`
+        : `Sharing was declined. ${free} Fact-check needs this tab’s audio: when Chrome asks, choose “This tab” and allow tab audio.`, retry: true };
     }
     if (e.reason === 'unsupported') return { text: `This browser cannot share tab audio. Use Chrome on a computer. ${free}`, retry: false };
     if (e.reason === 'no_audio') {
-      return { text: `No audio was shared. ${free} In Chrome’s prompt choose “This tab” and turn tab audio on.`, retry: true };
+      return { text: external
+        ? `No audio was shared. ${free} In Chrome’s prompt choose the YouTube window’s tab and tick “Also share tab audio”.`
+        : `No audio was shared. ${free} In Chrome’s prompt choose “This tab” and turn tab audio on.`, retry: true };
     }
     const twice = captureFailures >= 2;
     const lead = e.reason === 'blocked'
       ? 'Your browser did not allow tab sharing.'
       : 'Capturing the tab’s audio failed.';
     if (twice) {
-      return { text: `${lead} It has failed twice in a row, so trying again is unlikely to help. ${free} ${SHARE_STEPS}`, retry: false };
+      return { text: `${lead} It has failed twice in a row, so trying again is unlikely to help. ${free} ${external ? SHARE_STEPS_EXTERNAL : SHARE_STEPS}`, retry: false };
     }
-    return { text: `${lead} ${free} ${SHARE_STEPS}`, retry: true };
+    return { text: `${lead} ${free} ${external ? SHARE_STEPS_EXTERNAL : SHARE_STEPS}`, retry: true };
   }
   if (e.reason === 'insufficient' || status === 402) {
     const needs = typeof e.needed === 'number' ? `this block needs ${creditsText(e.needed)}` : '';
@@ -246,6 +251,12 @@ export function embedVideoId(embedUrl) {
 export function playingTarget(channelId, playbackMode, videoId) {
   return channelId && videoId ? `${channelId}|${playbackMode}|${videoId}` : null;
 }
+
+/** F426: the card of a channel that plays only on YouTube, once its video was opened in a window of its own. */
+export const externalWindowText = (name) => `${name || 'The channel'} is playing in its own window. Start the fact-check and, in the browser's prompt, choose that YouTube tab with 'Also share tab audio' on.`;
+/** F426: the panel may move the video only for a recorded YouTube video playing in the page (not live, not an official stream, not the YouTube window). */
+export const canSeekVideo = ({ live, hls, external, videoId }) => !live && !hls && !external && Boolean(videoId);
+export const WINDOW_BLOCKED_TEXT = 'Your browser blocked the window';
 
 export const RECHECK_FAILED = 'The new check failed. Nothing was charged.';
 export const RECHECK_LOST = 'The answer did not arrive. The check may have finished and been charged. Press Check again to see it.';

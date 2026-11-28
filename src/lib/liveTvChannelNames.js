@@ -1,5 +1,5 @@
 // The real names of the Live TV channels, for screens that only hold a channel id (the usage screen).
-// The 83 added channels come straight from the server catalogue (plain data, no server code). The 13 curated
+// The 83 added channels come straight from the server catalogue (plain data, no server code). The 14 curated
 // channels are defined in server/liveTvApi.mjs, which holds server code the browser must not load, so their
 // names are repeated here; liveTvChannelNames.test.js fails if either side drifts.
 import { ADDED_CHANNELS } from '../../server/liveTvChannels.mjs';
@@ -11,7 +11,8 @@ export const CURATED_CHANNEL_NAMES = {
   'soch-mohak': 'Soch by Mohak Mangal',
   'csis': 'CSIS',
   'dd-news': 'DD News',
-  'sansad-tv': 'Sansad TV',
+  'sansad-tv': 'Sansad TV 1 · Lok Sabha',
+  'sansad-tv-2': 'Sansad TV 2 · Rajya Sabha',
   'wion': 'WION',
   'ndtv-24x7': 'NDTV 24x7',
   'cnbc-tv18': 'CNBC-TV18',

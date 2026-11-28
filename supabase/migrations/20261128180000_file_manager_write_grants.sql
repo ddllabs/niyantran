@@ -1,4 +1,4 @@
--- F426: signed-in users may read, but not write, the file-manager job and chunk tables.
+-- F428: signed-in users may read, but not write, the file-manager job and chunk tables.
 --
 -- Before: `authenticated` held SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER on all four
 -- file-manager tables, and each table's one policy for `authenticated` covers every command on the user's own rows.
@@ -36,29 +36,29 @@ declare
 begin
   foreach t in array array['public.user_file_jobs', 'public.user_file_chunks'] loop
     if not has_table_privilege('authenticated', t, 'select') then
-      raise exception 'F426 self-check: authenticated lost SELECT on %', t;
+      raise exception 'F428 self-check: authenticated lost SELECT on %', t;
     end if;
     if has_table_privilege('authenticated', t, 'insert') or has_table_privilege('authenticated', t, 'update')
        or has_table_privilege('authenticated', t, 'delete') or has_table_privilege('authenticated', t, 'truncate') then
-      raise exception 'F426 self-check: authenticated can still write %', t;
+      raise exception 'F428 self-check: authenticated can still write %', t;
     end if;
   end loop;
   foreach t in array array['public.user_files', 'public.user_folders'] loop
     if not (has_table_privilege('authenticated', t, 'select') and has_table_privilege('authenticated', t, 'insert')
             and has_table_privilege('authenticated', t, 'update') and has_table_privilege('authenticated', t, 'delete')) then
-      raise exception 'F426 self-check: authenticated lost a privilege the website uses on %', t;
+      raise exception 'F428 self-check: authenticated lost a privilege the website uses on %', t;
     end if;
     if has_table_privilege('authenticated', t, 'truncate') then
-      raise exception 'F426 self-check: authenticated can still truncate %', t;
+      raise exception 'F428 self-check: authenticated can still truncate %', t;
     end if;
   end loop;
   if has_sequence_privilege('authenticated', 'public.user_file_jobs_id_seq', 'usage,select,update') then
-    raise exception 'F426 self-check: authenticated still holds the job sequence';
+    raise exception 'F428 self-check: authenticated still holds the job sequence';
   end if;
   if not (has_table_privilege('service_role', 'public.user_file_jobs', 'insert')
           and has_table_privilege('service_role', 'public.user_file_jobs', 'update')
           and has_table_privilege('service_role', 'public.user_file_chunks', 'insert')
           and has_table_privilege('service_role', 'public.user_file_chunks', 'delete')) then
-    raise exception 'F426 self-check: service_role lost its access to the job or chunk table';
+    raise exception 'F428 self-check: service_role lost its access to the job or chunk table';
   end if;
 end $$;

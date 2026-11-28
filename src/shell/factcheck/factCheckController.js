@@ -43,6 +43,7 @@ const defaultCredits = {
 
 export function createFactCheckController({
   createSession = createFactCheckSession,
+  startCapture = null, // F426: the capture function to wrap; null leaves the session's own capture alone (the hook passes the real one)
   readFlag = readFactCheckFlag,
   supported = isSupported,
   credits = defaultCredits,
@@ -76,7 +77,7 @@ export function createFactCheckController({
   const getClient = () => (clientRef ??= createFactCheckClient());
   // Shared results of a recorded video ("Checked parts"): null unless sharing is on and a recorded
   // video is playing. unlocks and reports are keyed by stretch id and claim id.
-  let video = { videoId: null, videoKind: null };
+  let video = { videoId: null, videoKind: null, external: false };
   let shared = null;
   let loadEpoch = 0;   // the newest load; an older answer is ignored
   let viewEpoch = 0;   // bumped when the video or target changes; late answers are dropped
@@ -167,7 +168,10 @@ export function createFactCheckController({
       session = createSession({
         onChange: handle,
         // Where the player is, for recorded videos only.
-        getPosition: () => (video.videoKind === 'recorded' ? getPosition?.() ?? null : null),
+        getPosition: () => (video.videoKind === 'recorded' && !video.external ? getPosition?.() ?? null : null),
+        // F426: a channel playing in its own YouTube window is captured from another tab. Read when the capture
+        // starts; the normal call is unchanged.
+        ...(startCapture ? { capture: (opts) => startCapture(video.external ? { ...opts, external: true } : opts) } : {}),
       });
     }
     return session;
@@ -375,7 +379,7 @@ export function createFactCheckController({
 
   // ---- shared results: "Checked parts of this video" ----
   const validStretch = (s) => s && typeof s === 'object' && typeof s.stretch_id === 'string' && Number.isFinite(s.from_s) && Number.isFinite(s.to_s);
-  const sharingNow = () => flag.available && flag.sharing && video.videoKind === 'recorded' && Boolean(video.videoId);
+  const sharingNow = () => flag.available && flag.sharing && video.videoKind === 'recorded' && !video.external && Boolean(video.videoId);
   function sharedView() {
     if (!shared) return null;
     return {
@@ -395,8 +399,9 @@ export function createFactCheckController({
   function setVideo(next) {
     const videoId = next?.videoId ?? null;
     const videoKind = next?.videoKind ?? null;
-    if (videoId === video.videoId && videoKind === video.videoKind) return;
-    video = { videoId, videoKind };
+    const external = next?.external === true;
+    if (videoId === video.videoId && videoKind === video.videoKind && external === video.external) return;
+    video = { videoId, videoKind, external };
     resetShared();
     emit();
   }
@@ -539,6 +544,7 @@ export function createFactCheckController({
   };
   const sendSeek = (fromS) => {
     seekSentAt = Date.now();
+    if (video.external) return;
     try { seek?.(fromS); } catch { /* the check below tells the user */ }
   };
   // Opens the re-analysis state for a stretch and moves the player. Starts nothing, charges nothing.

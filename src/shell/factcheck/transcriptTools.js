@@ -79,12 +79,13 @@ export function buildTranscriptText({ title = '', date = '', lines, header = tru
   return `${[...head, ...(head.length ? [''] : []), ...body].join('\n')}\n`;
 }
 
-/** <prefix>-<title>-<date>.txt with anything unsafe for a file name turned into a hyphen. */
-export function transcriptFileName({ title = '', date = '', prefix = 'transcript', timeZone = undefined } = {}) {
+/** <prefix>-<title>-<date>.<ext> (.txt unless `ext` says otherwise) with anything unsafe for a file name turned into a hyphen. */
+export function transcriptFileName({ title = '', date = '', prefix = 'transcript', timeZone = undefined, ext = 'txt' } = {}) {
   const slug = Array.from(nfc(title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')).slice(0, 60).join('').replace(/-+$/g, '');
   const stamp = dateStamp(date, timeZone);
   const name = [prefix, slug, stamp].filter(Boolean).join('-');
-  return `${name}.txt`;
+  const safeExt = String(ext).replace(/[^a-z0-9]/gi, '') || 'txt';
+  return `${name}.${safeExt}`;
 }
 
 /** Writes text to the clipboard; true when the browser accepted it, false for any refusal or missing API. */

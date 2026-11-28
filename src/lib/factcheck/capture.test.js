@@ -1,7 +1,7 @@
 // F344 T5: browser capture with injected fakes. Nothing here touches a real
 // browser; what only a real Chrome can prove is listed in the task report.
 import { describe, expect, it, vi } from 'vitest';
-import { CaptureError, createResampler, isSupported, startCapture } from './capture.js';
+import { CaptureError, DISPLAY_MEDIA_OPTIONS, EXTERNAL_DISPLAY_MEDIA_OPTIONS, createResampler, isSupported, startCapture } from './capture.js';
 
 class FakeTrack {
   constructor(kind) { this.kind = kind; this.stopped = false; this.listeners = {}; this.readyState = 'live'; }
@@ -80,6 +80,29 @@ describe('startCapture setup', () => {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include',
     });
+  });
+
+  it('F426: external mode asks for another tab, differing from the normal options only in the tab choice', async () => {
+    const t = setup();
+    await startCapture({ ...t.handlers, deps: t.deps, external: true });
+    expect(t.gdm).toHaveBeenCalledWith({
+      video: true,
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', systemAudio: 'include',
+    });
+    expect(EXTERNAL_DISPLAY_MEDIA_OPTIONS.audio).toEqual(DISPLAY_MEDIA_OPTIONS.audio);
+    const changed = Object.keys({ ...DISPLAY_MEDIA_OPTIONS, ...EXTERNAL_DISPLAY_MEDIA_OPTIONS })
+      .filter(k => JSON.stringify(DISPLAY_MEDIA_OPTIONS[k]) !== JSON.stringify(EXTERNAL_DISPLAY_MEDIA_OPTIONS[k])).sort();
+    expect(changed).toEqual(['preferCurrentTab', 'selfBrowserSurface', 'surfaceSwitching']);
+  });
+
+  it('F426: external false or absent keeps the normal options exactly', async () => {
+    for (const extra of [{}, { external: false }]) {
+      const t = setup();
+      await startCapture({ ...t.handlers, deps: t.deps, ...extra });
+      expect(t.gdm.mock.calls[0][0]).toBe(DISPLAY_MEDIA_OPTIONS);
+      expect(Object.keys(t.gdm.mock.calls[0][0])).not.toContain('surfaceSwitching');
+    }
   });
 
   it('stops the video track immediately and keeps the audio track', async () => {
