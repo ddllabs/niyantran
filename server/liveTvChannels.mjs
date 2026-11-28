@@ -3,6 +3,8 @@
  * curated channels belong to, and the channels added to them. Channel ids and handles were checked against
  * YouTube itself; none is guessed. A channel here has no curated video: when YouTube confirms the video named
  * in `liveHintVideoId` is live, the channel list plays it; otherwise the page asks for the channel's live video.
+ * `playsOnYouTubeOnly: true` marks a channel whose YouTube live video refuses to be embedded (re-tested 2026-11-28):
+ * the page does not try the embed for it.
  */
 
 // Two top lists and eight segments, in the order the page shows them. A list may carry a one-line `note`,
@@ -25,6 +27,7 @@ export const CURATED_CHANNEL_LISTS = {
   'aaj-tak': ['top-hi'],
   'dd-news': ['top-hi', 'parliament'],
   'sansad-tv': ['top-hi', 'parliament'],
+  'sansad-tv-2': ['top-hi', 'parliament'],
   'india-today': ['top-en'],
   'ndtv-24x7': ['top-en'],
   'wion': ['top-en', 'international'],
@@ -44,9 +47,9 @@ export const LIST_CATEGORY = { 'top-hi': 'NEWS', 'top-en': 'NEWS', 'politics': '
 // economy channels to economics, international to global, everything else to national.
 export const ADDED_CHANNELS = [
   { id: 'abp-news', name: 'ABP News', short: 'ABP', color: '#1E3A8A', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCRWFSbif-RFENbBrSiez1DA', channelUrl: 'https://www.youtube.com/@ABPNews', liveHintVideoId: 'DaKEiZT0A4s' },
-  { id: 'zee-news', name: 'Zee News', short: 'ZEE', color: '#1E3A8A', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCIvaYmXn910QMdemBG3v1pQ', channelUrl: 'https://www.youtube.com/@ZeeNews', liveHintVideoId: 'vTyzJ57iBqo' },
+  { id: 'zee-news', name: 'Zee News', short: 'ZEE', color: '#1E3A8A', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCIvaYmXn910QMdemBG3v1pQ', channelUrl: 'https://www.youtube.com/@ZeeNews', liveHintVideoId: 'vTyzJ57iBqo', playsOnYouTubeOnly: true },
   { id: 'india-tv', name: 'India TV', officialName: 'IndiaTV', short: 'ITV', color: '#9F1239', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCttspZesZIDEwwpVIgoZtWQ', channelUrl: 'https://www.youtube.com/@indiatv' },
-  { id: 'news18-india', name: 'News18 India', short: 'N18', color: '#1E3A8A', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCPP3etACgdUWvizcES1dJ8Q', channelUrl: 'https://www.youtube.com/@news18india', liveHintVideoId: 'esMTVtLeWvs' },
+  { id: 'news18-india', name: 'News18 India', short: 'N18', color: '#1E3A8A', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCPP3etACgdUWvizcES1dJ8Q', channelUrl: 'https://www.youtube.com/@news18india', liveHintVideoId: 'esMTVtLeWvs', playsOnYouTubeOnly: true },
   { id: 'ndtv-india', name: 'NDTV India', short: 'NDTV', color: '#0E7490', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UC9CYT9gSNLevX5ey2_6CK0Q', channelUrl: 'https://www.youtube.com/@ndtvindia', liveHintVideoId: 'Q8sktOlf2ow' },
   { id: 'republic-bharat', name: 'Republic Bharat', short: 'RB', color: '#B71C1C', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UC7wXt18f2iA3EDXeqAVuKng', channelUrl: 'https://www.youtube.com/@RepublicBharat', liveHintVideoId: 'l1yid9SvVaw' },
   { id: 'tv9-bharatvarsh', name: 'TV9 Bharatvarsh', short: 'TV9', color: '#1E3A8A', lang: 'Hindi', lists: ['top-hi'], category: 'NEWS', deskId: 'national', channelId: 'UCOutOIcn_oho8pyVN3Ng-Pg', channelUrl: 'https://www.youtube.com/@TV9Bharatvarsh', liveHintVideoId: 'CVdqhhLHoT4' },
@@ -60,7 +63,7 @@ export const ADDED_CHANNELS = [
   { id: 'mirror-now', name: 'Mirror Now', short: 'MN', color: '#5B21B6', lang: 'English', lists: ['top-en'], category: 'NEWS', deskId: 'national', channelId: 'UCWCEYVwSqr7Epo6sSCfUgiw', channelUrl: 'https://www.youtube.com/@mirrornow', liveHintVideoId: 'lvI8efjn2nA' },
   { id: 'dd-india', name: 'DD India', short: 'DDI', color: '#B71C1C', lang: 'English', lists: ['top-en', 'parliament'], category: 'NEWS', deskId: 'national', channelId: 'UCGDQNvybfDDeGTf4GtigXaw', channelUrl: 'https://www.youtube.com/@DDIndia', liveHintVideoId: '9X37FfIrKio' },
   { id: 'newsx', name: 'NewsX', officialName: 'NewsX Live', short: 'NX', color: '#334155', lang: 'English', lists: ['top-en'], category: 'NEWS', deskId: 'national', channelId: 'UCytSP0M0Jdnw6qIy3Y-nTig', channelUrl: 'https://www.youtube.com/@newsxlive', liveHintVideoId: 'GG4-efu2s9w' },
-  { id: 'the-lallantop', name: 'The Lallantop', short: 'TL', color: '#0F766E', lang: 'Hindi', lists: ['politics'], category: 'POLITICS', deskId: 'national', channelId: 'UCx8Z14PpntdaxCt2hakbQLQ', channelUrl: 'https://www.youtube.com/@TheLallantop', liveHintVideoId: '1HW2mbrRr58' },
+  { id: 'the-lallantop', name: 'The Lallantop', short: 'TL', color: '#0F766E', lang: 'Hindi', lists: ['politics'], category: 'POLITICS', deskId: 'national', channelId: 'UCx8Z14PpntdaxCt2hakbQLQ', channelUrl: 'https://www.youtube.com/@TheLallantop', liveHintVideoId: '1HW2mbrRr58', playsOnYouTubeOnly: true },
   { id: 'ravish-kumar-official', name: 'Ravish Kumar Official', short: 'RKO', color: '#5B21B6', lang: 'Hindi', lists: ['politics'], category: 'POLITICS', deskId: 'national', channelId: 'UC0yXUUIaPVAqZLgRjvtMftw', channelUrl: 'https://www.youtube.com/@ravishkumar.official' },
   { id: 'the-deshbhakt', name: 'The Deshbhakt', short: 'TD', color: '#0E7490', lang: 'Hindi · English', lists: ['politics'], category: 'POLITICS', deskId: 'national', channelId: 'UCmTM_hPCeckqN3cPWtYZZcg', channelUrl: 'https://www.youtube.com/@thedeshbhakt' },
   { id: 'abhisar-sharma', name: 'Abhisar Sharma', short: 'AS', color: '#1E3A8A', lang: 'Hindi', lists: ['politics'], category: 'POLITICS', deskId: 'national', channelId: 'UCfA29qhHnOQrEr7yjHsP9Jw', channelUrl: 'https://www.youtube.com/@Abhisar_Sharma' },
@@ -91,8 +94,8 @@ export const ADDED_CHANNELS = [
   { id: 'next-ias', name: 'Next IAS', short: 'NI', color: '#7C2D12', lang: 'English', lists: ['education'], category: 'EDUCATION', deskId: 'national', channelId: 'UCgKgAaGbKS-XWUJGWqP5W0A', channelUrl: 'https://www.youtube.com/@nextias' },
   { id: 'sleepy-classes-ias', name: 'Sleepy Classes IAS', short: 'SCI', color: '#334155', lang: 'English', lists: ['education'], category: 'EDUCATION', deskId: 'national', channelId: 'UCgRf62bnK3uX4N-YEhG4Jog', channelUrl: 'https://www.youtube.com/@SleepyClassesIAS' },
   { id: 'ndtv-profit', name: 'NDTV Profit', short: 'NDTV', color: '#0F766E', lang: 'English', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UC3uJIdRFTGgLWrUziaHbzrg', channelUrl: 'https://www.youtube.com/@NDTVProfitIndia', liveHintVideoId: 'Pyh5pmrbd-Q' },
-  { id: 'cnbc-awaaz', name: 'CNBC Awaaz', officialName: 'CNBC Awaaz.', short: 'CNBC', color: '#5B21B6', lang: 'Hindi', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UCQIycDaLsBpMKjOCeaKUYVg', channelUrl: 'https://www.youtube.com/@cnbcawaaz', liveHintVideoId: '0O7JUSxRzSM' },
-  { id: 'zee-business', name: 'Zee Business', short: 'ZB', color: '#5B21B6', lang: 'Hindi', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UCkXopQ3ubd-rnXnStZqCl2w', channelUrl: 'https://www.youtube.com/@ZeeBusiness', liveHintVideoId: 'pkBzk59nLcM' },
+  { id: 'cnbc-awaaz', name: 'CNBC Awaaz', officialName: 'CNBC Awaaz.', short: 'CNBC', color: '#5B21B6', lang: 'Hindi', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UCQIycDaLsBpMKjOCeaKUYVg', channelUrl: 'https://www.youtube.com/@cnbcawaaz', liveHintVideoId: '0O7JUSxRzSM', playsOnYouTubeOnly: true },
+  { id: 'zee-business', name: 'Zee Business', short: 'ZB', color: '#5B21B6', lang: 'Hindi', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UCkXopQ3ubd-rnXnStZqCl2w', channelUrl: 'https://www.youtube.com/@ZeeBusiness', liveHintVideoId: 'pkBzk59nLcM', playsOnYouTubeOnly: true },
   { id: 'et-now-swadesh', name: 'ET Now Swadesh', short: 'ETS', color: '#334155', lang: 'Hindi', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UCD3CdwT8lTCe5ZGHbUBxmWA', channelUrl: 'https://www.youtube.com/@etnowswadesh', liveHintVideoId: 'RYKlmfz7jWg' },
   { id: 'moneycontrol', name: 'Moneycontrol', short: 'MC', color: '#1E3A8A', lang: 'English · Hindi', lists: ['economy'], category: 'ECONOMICS', deskId: 'economics', channelId: 'UChftTVI0QJmyXkajQYt2tiQ', channelUrl: 'https://www.youtube.com/@moneycontrol' },
   { id: 'observer-research-foundation', name: 'Observer Research Foundation', short: 'ORF', color: '#5B21B6', lang: 'English', lists: ['research'], category: 'RESEARCH', deskId: 'national', channelId: 'UCkcjGxTW_mLZmmEfWP2UMtQ', channelUrl: 'https://www.youtube.com/@ORFDelhi' },
@@ -109,7 +112,7 @@ export const ADDED_CHANNELS = [
   { id: 'cna', name: 'CNA', short: 'CNA', color: '#7C2D12', lang: 'English', lists: ['international'], category: 'NEWS', deskId: 'global', channelId: 'UC83jt4dlz1Gjl58fzQrrKZg', channelUrl: 'https://www.youtube.com/@channelnewsasia', liveHintVideoId: '-PWMxjBgr0k' },
   { id: 'abp-majha', name: 'ABP Majha', short: 'AM', color: '#0E7490', lang: 'Marathi', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCH7nv1A9xIrAifZJNvt7cgA', channelUrl: 'https://www.youtube.com/@abpmajhatv', liveHintVideoId: 'MITk4-pNWCk' },
   { id: 'tv9-marathi', name: 'TV9 Marathi', short: 'TV9', color: '#5B21B6', lang: 'Marathi', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCdOSeEq9Cs2Pco7OCn2_i5w', channelUrl: 'https://www.youtube.com/@TV9MarathiLive', liveHintVideoId: '99BnkGt8-tI' },
-  { id: 'zee-24-taas', name: 'Zee 24 Taas', short: 'Z24', color: '#6D28D9', lang: 'Marathi', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCVbsFo8aCgvIRIO9RYwsQMA', channelUrl: 'https://www.youtube.com/@Zee24Taas', liveHintVideoId: '03DQIpIU-js' },
+  { id: 'zee-24-taas', name: 'Zee 24 Taas', short: 'Z24', color: '#6D28D9', lang: 'Marathi', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCVbsFo8aCgvIRIO9RYwsQMA', channelUrl: 'https://www.youtube.com/@Zee24Taas', liveHintVideoId: '03DQIpIU-js', playsOnYouTubeOnly: true },
   { id: 'abp-ananda', name: 'ABP Ananda', short: 'AA', color: '#9F1239', lang: 'Bengali', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCv3rFzn-GHGtqzXiaq3sWNg', channelUrl: 'https://www.youtube.com/@abpanandatv', liveHintVideoId: 'DEWH4L1TEyg' },
   { id: 'republic-bangla', name: 'Republic Bangla', short: 'RB', color: '#0F766E', lang: 'Bengali', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCajVjEHDoVn_AHsunUZz_EQ', channelUrl: 'https://www.youtube.com/@republicbangla', liveHintVideoId: 'pxgwKA6v6S4' },
   { id: 'puthiya-thalaimurai', name: 'Puthiya Thalaimurai', officialName: 'PuthiyathalaimuraiTV', short: 'PT', color: '#6D28D9', lang: 'Tamil', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCmyKnNRH0wH-r8I-ceP-dsg', channelUrl: 'https://www.youtube.com/@PuthiyaThalaimuraiTV', liveHintVideoId: 'pqeUxiPUI8k' },
@@ -125,5 +128,5 @@ export const ADDED_CHANNELS = [
   { id: 'otv', name: 'OTV', short: 'OTV', color: '#1E3A8A', lang: 'Odia', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCCgLMMp4lv7fSD2sBz1Ai6Q', channelUrl: 'https://www.youtube.com/@otvodisha', liveHintVideoId: 'JWmjEqyfIUM' },
   { id: 'ptc-news', name: 'PTC News', short: 'PTC', color: '#1D4ED8', lang: 'Punjabi', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCQLEbraENUGWh6p1Rv664rQ', channelUrl: 'https://www.youtube.com/@ptcnews', liveHintVideoId: 'C75RBzEIB5w' },
   { id: 'abp-ganga', name: 'ABP Ganga', short: 'AG', color: '#065F46', lang: 'Hindi (UP/UK)', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UCUGwnDFBHY52YhgVjn-Tvww', channelUrl: 'https://www.youtube.com/@ABPGanga' },
-  { id: 'news18-bihar-jharkhand', name: 'News18 Bihar Jharkhand', short: 'N18', color: '#334155', lang: 'Hindi (Bihar)', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UC531MlZA5LUbeGwEN_zcppw', channelUrl: 'https://www.youtube.com/@News18BiharJharkhand', liveHintVideoId: 'mZ9vG3xL6no' },
+  { id: 'news18-bihar-jharkhand', name: 'News18 Bihar Jharkhand', short: 'N18', color: '#334155', lang: 'Hindi (Bihar)', lists: ['regional'], category: 'NEWS', deskId: 'national', channelId: 'UC531MlZA5LUbeGwEN_zcppw', channelUrl: 'https://www.youtube.com/@News18BiharJharkhand', liveHintVideoId: 'mZ9vG3xL6no', playsOnYouTubeOnly: true },
 ].map((c, i) => ({ enabled: true, priority: 100 + i, status: 'recent', viewers: null, ...c }));

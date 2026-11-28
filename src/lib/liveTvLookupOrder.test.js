@@ -2,7 +2,7 @@
 // the remembered live video and the curated video; the channel's live-streams playlist (UULV…); the uploads.
 // A fake YouTube answers from tables; every call is recorded and counted as one unit.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { YOUTUBE_SOURCES, clearCache, getLiveTvChannels, fetchYouTubeChannelVideos } from '../../server/liveTvApi.mjs';
+import { YOUTUBE_SOURCES, clearCache, setHlsFetch, getLiveTvChannels, fetchYouTubeChannelVideos } from '../../server/liveTvApi.mjs';
 
 const ch = (id) => YOUTUBE_SOURCES.find((c) => c.id === id);
 const HINTED = () => ch('abp-news'); // a remembered live video, no curated one
@@ -40,8 +40,8 @@ function install() {
 }
 const playlistCalls = () => calls.filter((u) => kind(u) === 'playlistItems');
 
-beforeEach(() => { clearCache(); vi.stubEnv('YOUTUBE_API_KEY', 'test-key-not-real'); install(); });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+beforeEach(() => { clearCache(); setHlsFetch(async () => new Response('', { status: 503 })); vi.stubEnv('YOUTUBE_API_KEY', 'test-key-not-real'); install(); });
+afterEach(() => { setHlsFetch(null); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('the order of the search, and stopping early', () => {
   it('stops at the remembered live video: one call', async () => {
@@ -223,13 +223,15 @@ describe('units: every call is taken from the budget first', () => {
     expect(out.every((o) => o.ok)).toBe(true);
     expect(out.some((o) => o.reason === 'budget')).toBe(true);
   });
-  it('96 channels looked up once each, none live, cost at most 5 x 96 = 480 units', async () => {
-    for (const c of YOUTUBE_SOURCES) { fake.playlists[lv(c)] = ['OLDSTREAM01']; fake.playlists[uu(c)] = ['OLDUPLOAD01']; }
+  it('the 95 YouTube channels looked up once each, none live, cost at most 5 x 95 = 475 units (the two HLS channels cost none)', async () => {
+    const youtube = YOUTUBE_SOURCES.filter((c) => c.source !== 'hls');
+    expect(youtube).toHaveLength(95);
+    for (const c of youtube) { fake.playlists[lv(c)] = ['OLDSTREAM01']; fake.playlists[uu(c)] = ['OLDUPLOAD01']; }
     fake.videos.OLDSTREAM01 = { state: 'ended' };
     fake.videos.OLDUPLOAD01 = { state: 'none' };
     await Promise.all(YOUTUBE_SOURCES.map((c) => fetchYouTubeChannelVideos(c)));
-    expect(calls.length).toBeLessThanOrEqual(5 * 96);
-    expect(calls.length).toBeGreaterThan(4 * 96 - 20);
+    expect(calls.length).toBeLessThanOrEqual(5 * 95);
+    expect(calls.length).toBeGreaterThan(4 * 95 - 20);
   });
 });
 

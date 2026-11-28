@@ -2,7 +2,7 @@
 // (ADR 0009: no search.list). Mocked fetch, controlled env and clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  YOUTUBE_SOURCES, clearCache, getLiveTvChannels, fetchYouTubeChannelVideos, getLiveTvVideos, NO_LIVE_TTL_MS, QUOTA_BLOCK_MS,
+  YOUTUBE_SOURCES, clearCache, setHlsFetch, getLiveTvChannels, fetchYouTubeChannelVideos, getLiveTvVideos, NO_LIVE_TTL_MS, QUOTA_BLOCK_MS,
   YOUTUBE_UNITS_PER_DAY, LIST_CHECK_FAILURES_PER_DAY, REQUEST_TIMEOUT_MS,
 } from '../../server/liveTvApi.mjs';
 
@@ -37,10 +37,11 @@ function stub({ live = [], uploads = [], status = 200 } = {}) {
 
 beforeEach(() => {
   clearCache();
+  setHlsFetch(async () => new Response('', { status: 503 }));
   calls = [];
   vi.stubEnv('YOUTUBE_API_KEY', 'test-key-not-real');
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { setHlsFetch(null); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('the batched live check with remembered live videos', () => {
   const ABP = () => added('abp-news');
@@ -48,10 +49,10 @@ describe('the batched live check with remembered live videos', () => {
   it('asks about the curated videos and the remembered ones together, 50 to a request, and says how many requests', async () => {
     stub();
     await getLiveTvChannels();
-    // 13 curated + 51 remembered (47 added + 4 curated recordings) = 64 ids: two videos.list requests, 2 units per 10 minutes
+    // 12 curated (Sansad TV plays from the NIC stream and has no video id) + 51 remembered (47 added + 4 curated recordings) = 63 ids: two videos.list requests, 2 units per 10 minutes
     expect(calls).toHaveLength(2);
     const sizes = calls.map((u) => new URL(u).searchParams.get('id').split(',').length);
-    expect(sizes).toEqual([50, 14]);
+    expect(sizes).toEqual([50, 13]);
     expect(calls.every((u) => kind(u) === 'videos')).toBe(true);
     expect(calls.join(' ')).not.toMatch(/search/);
   });
@@ -138,7 +139,7 @@ describe('the batched live check with remembered live videos', () => {
       await getLiveTvChannels();
       const ids = askedIds();
       expect(new Set(ids).size).toBe(ids.length);
-      expect(ids.length).toBeGreaterThan(64); // the 64 ids of the plain check plus the remembered one
+      expect(ids.length).toBeGreaterThan(63); // the 63 ids of the plain check plus the remembered one
       expect(calls).toHaveLength(Math.ceil(ids.length / 50));
       expect(calls.map((u) => new URL(u).searchParams.get('id').split(',').length).every((n) => n <= 50)).toBe(true);
     });
