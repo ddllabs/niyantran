@@ -47,7 +47,7 @@ beforeEach(async () => {
   harness.reset(); seen.args = []; seen.seeks = [];
   seen.view = { flag: { available: true, creditsPerMinute: 500, userId: 'u1' }, supported: true, ready: true, session, announcement: '', balance: 10000 };
   open = vi.fn(() => ({ opener: 'x' }));
-  vi.stubGlobal('window', { open });
+  vi.stubGlobal('window', { open, dispatchEvent: () => true }); // the event methods: an auth callback left over from another file may fire here
   render();
   await settle();
 });

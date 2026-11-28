@@ -42,7 +42,7 @@ beforeEach(() => {
   harness.reset(); say.mockClear(); card.focus.mockClear(); card.scrollIntoView.mockClear();
   vi.useFakeTimers();
   globalThis.document = { getElementById: (id) => (id === 'fc-claim-c1' ? card : null), activeElement: null };
-  globalThis.window = { matchMedia: () => ({ matches: false }) };
+  globalThis.window = { matchMedia: () => ({ matches: false }), dispatchEvent: () => true };
 });
 afterEach(() => { harness.refFactory = null; vi.useRealTimers(); vi.unstubAllGlobals(); delete globalThis.document; delete globalThis.window; });
 
