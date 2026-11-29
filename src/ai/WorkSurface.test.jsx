@@ -449,3 +449,24 @@ describe('the publisher in the evidence bar (F332)', () => {
     expect(rule(OVERLAY_CSS, '.ai-work-close')).toMatch(/width:\s*28px/);
   });
 });
+
+describe('F457: a private file citation opens the private file viewer', () => {
+  const PRIVATE = {
+    id: 2, kind: 'text', chunk_id: 'c2', document_id: 'f2', file_id: 'f2', source_origin: 'private', title: 'audit.pdf',
+    char_from: 0, char_to: 0, text_hash: 'h2', source_kind: 'document', page_number: 2,
+  };
+
+  it('routes it to the private reader, a pdf_page private citation too', () => {
+    expect(resolveViewer({ kind: 'text', source: PRIVATE }, []).reader).toBe('private');
+    expect(resolveViewer({ kind: 'text', source: { ...PRIVATE, source_kind: 'pdf_page' } }, []).reader).toBe('private');
+    // Public documents keep their readers.
+    expect(resolveViewer({ kind: 'text', source: LEGACY }, []).reader).toBe('text');
+    expect(resolveViewer({ kind: 'text', source: PDF_PAGE }, []).reader).toBe('page');
+  });
+
+  it('renders the private viewer (lazily), not the public text reader', () => {
+    const html = renderToStaticMarkup(<WorkSurface viewer={{ kind: 'text', source: PRIVATE }} />);
+    expect(html).toContain('Loading the file viewer');
+    expect(html).not.toContain('ai-reader-file');
+  });
+});

@@ -1,4 +1,5 @@
 import DictationButton from '../components/DictationButton.jsx';
+import { isPrivateCitation, privateFileId } from './privateFileReader.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Ellipsis, HardDrive, History, Info, SquarePen, Upload, X } from 'lucide-react';
@@ -244,6 +245,9 @@ export function documentChip(citation) {
   const id = typeof citation?.document_id === 'string' ? citation.document_id.trim() : '';
   const title = typeof citation?.title === 'string' ? citation.title.trim() : '';
   if (!id || !title) return null;
+  // F457: a citation of the reader's own file attaches that file, as the File Manager picker does; a document chip
+  // would confine the next question to a public document that does not exist.
+  if (isPrivateCitation(citation)) return { kind: 'private_file', file_id: privateFileId(citation), title };
   return { kind: 'document', title, document_id: id, ...(typeof citation.desk_feature === 'string' && citation.desk_feature ? { feature: citation.desk_feature } : {}) };
 }
 

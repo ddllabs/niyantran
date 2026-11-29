@@ -23,7 +23,7 @@ import {
   HardDrive,
 } from 'lucide-react';
 import { listFilesAndFolders, formatBytes } from '../fileManager/fileManagerService.js';
-import { isPdfMimeType } from '../types/fileManager.ts';
+import { isIndexableFile, isPdfMimeType } from '../types/fileManager.ts';
 
 export default function FileManagerPickerModal({ isOpen, onClose, onSelectFiles }) {
   const [currentFolder, setCurrentFolder] = useState(null);
@@ -250,6 +250,8 @@ export default function FileManagerPickerModal({ isOpen, onClose, onSelectFiles 
                 const isSelected = Boolean(selectedMap[file.id]);
                 const isPdf = isPdfMimeType(file.mime_type);
                 const isIndexed = file.index_status === 'indexed';
+                // Every type the worker indexes (F453's list), not only PDFs, shows whether AI can search it.
+                const canIndex = isIndexableFile(file);
 
                 return (
                   <div
@@ -317,7 +319,7 @@ export default function FileManagerPickerModal({ isOpen, onClose, onSelectFiles 
                       </span>
 
                       {/* Index Status Badge */}
-                      {isPdf ? (
+                      {canIndex ? (
                         isIndexed ? (
                           <span className="fm-pill fm-pill-indexed" style={{ fontSize: 10, padding: '2px 8px' }}>
                             <Sparkles size={10} /> Searchable
