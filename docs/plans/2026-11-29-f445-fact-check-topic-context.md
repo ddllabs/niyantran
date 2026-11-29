@@ -220,7 +220,46 @@ In `src/shell/factcheck/timeline.js`: `stretchHeard(lines, { kind, timeZone }) �
       sessions, at desktop width. The developer signs in in the browser pane (the dev server uses live sign-in); if
       that cannot happen before release, it is recorded as owed and added to F375.
 
+**Checkpoint A record (2026-11-30, supervisor, on the merged branch at `bbf7643e`).**
+
+- T1, T2 and T3 were each built by a task agent in its own worktree, read by the supervisor, and reviewed by an
+  independent code reviewer (all three) and a security reviewer (T1 and T2), both Opus. The code review found one
+  required defect (a retried turn was told to skip its own claims); the security review found no critical or high
+  issue and one medium one (the shared-session seed followed the browser's `spoken_at`). Both were fixed by the
+  writing agents and the plan and spec amended (`010a3b73`). Commits: `79958c82` (T1), `fd52b488` (T3), `bbf7643e`
+  (T2).
+- Run by the supervisor: Deno suite 2,096 passed; `npm test` 9,941 passed in 582 files; `npm run lint` clean; router
+  import ok; `npm run build` passed after `npm ci` (the installed packages dated from 20 November and lacked
+  `hls.js`, which `main` added later; not caused by this change).
+- T1's agent ran the full `npm run test:sql` in its worktree: 115 fixtures passed, none vacuous. The supervisor's
+  own run on the merged branch is recorded below when it finishes.
+- Not done: the signed-in browser check of the two exports (owed; needs the developer's sign-in).
+
 ### T5. Gates on the function's own code (supervisor)
+
+**G1 result (2026-11-30, executed; US$0.83 of the US$2 cap; raw output in `gate2/g1/` outside the repository).**
+**G1 fails on its shared-session pass. Work stopped and the developer told, as the rule below requires.**
+
+| Pass | Topic on turns | Checkable, held | Off-event (keyword screen) | Unsteady | Median, slowest | Cost a check |
+|---|---|---|---|---|---|---|
+| Text turns, both sessions, branch | 38 of 38 | 27 checked (run 1 of each), 0 held | 4 of 81 | 4 of 27 | 3.7 s, 4.7 s | US$0.0053 |
+| Range turns, session 1, branch | 11 of 11 | 12, 3 | 36 of 36 | 5 of 12 | 3.3 s, 4.8 s | US$0.0053 |
+| Range turns, session 1, today's `main` (comparison) | none (no topic) | 4, 10 | 12 of 12 | 2 of 4 | 1.8 s, 2.9 s | US$0.0053 |
+
+- **Text turns** meet every numeric rule except two the blind reader must decide and has not yet read: the keyword
+  screen flags 4 of 81 checks (4% allowed), and the reference pattern flags 2 of 54 checkable claims, one of which
+  ("… originated from that location in Pakistan") is unresolved on its face.
+- **Range turns fail.** A range turn has no video title, and the speech in this clip never names the event or the
+  speaker. The topic comes out vague ("Speaker recalling … an airstrike or military operation") and the claims
+  generic ("Movement for the military operation began at 1:30").
+- **It is worse than today's `main` on that path.** `main` held 10 of these claims as needing context and checked
+  4. The branch's prompt checked 12 and held 3: a vague topic lets "the military operation" pass the self-contained
+  check as if it were a name. More claims are therefore checked against the wrong event than today.
+- The same weakness applies to any turn where neither the speech nor a title identifies the subject, which
+  includes live channel sessions (they send no title). G2's live session would have measured that.
+- No shared session exists on NTER (all 56 sessions are private), so this has not happened to a user.
+
+
 
 Both rules are fixed here, before any run. Raw output stays outside the repository; summaries go in the spec. If
 either gate fails, the work stops and the developer is told. No rule is loosened afterwards.
