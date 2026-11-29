@@ -1028,3 +1028,48 @@
 @media (max-width: 1080px), (pointer: coarse) {
   .ltv-np-credit a { display: inline-flex; align-items: center; min-height: 40px; }
 }
+
+/* The controls over an official HLS stream (HlsControls). Like the fact-check pill and strip, the bar sits on the
+   video, which is dark in both themes, so its colours are fixed for that: white on a black gradient (about 15:1 at
+   its lightest on a white picture), the red LIVE dot #ef4444 on the dark band. It is 52px tall (56px with the touch
+   targets), under the claim strip's bottom offset, so neither covers the other. */
+.ltv-hlsbar {
+  --hls-fg: #fff;
+  --hls-hover: rgba(255, 255, 255, 0.18);
+  --hls-live: #ef4444;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  display: flex; align-items: center; gap: 4px;
+  min-height: 52px; padding: 16px 8px 4px;
+  color: var(--hls-fg);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0));
+  transition: opacity 0.2s ease;
+}
+.ltv-hlsbar[data-visible="false"] { opacity: 0; pointer-events: none; }
+.ltv-hlsbar[data-visible="false"]:focus-within { opacity: 1; pointer-events: auto; }
+.ltv-hlsbar-btn, .ltv-hlsbar-live {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 36px; min-height: 36px; padding: 0 8px;
+  color: var(--hls-fg); background: transparent; border: 0; border-radius: 8px;
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.ltv-hlsbar-btn:hover, .ltv-hlsbar-live:hover { background: var(--hls-hover); }
+.ltv-hlsbar-btn:focus-visible, .ltv-hlsbar-live:focus-visible, .ltv-hlsbar-range:focus-visible {
+  outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7);
+}
+.ltv-hlsbar-livedot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.ltv-hlsbar-live.is-live .ltv-hlsbar-livedot { background: var(--hls-live); }
+.ltv-hlsbar-vol { display: inline-flex; align-items: center; gap: 2px; }
+.ltv-hlsbar-range { width: 80px; accent-color: #fff; cursor: pointer; }
+.ltv-hlsbar-spacer { flex: 1 1 auto; }
+.ltv-video-el:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+/* With the bar, the fact-check strip rises over it. */
+.ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
+@media (max-width: 600px) { .ltv-hlsbar-range { display: none; } }
+@media (pointer: coarse) {
+  .ltv-hlsbar { min-height: 56px; padding: 8px 6px 4px; }
+  .ltv-hlsbar-btn, .ltv-hlsbar-live { min-width: 44px; min-height: 44px; }
+  .ltv-hlsbar-range { display: none; } /* a phone's volume is its own buttons */
+  .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .ltv-hlsbar { transition: none; } }
