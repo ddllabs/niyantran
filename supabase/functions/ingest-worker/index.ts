@@ -256,6 +256,20 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     async heartbeat(jobId: string, workerId: string) {
       await rpc('user_file_heartbeat', { p_job_id: jobId, p_worker_id: workerId });
     },
+    async checkpoint(jobId: string, workerId: string, patch: UserFileAdvancePatch) {
+      const { error } = await client.rpc('user_file_checkpoint', {
+        p_job_id: jobId,
+        p_worker_id: workerId,
+        p_step: patch.step ?? 'ocr',
+        p_page_count: patch.page_count ?? null,
+      });
+      // F434: before the migration is applied the function does not exist (PostgREST PGRST202): pause the old way.
+      if (error?.code === 'PGRST202') {
+        await this.advance(jobId, workerId, { ...patch, status: 'running' });
+        return;
+      }
+      fail('user_file_checkpoint', error);
+    },
     async settleCredits(params: UserFileSettleCreditsParams) {
       return await rpc<UserFileSettleCreditsResult>('user_file_settle_credits', params as unknown as Record<string, unknown>);
     },

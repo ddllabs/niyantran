@@ -542,7 +542,10 @@ export async function executeUserFileJob(
           status: 'running',
           page_count: storedPages.length,
         };
-        await deps.db.advance(job.id, claimToken, patch);
+        // F434: pause, not crash: user_file_checkpoint releases the lease so the next slice starts at once, and the
+        // claim that resumes the job adds no attempt. Without it (not yet applied), the old advance.
+        if (deps.db.checkpoint) await deps.db.checkpoint(job.id, claimToken, patch);
+        else await deps.db.advance(job.id, claimToken, patch);
         return {
           status: 'checkpointed',
           patch,

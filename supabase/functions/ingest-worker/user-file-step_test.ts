@@ -447,3 +447,33 @@ Deno.test('executeUserFileJob: handles storage failure cleanly', async () => {
   const failedStatus = state.fileStatuses.find((s) => s.status === 'indexing_failed');
   assertExists(failedStatus);
 });
+
+// F434: a slice that runs out of time pauses through user_file_checkpoint when the database has it, so the next slice
+// starts at once and is not counted as an attempt.
+Deno.test('executeUserFileJob: a slice pause uses checkpoint, not advance, when the database offers it', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  const checkpoints: { jobId: string; claimToken: string; patch: unknown }[] = [];
+  db.checkpoint = (jobId, claimToken, patch) => {
+    checkpoints.push({ jobId, claimToken, patch });
+    return Promise.resolve();
+  };
+  let currentTime = 1_000;
+  const outcome = await executeUserFileJob(makeJob({ page_count: 3 }), {
+    db,
+    storage: fakeStorage(),
+    ocr: (req) => {
+      currentTime += 60;
+      return fakeOcrGenerator(3)(req);
+    },
+    embed: fakeEmbed(1536),
+    now: () => currentTime,
+    budgetMs: 100,
+    reserveMs: 50,
+  });
+  assertEquals(outcome.status, 'checkpointed');
+  assertEquals(checkpoints.length, 1);
+  assertEquals((checkpoints[0].patch as { step: string; page_count: number }).step, 'ocr');
+  assertEquals((checkpoints[0].patch as { step: string; page_count: number }).page_count, 1);
+  assertEquals(state.advances.filter((a) => (a.patch as { status?: string }).status === 'running').length, 0);
+});
