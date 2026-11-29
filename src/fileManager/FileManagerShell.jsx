@@ -42,11 +42,11 @@ import IndexConfirmationModal from './IndexConfirmationModal.jsx';
 import MoveItemsModal from './MoveItemsModal.jsx';
 import UploadQueuePanel from './UploadQueuePanel.jsx';
 
-// F437: what is open inside the file manager and answers Escape itself (dialogs, the jobs drawer, a row's menu).
+// F450: what is open inside the file manager and answers Escape itself (dialogs, the jobs drawer, a row's menu).
 const OPEN_LAYER_SELECTOR = '.fm-modal-backdrop, .fm-drawer-overlay, .fm-context-menu';
 
 /**
- * F437: whether an Escape keydown should take the user back out of the file manager: nothing inside is open to close
+ * F450: whether an Escape keydown should take the user back out of the file manager: nothing inside is open to close
  * first, and the key was not pressed in a field (where Escape belongs to the field).
  */
 export function escapeLeavesFileManager(event, root) {
@@ -140,7 +140,7 @@ export default function FileManagerShell({ onClose } = {}) {
   const fileInputRef = useRef(null);
   const shellRef = useRef(null);
 
-  // F437: Escape leaves the file manager when nothing inside it is open, as Back does. The listener is added once, at
+  // F450: Escape leaves the file manager when nothing inside it is open, as Back does. The listener is added once, at
   // mount, so it runs before the listeners a dialog or menu adds when it opens: it sees that layer still open and
   // leaves the key to it.
   const onCloseRef = useRef(onClose);
@@ -259,7 +259,7 @@ export default function FileManagerShell({ onClose } = {}) {
         </div>
       )}
 
-      {/* Hidden File Input. F437: it offers only the types AI can read; uploadFiles checks again, as drops skip it. */}
+      {/* Hidden File Input. F450: it offers only the types AI can read; uploadFiles checks again, as drops skip it. */}
       <input
         ref={fileInputRef}
         type="file"
@@ -277,7 +277,7 @@ export default function FileManagerShell({ onClose } = {}) {
       {/* ─── 1. Header (Left: Back, Icon, Title, Desc; Right: Global Search) ─── */}
       <header className="fm-header">
         <div className="fm-header-left">
-          {/* F437: the way back, first in the bar where a back control is looked for (it was a small × on the right). */}
+          {/* F450: the way back, first in the bar where a back control is looked for (it was a small × on the right). */}
           {onClose && (
             <button
               type="button"

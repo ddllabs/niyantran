@@ -1,4 +1,4 @@
-// F437 follow-up: the picker's loading spinner used Tailwind's `animate-spin`, which no stylesheet defines, so it
+// F450 follow-up: the picker's loading spinner used Tailwind's `animate-spin`, which no stylesheet defines, so it
 // stood still. It takes `fm-spin`, which fileManager.css turns with the site's `spin` keyframes (the rule itself is
 // checked in src/fileManager/fileManagerFollowups.test.jsx). Real state and effects, no network.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

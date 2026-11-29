@@ -177,7 +177,7 @@ export default function IndexConfirmationModal({
             instant contextual retrieval and citations in AI Research.
           </p>
 
-          {/* F437: the notice, cost and short-of-credit colours come from the site's status tokens (fileManager.css), so
+          {/* F450: the notice, cost and short-of-credit colours come from the site's status tokens (fileManager.css), so
               they read in the dark theme too. */}
           {!IS_INDEXING_BILLING_DEPLOYED && (
             <div className="fm-index-notice">

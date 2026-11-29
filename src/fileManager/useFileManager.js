@@ -388,7 +388,7 @@ export function useFileManager(initialFolderId = null) {
     const pickedFiles = Array.from(fileList || []);
     if (pickedFiles.length === 0) return;
 
-    // F440: only files AI can read are uploaded (the file input and drag-and-drop both come here). The check is by
+    // F453: only files AI can read are uploaded (the file input and drag-and-drop both come here). The check is by
     // extension, as the server's is: the type a browser reports is often empty or generic. The rest are named in one
     // notice; files already stored keep working whatever their type.
     const rawFiles = pickedFiles.filter((file) => isIndexableMimeType('', file.name || ''));

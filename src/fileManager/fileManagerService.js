@@ -134,7 +134,7 @@ const UPLOADABLE_TYPES_SENTENCE = `The file manager takes files AI can read: ${I
 const MAX_NAMED_UNSUPPORTED = 5;
 
 /**
-  * F440: the one notice shown when files of other types are left out of an upload. It names them (the first five, then
+  * F453: the one notice shown when files of other types are left out of an upload. It names them (the first five, then
  * a count) and says what is taken.
  *
  * @param {string[]} names
@@ -161,7 +161,7 @@ export function normalizeFileManagerError(err) {
   const details = (err && typeof err === 'object' && err.details) ? String(err.details) : '';
   const combined = `${msg} ${code} ${details}`.toLowerCase();
 
-  // F440: user_file_prepare_upload refuses a name AI cannot read (SQLSTATE 22023, `unsupported_file_type: ...`). Checked
+  // F453: user_file_prepare_upload refuses a name AI cannot read (SQLSTATE 22023, `unsupported_file_type: ...`). Checked
   // first: 22023 below otherwise reads as "too large", and the refused name could hold any other keyword.
   if (combined.includes('unsupported_file_type')) {
     return `This file was not uploaded. ${UPLOADABLE_TYPES_SENTENCE}`;

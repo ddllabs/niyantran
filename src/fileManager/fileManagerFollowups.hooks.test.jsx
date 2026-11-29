@@ -1,4 +1,4 @@
-// F437 follow-ups that need REAL state and effects (the shell's hook harness, no browser, no network):
+// F450 follow-ups that need REAL state and effects (the shell's hook harness, no browser, no network):
 // - uploadFiles (the file input and drag-and-drop both call it) uploads only files AI can read, and tells the user,
 //   in one notice, which files were left out and what is taken; supported files in the same batch still upload;
 // - the indexing pop-up's insufficient-credit line takes a class the sheet colours from the site tokens.

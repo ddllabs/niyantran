@@ -344,7 +344,7 @@ export default function FilePreviewModal({
       aria-label={`Preview ${file.name}`}
     >
       <div className="fm-modal-box" onClick={(e) => e.stopPropagation()}>
-        {/* Modal Header. F437: on a phone the buttons left the name one letter; there it takes the first row beside
+        {/* Modal Header. F450: on a phone the buttons left the name one letter; there it takes the first row beside
             the close button and the other buttons go below (fileManager.css). */}
         <div className="fm-modal-head fm-preview-head">
           <div className="fm-preview-head-name">

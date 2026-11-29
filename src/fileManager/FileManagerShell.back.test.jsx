@@ -1,4 +1,4 @@
-// F437: the way back out of the file manager. FileManagerShell runs with REAL state and effects (the shell's hook
+// F450: the way back out of the file manager. FileManagerShell runs with REAL state and effects (the shell's hook
 // harness) over a fake browser: Back sits first in the header and calls onClose; Escape on the window calls onClose
 // only when nothing inside is open and the key was not pressed in a field.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,7 @@ const render = (props) => harness.render(FileManagerShell, props);
 const backButton = (tree) => [...elements(tree)].find((e) => String(e.props?.className || '').split(' ').includes('fm-btn-back'));
 const press = (key, target = { tagName: 'BODY' }) => b.dispatchEvent({ type: 'keydown', key, target, defaultPrevented: false });
 
-describe('F437 — Back from the file manager', () => {
+describe('F450 — Back from the file manager', () => {
   it('shows a labelled Back control first in the header, and it calls onClose', () => {
     const onClose = vi.fn();
     const tree = render({ onClose });

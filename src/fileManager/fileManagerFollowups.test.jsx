@@ -1,4 +1,4 @@
-// F437 follow-ups, rendered without effects (server markup) and read from the stylesheet:
+// F450 follow-ups, rendered without effects (server markup) and read from the stylesheet:
 // - the file manager's file input accepts only the types AI can read, built from INDEXABLE_EXTENSIONS;
 // - the server's `unsupported_file_type:` refusal (SQLSTATE 22023) reads as that rule, not as "too large";
 // - the phone preview header lets the file name take the free width and moves the buttons to their own row;

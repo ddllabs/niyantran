@@ -1,4 +1,4 @@
-# The file manager inside the site's frame: header, way back, dialogs (F437)
+# The file manager inside the site's frame: header, way back, dialogs (F450)
 
 > **Status: Living (2026-11-29).** From the developer's report: "I couldn't find a way back to the main page because it
 > doesn't share a common header style." Audit and fixes by a task agent; the supervisor added the return to the
@@ -115,4 +115,4 @@ upload." The file manager takes only the types the indexing worker reads, `INDEX
 - The indexing pop-up's "temporarily unavailable" notice (its wording and when it shows) is left as it is: the
   `IS_INDEXING_BILLING_DEPLOYED` switch belongs to the indexing-billing change on another branch. Only its colours
   changed.
-- The PDF preview area rendered blank in the local run; not part of this change (recorded under F437 in the tracker).
+- The PDF preview area rendered blank in the local run; not part of this change (recorded under F450 in the tracker).

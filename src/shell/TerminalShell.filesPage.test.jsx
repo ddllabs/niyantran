@@ -1,4 +1,4 @@
-// F437: the file manager is a page in the shell's work area, under the site header, not a window-covering overlay.
+// F450: the file manager is a page in the shell's work area, under the site header, not a window-covering overlay.
 // TerminalShell runs with REAL state and effects (hookHarness.js) over a fake browser, as TerminalShell.files.test.jsx.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from './fakeBrowser.js';
@@ -39,7 +39,7 @@ const page = (tree) => [...elements(tree)].find((e) => e.props?.className === 'f
 beforeEach(() => { harness.reset(); });
 afterEach(() => { harness.unmount(); vi.unstubAllGlobals(); });
 
-describe('F437 — the file manager page in the shell', () => {
+describe('F450 — the file manager page in the shell', () => {
   it('carries no inline window-covering style, so the stylesheet places it in the work area under the header', () => {
     install('#/files');
     const files = page(shell());
@@ -47,7 +47,7 @@ describe('F437 — the file manager page in the shell', () => {
     expect(files.props.style).toBeUndefined();
   });
 
-  // Unchanged by F437 (kept as a guard): the onClose the page's Back and Escape call closes it and leaves #/files.
+  // Unchanged by F450 (kept as a guard): the onClose the page's Back and Escape call closes it and leaves #/files.
   it('onClose closes it and leaves #/files', () => {
     install('#/files');
     const files = page(shell());
@@ -56,7 +56,7 @@ describe('F437 — the file manager page in the shell', () => {
     expect(b.location.hash).not.toBe('#/files');
   });
 
-  // F437: opening the file manager from a desk and pressing Back returns to that desk (it used to go to Home, because
+  // F450: opening the file manager from a desk and pressing Back returns to that desk (it used to go to Home, because
   // the hashchange to #/files was read as a desk address and reset the desk).
   it('Back returns to the desk the file manager was opened from', () => {
     install('#/law');
@@ -71,7 +71,7 @@ describe('F437 — the file manager page in the shell', () => {
     expect(b.location.hash).toBe(deskHash);
   });
 
-  // F437: while the file manager is open no desk tab shows as current, as on Live TV.
+  // F450: while the file manager is open no desk tab shows as current, as on Live TV.
   it('no desk tab is current while the file manager is open', () => {
     install('#/law');
     const tabs = (tree) => [...elements(tree)].filter((e) => e.type?.name === 'DeskLandingTabs' || e.type?.name === 'DeskDirectory');

@@ -5,7 +5,7 @@
  */
 
 /* ─── 1. Shell (a page in the terminal's work area) ───────────────────────── */
-/* F437: the file manager is a page in the shell's work area, under the site's header, as Live TV and the credits page
+/* F450: the file manager is a page in the shell's work area, under the site's header, as Live TV and the credits page
    are (liveTv.css). It used to cover the whole window (fixed, z-index 9999), header and phone bars included, which
    left a small × as the only way back. The desk stays mounted underneath, out of sight, so its AI panel keeps its
    work. */
@@ -28,7 +28,7 @@
   display: none;
 }
 
-/* F437: the components mark their spinners with Tailwind's class name, which no stylesheet here defines, so they stood
+/* F450: the components mark their spinners with Tailwind's class name, which no stylesheet here defines, so they stood
    still. The site's own `spin` keyframes (index.css) turn them. `.fm-spin` is the same for a spinner outside the
    file manager's page: the AI panel's file picker (src/ai/FileManagerPickerModal.jsx). */
 .fm-shell .animate-spin,
@@ -192,7 +192,7 @@
   background: var(--line, #e4ddd4);
 }
 
-/* F437: the way back to the terminal, styled as the site header's own buttons (.logout-btn in index.css). */
+/* F450: the way back to the terminal, styled as the site header's own buttons (.logout-btn in index.css). */
 .fm-btn-back {
   display: inline-flex;
   align-items: center;
@@ -1172,7 +1172,7 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(2px);
-  /* F437: above the site header (200), the phone header (500) and bottom bar (900), now that they stay on screen. */
+  /* F450: above the site header (200), the phone header (500) and bottom bar (900), now that they stay on screen. */
   z-index: 1090;
   display: flex;
   justify-content: flex-end;
@@ -1290,7 +1290,7 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(3px);
-  /* F437: above the site header and the phone's bars, as the drawer is. */
+  /* F450: above the site header and the phone's bars, as the drawer is. */
   z-index: 1100;
   display: flex;
   align-items: center;
@@ -1298,7 +1298,7 @@
   padding: 24px;
 }
 
-/* F437: the dialog panel of the indexing pop-up, Move, New Folder, Rename and Empty Trash. These used the class
+/* F450: the dialog panel of the indexing pop-up, Move, New Folder, Rename and Empty Trash. These used the class
    without any rule for it, so their text and buttons sat on the blurred page with no surface. The panel follows
    .fm-modal-box and the site's plan picker (upgrade.css): the panel token, a line border, a rounded card. */
 .fm-modal {
@@ -1360,7 +1360,7 @@
   background: var(--panel, #ffffff);
 }
 
-/* F437: the indexing pop-up's notice, cost and short-of-credit blocks, in the site's status tokens (index.css) rather
+/* F450: the indexing pop-up's notice, cost and short-of-credit blocks, in the site's status tokens (index.css) rather
    than fixed amber, green and red, so they read in the dark theme too. The notice takes the warning pair the site's
    own banners use (.banner.warn). Green is --live. Red is the --sb-alert-red primitive, mixed toward --fg for text:
    --crit is red only in the light theme (in the dark one it is a dark background), so it cannot colour text there. */
@@ -1462,7 +1462,7 @@
   white-space: nowrap;
 }
 
-/* F437: the preview's header. On a desktop it is one row, as before: the name group takes what the buttons leave and
+/* F450: the preview's header. On a desktop it is one row, as before: the name group takes what the buttons leave and
    ends the name with an ellipsis. The phone layout is with the other phone rules (section 7). */
 .fm-preview-head-name {
   display: flex;
@@ -1530,7 +1530,7 @@
 .fm-dropzone-active {
   position: absolute;
   inset: 0;
-  /* F437: near-opaque, so the list underneath no longer runs through the "Drop files here" text. */
+  /* F450: near-opaque, so the list underneath no longer runs through the "Drop files here" text. */
   background: color-mix(in srgb, var(--accent-soft, #e8eef8) 94%, transparent);
   border: 2px dashed var(--accent, #012ea1);
   border-radius: 8px;
@@ -1576,7 +1576,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  /* F437: --panel-head is no site token, so the head stayed near-white in the dark theme. */
+  /* F450: --panel-head is no site token, so the head stayed near-white in the dark theme. */
   background: var(--bg, #f8f5ef);
   border-bottom: 1px solid var(--line, #e4ddd4);
   user-select: none;
@@ -1604,7 +1604,7 @@
   gap: 6px;
 }
 
-/* F437: the panel's markup uses .fm-queue-btn-icon, .fm-queue-btn-action, .fm-queue-item-content and the
+/* F450: the panel's markup uses .fm-queue-btn-icon, .fm-queue-btn-action, .fm-queue-item-content and the
    .fm-queue-progress-* names; this sheet styled other names, so those buttons drew as bare browser buttons and the
    progress bar did not draw. Each rule now names both. */
 .fm-queue-btn,
@@ -2222,7 +2222,7 @@
 }
 
 @media (max-width: 768px) {
-  /* F437: the phone's bottom bar (mobileNav.css, 56 px, z-index 900) now stays on screen; the upload queue sits
+  /* F450: the phone's bottom bar (mobileNav.css, 56 px, z-index 900) now stays on screen; the upload queue sits
      above it rather than under it. */
   .fm-upload-queue-panel {
     right: 12px;
@@ -2230,7 +2230,7 @@
     max-width: calc(100vw - 24px);
   }
 
-  /* F437: the AI button in the bottom bar opens the chat full screen over the work area (mobileNav.css); the file
+  /* F450: the AI button in the bottom bar opens the chat full screen over the work area (mobileNav.css); the file
      manager steps aside for it and is back when the chat is dismissed. */
   .terminal.ai-open > .files-workbench-overlay {
     display: none;
@@ -2247,7 +2247,7 @@
     height: 60dvh !important;
   }
 
-  /* F437: at 390 px the buttons left the file name one letter. The header wraps: the name (ellipsised) and the close
+  /* F450: at 390 px the buttons left the file name one letter. The header wraps: the name (ellipsised) and the close
      button share the first row, Ask AI and Download split the second. */
   .fm-preview-head {
     flex-wrap: wrap;

@@ -454,7 +454,7 @@ export const INDEXABLE_EXTENSIONS: readonly string[] = Object.freeze([
 ]);
 
 /**
- * F440: the file manager uploads only what AI can read (the developer's rule: a file that cannot be indexed, OCR'd and
+ * F453: the file manager uploads only what AI can read (the developer's rule: a file that cannot be indexed, OCR'd and
  * embedded is not worth storing). The file input's `accept` list, built from the two lists above.
  */
 export const INDEXABLE_FILE_ACCEPT: string = [

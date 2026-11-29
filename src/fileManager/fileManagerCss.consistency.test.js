@@ -1,4 +1,4 @@
-// F437: the file manager's sheet against the site's look (index.css tokens, the header, the phone's bars).
+// F450: the file manager's sheet against the site's look (index.css tokens, the header, the phone's bars).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +16,7 @@ function decls(selector, sheet = topLevel) {
 const phone = media.filter(([whole]) => /max-width:\s*768px/.test(whole)).map(([, body]) => body).join('\n');
 const zIndex = (body) => Number(body.match(/z-index:\s*(\d+)/)?.[1] || 0);
 
-describe('F437 — the file manager is a page under the site header', () => {
+describe('F450 — the file manager is a page under the site header', () => {
   it('takes the shell grid work area, and the desk underneath is kept out of sight', () => {
     const page = decls('.files-workbench-overlay');
     expect(page).toMatch(/grid-area:\s*work/);
@@ -35,7 +35,7 @@ describe('F437 — the file manager is a page under the site header', () => {
   });
 });
 
-describe('F437 — dialogs have a surface', () => {
+describe('F450 — dialogs have a surface', () => {
   it('styles the .fm-modal panel the indexing pop-up, Move and the folder dialogs use, with site tokens', () => {
     const panel = decls('.fm-modal');
     expect(panel).toMatch(/background:\s*var\(--panel/);
@@ -46,7 +46,7 @@ describe('F437 — dialogs have a surface', () => {
   });
 });
 
-describe('F437 — every class the upload queue draws with has a rule', () => {
+describe('F450 — every class the upload queue draws with has a rule', () => {
   const jsx = readFileSync(new URL('./UploadQueuePanel.jsx', import.meta.url), 'utf8');
   const used = [...new Set([...jsx.matchAll(/\bfm-(?:queue|upload)-[a-z-]+/g)].map(([c]) => c))];
 
@@ -59,7 +59,7 @@ describe('F437 — every class the upload queue draws with has a rule', () => {
   });
 });
 
-describe('F437 — buttons and spinners follow the site', () => {
+describe('F450 — buttons and spinners follow the site', () => {
   it('darkens primary buttons with the --accent-hover token, not a fixed navy that breaks the dark theme', () => {
     expect(decls('.fm-btn-primary:hover:not(:disabled)')).toMatch(/var\(--accent-hover/);
     expect(decls('.fm-btn-upload-here:hover:not(:disabled)')).toMatch(/var\(--accent-hover/);
