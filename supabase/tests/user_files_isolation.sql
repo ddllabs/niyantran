@@ -99,6 +99,8 @@ SET LOCAL request.jwt.claim.role = 'authenticated';
 INSERT INTO public.user_folders (id, user_id, name, path, depth)
 VALUES ('10000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-0000000000b2', 'Folder_B', '/Folder_B', 0);
 
+-- F414: file rows are created by user_file_prepare_upload, and their size, status and index fields set by the definer functions and the worker; the fixture's own seeding and tampering of those fields runs as service_role.
+SET LOCAL ROLE service_role;
 INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status, index_status)
 VALUES (
   '20000000-0000-4000-8000-00000000000b',
@@ -111,6 +113,7 @@ VALUES (
   'uploaded',
   'indexed'
 );
+SET LOCAL ROLE authenticated;
 
 -- F429: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
 SET LOCAL ROLE service_role;
@@ -301,14 +304,19 @@ SELECT pg_temp.rejected(
 );
 
 -- T-2.3: User A file cannot nest under User B folder (composite FK 23503)
+-- F414: a signed-in user may no longer insert file rows at all (42501), so the foreign key is checked as service_role,
+-- standing in for user_file_prepare_upload's own insert.
+SET LOCAL ROLE service_role;
 SELECT pg_temp.rejected(
   $q$INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes)
      VALUES (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a1', '10000000-0000-4000-8000-00000000000b', 'Cross_File.pdf', '00000000-0000-4000-8000-0000000000a1/x/Cross_File.pdf', 'application/pdf', 1024)$q$,
   '23503',
   'Composite FK user_files_folder_owner_fk rejects file belonging to User B folder'
 );
+SET LOCAL ROLE authenticated;
 
 -- Create a valid file for User A
+SET LOCAL ROLE service_role;
 INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status)
 VALUES (
   '20000000-0000-4000-8000-00000000000a',
@@ -320,6 +328,7 @@ VALUES (
   1024,
   'uploaded'
 );
+SET LOCAL ROLE authenticated;
 
 -- T-2.4: User A file UPDATE cannot reparent under User B folder (composite FK 23503)
 SELECT pg_temp.rejected(
@@ -337,12 +346,15 @@ SELECT pg_temp.rejected(
 );
 
 -- T-2.6: Storage path spoofing rejected by check constraint (23514)
+-- F414: checked as service_role, standing in for user_file_prepare_upload's insert (a signed-in user gets 42501 first).
+SET LOCAL ROLE service_role;
 SELECT pg_temp.rejected(
   $q$INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes)
      VALUES (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a1', '10000000-0000-4000-8000-00000000000a', 'Spoof_Path.pdf', '00000000-0000-4000-8000-0000000000b2/x/Spoof_Path.pdf', 'application/pdf', 1024)$q$,
   '23514',
   'user_files_storage_path_owner_chk rejects storage_path starting with another user UUID'
 );
+SET LOCAL ROLE authenticated;
 
 -- ---------------------------------------------------------------------------
 -- T-3: Storage Quota & Advisory Lock Enforcement
@@ -365,6 +377,11 @@ BEGIN
   v_fid := (v_res->>'file_id')::uuid;
 
   -- Complete upload
+  -- F414: the object the client uploads before completing; completion reads its real size from storage.
+  INSERT INTO storage.objects (bucket_id, name, owner, metadata)
+  SELECT 'user-files', f.storage_path, f.user_id, jsonb_build_object('size', f.size_bytes)
+  FROM public.user_files f WHERE f.id = v_fid
+  ON CONFLICT (bucket_id, name) DO NOTHING;
   PERFORM public.user_file_complete_upload(v_fid, repeat('a', 64));
   PERFORM pg_temp.assert_true(
     (SELECT upload_status = 'uploaded' FROM public.user_files WHERE id = v_fid),
@@ -378,6 +395,7 @@ DO $$
 DECLARE i int;
 BEGIN
   FOR i IN 1..11 LOOP
+    SET LOCAL ROLE service_role;
     INSERT INTO public.user_files (
       id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status
     ) VALUES (
@@ -390,6 +408,7 @@ BEGIN
       50000000,
       'uploaded'
     );
+    SET LOCAL ROLE authenticated;
   END LOOP;
 END $$;
 
@@ -451,11 +470,15 @@ BEGIN
   INSERT INTO public.user_folders (id, user_id, parent_id, name, path, depth)
   VALUES (v_sub_folder_id, '00000000-0000-4000-8000-0000000000a1', v_root_folder_id, 'SubFolder', '/RootFolder/SubFolder', 1);
 
+  SET LOCAL ROLE service_role;
   INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status, index_status, page_count, extract_hash)
   VALUES (v_root_file_id, '00000000-0000-4000-8000-0000000000a1', v_root_folder_id, 'RootFile.pdf', '00000000-0000-4000-8000-0000000000a1/' || v_root_file_id || '/RootFile.pdf', 'application/pdf', 2048, 'uploaded', 'indexed', 1, repeat('e', 64));
+  SET LOCAL ROLE authenticated;
 
+  SET LOCAL ROLE service_role;
   INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status, index_status, page_count, extract_hash)
   VALUES (v_sub_file_id, '00000000-0000-4000-8000-0000000000a1', v_sub_folder_id, 'SubFile.pdf', '00000000-0000-4000-8000-0000000000a1/' || v_sub_file_id || '/SubFile.pdf', 'application/pdf', 4096, 'uploaded', 'indexed', 1, repeat('f', 64));
+  SET LOCAL ROLE authenticated;
 
   -- Insert chunks for both files
   -- F429: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
@@ -558,9 +581,11 @@ SET deleted_at = now()
 WHERE id = '21000000-0000-4000-8000-000000000002';
 
 -- Tamper with file metadata: page_count = 5, but only 1 chunk exists in user_file_chunks
+SET LOCAL ROLE service_role;
 UPDATE public.user_files
 SET page_count = 5
 WHERE id = '21000000-0000-4000-8000-000000000002';
+SET LOCAL ROLE authenticated;
 
 -- Restore file with mismatched chunk count
 DO $$
@@ -581,7 +606,9 @@ SELECT pg_temp.assert_true(
 );
 
 -- T-5.3: Test zero chunks verification
+SET LOCAL ROLE service_role;
 UPDATE public.user_files SET index_status = 'indexed' WHERE id = '21000000-0000-4000-8000-000000000002';
+SET LOCAL ROLE authenticated;
 SET LOCAL ROLE service_role;
 DELETE FROM public.user_file_chunks
 WHERE file_id = '21000000-0000-4000-8000-000000000002';
@@ -608,6 +635,7 @@ SET LOCAL request.jwt.claim.role = 'authenticated';
 INSERT INTO public.user_folders (id, user_id, name, path, depth, deleted_at)
 VALUES ('12000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-0000000000b2', 'Trash_Folder_B', '/Trash_Folder_B', 0, now());
 
+SET LOCAL ROLE service_role;
 INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status, deleted_at)
 VALUES (
   '22000000-0000-4000-8000-00000000000b',
@@ -620,6 +648,7 @@ VALUES (
   'uploaded',
   now()
 );
+SET LOCAL ROLE authenticated;
 
 -- F429: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.
 SET LOCAL ROLE service_role;
@@ -650,6 +679,7 @@ SET LOCAL request.jwt.claim.role = 'authenticated';
 
 -- Ensure User A has known active file, trashed files, trashed folders, chunks and jobs
 -- Trashed file 1
+SET LOCAL ROLE service_role;
 INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status, deleted_at)
 VALUES (
   '23000000-0000-4000-8000-000000000001',
@@ -662,8 +692,10 @@ VALUES (
   'uploaded',
   now()
 );
+SET LOCAL ROLE authenticated;
 
 -- Trashed file 2
+SET LOCAL ROLE service_role;
 INSERT INTO public.user_files (id, user_id, folder_id, name, storage_path, mime_type, size_bytes, upload_status, deleted_at)
 VALUES (
   '23000000-0000-4000-8000-000000000002',
@@ -676,6 +708,7 @@ VALUES (
   'uploaded',
   now()
 );
+SET LOCAL ROLE authenticated;
 
 -- Add chunks and jobs for Purge_Me_1
 -- F429: chunks and jobs are written by the worker (service_role) or definer functions, not by the signed-in user.

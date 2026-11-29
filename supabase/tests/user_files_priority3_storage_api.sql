@@ -43,10 +43,9 @@ BEGIN
   VALUES (gen_random_uuid(), 'user-files', v_storage_path, v_user_a, jsonb_build_object('size', v_file_size, 'mimetype', 'application/pdf'))
   RETURNING id INTO v_obj_id;
 
-  -- Complete upload in database
-  UPDATE public.user_files
-  SET upload_status = 'uploaded', sha256 = repeat('a', 64), updated_at = now()
-  WHERE user_id = v_user_a AND name = 'Corporate_Audit.pdf';
+  -- Complete upload in database. F414: through user_file_complete_upload, which reads the stored object's size; a
+  -- signed-in user may no longer set upload_status directly.
+  PERFORM public.user_file_complete_upload(v_file_id, repeat('a', 64));
 
   -- Verify object physically exists
   SELECT count(*) INTO v_count FROM storage.objects WHERE bucket_id = 'user-files' AND name = v_storage_path;
