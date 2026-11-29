@@ -1016,7 +1016,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             )}
             {hlsMode && !hlsDown ? (
               <HlsControls
-                key={frameKey}
+                key={`${frameKey}-controls`}
                 player={hlsPlayer}
                 containerRef={playerContainerRef}
                 muted={isMuted}

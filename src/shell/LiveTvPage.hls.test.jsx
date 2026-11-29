@@ -68,6 +68,15 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('an HLS channel (Sansad TV)', () => {
+  it('gives the <video> and its overlay bar different keys (siblings with one key make React keep the wrong element)', async () => {
+    const out = await open([hlsChannel()]);
+    const video = byType(out, 'video');
+    const bar = all(out).find((e) => e.props?.player === h.hlsPlayer && e.props?.containerRef);
+    expect(video).toBeTruthy();
+    expect(bar).toBeTruthy();
+    expect(bar.key).not.toBe(video.key);
+  });
+
   it('renders a <video>, no iframe, and makes no YouTube lookup for it', async () => {
     const out = await open([hlsChannel()]);
     expect(byType(out, 'video')).toBeTruthy();
