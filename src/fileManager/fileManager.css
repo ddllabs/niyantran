@@ -1633,11 +1633,13 @@
     width: 100%;
   }
 
+  /* F422: on a phone the buttons wrap instead of scrolling sideways. At 390 px the three buttons are wider than the
+     row (368 px in 366 px with the fallback font, more with the site's), and the scrolling row clipped Upload Here
+     at its right edge. */
   .fm-toolbar-actions-group {
     width: 100%;
-    overflow-x: auto;
     padding-bottom: 4px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .fm-main-content {
