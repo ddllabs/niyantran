@@ -307,6 +307,36 @@ is enough to release is the developer's decision once the numbers are in.
   includes live channel sessions (they send no title). G2's live session would have measured that.
 - No shared session exists on NTER (all 56 sessions are private), so this has not happened to a user.
 
+**G1 again, on the amended code (2026-11-30, executed; US$1.57 of the US$2 cap in all; raw output in `gate2/g1/`,
+the reader's marks in `gate2/g1b/`). It still fails its off-event line. Work stopped again for the developer.**
+
+| Pass | Topic on turns | Checked, held | Off-event: screen, then blind reader | Unsteady | Median, slowest |
+|---|---|---|---|---|---|
+| Text turns, both sessions | 38 of 38 | 28, 2 (first runs) | 7 of 84, reader 6 of 84 (7.1%; 4% allowed) | 4 of 28 (6 allowed) | 3.6 s, 4.9 s |
+| Range turns, session 1 | 10 of 11 | 11, 1 | 3 of 33, reader about 6 of 33 (18%) | 3 of 11 (2 allowed) | 3.6 s, 5.3 s |
+| Range turns, today's `main` (earlier run) | none | 4, 10 | 12 of 12 | 2 of 4 | 1.8 s, 2.9 s |
+
+- The reader (Opus, shown no flags) read every flagged check and 15 unflagged ones per pass. Of the 7 flagged
+  text checks it marked 6 off the event; of the 15 unflagged, none. For range turns it marked 2 of 3 flagged and 2
+  of 15 unflagged off, which scales to about 6 of 33.
+- **What the off-event text checks are.** Two are the Karachi blackout claim: it names the event, and the web's
+  only pages on a Karachi blackout are from June 2020. Four are two claims about the site Pakistan showed the
+  media, written as "a facility visited by Pakistani people" and "a publicized location": the speaker never names
+  the place, and the reference rules catch "that facility" and "the facility", not "a facility".
+- **The reader also found those two claims unresolved**, so the line "no checkable claim with an unresolved
+  reference" is not met either.
+- **Topics:** 47 of 49 name the event, 2 are vague or empty, none is wrong. Nine name Narendra Modi although the
+  title was empty and the speech never says his name (range turns): the model supplied it.
+- **Range turns this time named the event from the speech alone**, so the claims were checked, mostly against the
+  right event. In the first run the model could not name it; with the amended code such turns are held. By the
+  comparison fixed before the run the branch sends more claims for checking than `main` (11 against 4), which fails
+  its letter; they are named claims, and off-event checks are about 6 against `main`'s 12.
+- **The final reference rules** (after the review of the amendment) were applied to every claim recorded in these
+  runs with no model call: no claim's status changes.
+- **Against the first gate.** That gate's 2 of 75 was the keyword screen's count; the screen counts a 2020 page
+  with "Balakot" in its title as on the event. By the reader's stricter reading the level on this clip is about 7%
+  for text turns. Today's code scored 28 of 78 on the same screen.
+
 
 
 Both rules are fixed here, before any run. Raw output stays outside the repository; summaries go in the spec. If
