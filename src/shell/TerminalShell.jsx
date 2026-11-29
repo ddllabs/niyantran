@@ -42,8 +42,12 @@ import LazyView from './LazyView.jsx';
 import ProfileCredits from './credits/BalancePill.jsx';
 import { ACCOUNT_SECTIONS, deskRouteFor, goAccount, parseAccountHash } from './credits/accountRoute.js';
 import { OPEN_BILLING_EVENT } from '../ai/CreditBalance.jsx';
-const LiveTvPage = lazy(() => import('./LiveTvPage.jsx'));
+// Live TV's code is asked for as early as it can be known to be wanted (see warmLiveTv below), not at first render.
+const loadLiveTv = () => import('./LiveTvPage.jsx');
+const LiveTvPage = lazy(loadLiveTv);
 import { backFromLiveTv, goLiveTv, parseLiveTvHash, watchLiveTv } from './liveTvRoute.js';
+import { LiveTvSkeleton } from './liveTv/LiveTvSkeleton.jsx';
+import { prefetchLiveTvChannels } from '../lib/liveTvClient.js';
 import { clearPersonaPrefs } from '../lib/personas.js';
 import { hydrateUserPrefs, startUserPrefsSync } from '../lib/userPrefsSync.js';
 import './upgrade.css';
@@ -55,6 +59,11 @@ import { backFromRestrictedDesk, rememberDeskNavigation } from './deskRouteHisto
 import MobileBottomNav from './MobileBottomNav.jsx';
 import MobileHeader from './MobileHeader.jsx';
 import './mobileNav.css';
+
+// The page code and the channel list are fetched together, before the page can ask: at load when the address is
+// already Live TV, and when the LIVE TV button is pointed at or focused.
+const warmLiveTv = () => { void loadLiveTv(); void prefetchLiveTvChannels(); };
+if (parseLiveTvHash()) warmLiveTv();
 
 export default function TerminalShell({ onLogout }) {
   const start = parseDeskHash();
@@ -459,6 +468,8 @@ export default function TerminalShell({ onLogout }) {
             <button
               type="button"
               className="tv-btn"
+              onPointerEnter={warmLiveTv}
+              onFocus={warmLiveTv}
               onClick={() => {
                 setProfileOpen(false);
                 goLiveTv();
@@ -599,7 +610,7 @@ export default function TerminalShell({ onLogout }) {
       {account ? <LazyView><CreditsPage section={account} user={user} ent={ent} /></LazyView> : null}
       {/* F359: Live TV takes the work area the same way; once visited it stays mounted and draws nothing
           while another page is open, so the video stops and the chosen channel is kept. */}
-      {liveTvVisited ? <LazyView><LiveTvPage
+      {liveTvVisited ? <LazyView fallback={<LiveTvSkeleton />}><LiveTvPage
         open={liveTvOpen}
         onClose={onLiveTvBack}
         onNavigateDesk={(deskTab, feature) => onOpen({ tab: deskTab, feature: feature || '' })}

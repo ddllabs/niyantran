@@ -4,6 +4,11 @@
 import { useEffect, useState } from 'react';
 import { startCapture } from '../../lib/factcheck/capture.js';
 import { INITIAL_VIEW, createFactCheckController } from './factCheckController.js';
+import { readOfferMemory, writeOfferMemory } from './factCheckFlag.js';
+import { sessionUser } from '../../lib/userStore.js';
+
+// The signed-in account's id as the shell knows it, or null.
+const knownUserId = () => { try { return sessionUser()?.id ?? null; } catch { return null; } };
 
 /**
  * open    the page is open (the flag is read on open; a session ends on close)
@@ -23,6 +28,9 @@ export function withPosition(start) {
 
 export function useFactCheck({ open, target, start, getPosition, seek }) {
   const [view, setView] = useState(INITIAL_VIEW);
+  // What the flag said last time for this account in this tab (true, false, or null): lets the page draw the right
+  // layout before the flag read is over. Never used for access.
+  const [offerHint] = useState(() => readOfferMemory(knownUserId()));
   // The controller outlives renders; it reads the newest getPosition through this holder.
   const [source] = useState(() => ({ read: null }));
   source.read = getPosition || null;
@@ -61,5 +69,9 @@ export function useFactCheck({ open, target, start, getPosition, seek }) {
     endOrphan: () => { void controller.endOrphan(); },
     dismiss: () => controller.dismiss(),
   };
-  return { view, actions };
+  // Once the flag read is over its answer is remembered for the next visit in this tab.
+  const flagKnown = view.flagKnown === true;
+  const offered = view.flag?.available === true;
+  useEffect(() => { if (flagKnown) writeOfferMemory(knownUserId(), offered); }, [flagKnown, offered]);
+  return { view, actions, offerHint };
 }

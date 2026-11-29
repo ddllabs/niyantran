@@ -13,6 +13,24 @@
    underneath (kept out of sight, so its AI panel keeps its work). */
 .with-livetv-page > .ltv-page { grid-area: work; }
 .with-livetv-page > .workspace[hidden] { display: none; }
+/* The shell's stand-in while the page's code downloads (liveTv/LiveTvSkeleton.jsx): gone unless the page is the one shown. */
+.terminal:not(.with-livetv-page) > .ltv-page--loading { display: none; }
+
+/* Placeholders held while things load, so what replaces them does not move the page. */
+/* The channel bar's place: as tall as the bar (60px; the older card has its own height and replaces it only when
+   the channels are in and no lists came). */
+.ltv-barskel {
+  box-sizing: border-box;
+  height: var(--ltv-bar-h, 60px);
+  border-radius: 12px;
+  background: var(--panel, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.2));
+}
+/* The video's place inside .ltv-video-container (which holds the 16:9): a quiet dark box, dark in both themes as the video is. */
+.ltv-video-skeleton { position: absolute; inset: 0; background: #0b1220; }
+/* The paste-a-link row's place until it is known whether the fact-check panel (which carries the field) is offered. */
+.ltv-linkbar--pending { min-height: 34px; } /* 40px on phones: see the phone block below */
+
 .ltv-page {
   /* The channel bar row's height from 1081px (the bar fits it; the page grid below is built on it). */
   --ltv-bar-h: 60px;
@@ -988,6 +1006,7 @@
 }
 
 @media (max-width: 600px) {
+  .ltv-linkbar--pending { min-height: 40px; }
   .ltv-main { gap: 12px; padding: 8px 12px 24px; scroll-padding-top: calc((100vw - 24px) * 9 / 16 + 12px); }
   .ltv-channelcard { padding: 12px; border-radius: 12px; }
   .ltv-strip-arrows { display: none; } /* the strip scrolls by touch; the arrows crowd the tiles */
@@ -1073,3 +1092,12 @@
   .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
 }
 @media (prefers-reduced-motion: reduce) { .ltv-hlsbar { transition: none; } }
+
+/* Dark theme: the status badges' text colours are the light theme's dark shades, which fall to 2 to 3:1 on their
+   tinted backgrounds over the dark page (#11121b). Lighter shades, measured on the blended badge background:
+   LIVE FEED #4ade80 on #142d25 8.4:1, OFFLINE #fca5a5 on #321a21 8.5:1, ARCHIVE PLAYBACK #a5b4fc on #202142 7.8:1,
+   VIDEO PLAYBACK / YOUTUBE LINK #d8b4fe on #281c3c 9.0:1. */
+.theme-dark .ltv-live-badge { color: #4ade80; }
+.theme-dark .ltv-offline-badge { color: #fca5a5; }
+.theme-dark .ltv-archive-badge { color: #a5b4fc; }
+.theme-dark .ltv-video-playback-badge { color: #d8b4fe; }
