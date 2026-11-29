@@ -1,6 +1,6 @@
 # Plan: Live TV — release fixes (F437)
 
-> **Status: Living.** Corrected in place while the tasks run; Historical (dated) once released.
+> **Status: Historical (2026-11-29).** Released: merged in PR #281 (`fdc744bd`), live on production from 21:01 UTC. A record of the work as built; it is not updated further.
 
 Spec: [F437](../specs/2026-11-29-live-tv-release-fixes.md). Work branch `task/livetv-release-fixes`. Already built
 there: the server probe and no-error 500 (`server/liveTvApi.mjs`), capped playlist reads, the 400 for an unknown

@@ -1,6 +1,6 @@
 # Spec: Live TV — release fixes before the production release (F437)
 
-> **Status: Living.** Corrected in place while the fixes are built; becomes Historical (dated) when it is released.
+> **Status: Historical (2026-11-29).** Released: merged in PR #281 (`fdc744bd`), live on production from 21:01 UTC. A record of the work as built; it is not updated further.
 
 ## Current state (read 2026-11-29)
 
