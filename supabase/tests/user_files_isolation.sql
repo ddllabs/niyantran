@@ -140,14 +140,15 @@ VALUES (
   'completed',
   'commit'
 );
-SET LOCAL ROLE authenticated;
-
+-- F414: the object of B's already-uploaded file is seeding, so it is written as service_role too; since F414's storage
+-- policies a signed-in user stores an object only for a pending upload of theirs.
 INSERT INTO storage.objects (bucket_id, name, owner)
 VALUES (
   'user-files',
   '00000000-0000-4000-8000-0000000000b2/20000000-0000-4000-8000-00000000000b/Secret_B.pdf',
   '00000000-0000-4000-8000-0000000000b2'
 );
+SET LOCAL ROLE authenticated;
 
 -- User B verifies own resources are visible
 SELECT pg_temp.assert_true((SELECT count(*) = 1 FROM public.user_folders WHERE id = '10000000-0000-4000-8000-00000000000b'), 'User B sees own folder');
