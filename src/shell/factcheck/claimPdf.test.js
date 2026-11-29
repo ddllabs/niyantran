@@ -437,3 +437,25 @@ describe('timed transcript in the PDF (F427)', () => {
     });
   });
 });
+
+describe('sessionPdfBytes: stretch heard', () => {
+  const lines = Array.from({ length: 21 }, (_, i) => ({ seq: i + 1, text: 'a', videoS: i === 0 ? 17.6 : i === 20 ? 221.2 : 17.6 + i * 10 }));
+  const stretch = 'Stretch heard (approximate): 0:17 to 3:51';
+  const textOf = async (args, calls = []) => pageText((await inspect(await sessionPdfBytes({ items: [], timeZone: 'UTC', ...args }, { rasterise: fakeRasterise(calls) }))).pdf).split('\n');
+  it('prints as real text under the minutes line, and never goes through the rasteriser', async () => {
+    const calls = [];
+    const t = await textOf({ date: '2026-11-19', minutes: 5, lines, kind: 'recorded' }, calls);
+    const i = t.indexOf('Minutes checked: 5');
+    expect(i).toBeGreaterThan(-1);
+    expect(t[i + 1]).toBe(stretch);
+    expect(calls).toEqual([]);
+  });
+  it('prints under the date when there is no minutes line', async () => {
+    const t = await textOf({ date: '2026-11-19', lines, kind: 'recorded' });
+    expect(t[t.indexOf('Date: 2026-11-19') + 1]).toBe(stretch);
+  });
+  it('prints nothing for a session without timed lines', async () => {
+    expect((await textOf({ minutes: 5, lines: [{ seq: 1, text: 'a' }], kind: 'recorded' })).join('\n')).not.toContain('Stretch heard');
+    expect((await textOf({ minutes: 5 })).join('\n')).not.toContain('Stretch heard');
+  });
+});

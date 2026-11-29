@@ -197,3 +197,43 @@ export function buildSrt({ lines = [], kind = null, startedAt = null, timeZone =
 export function srtFileName({ title = '', date = '', timeZone = undefined } = {}) {
   return transcriptFileName({ title, date, prefix: 'transcript', timeZone, ext: 'srt' });
 }
+
+const PIECE_S = 10; // a transcript piece is 8 to 12 s long, so a range ends 10 s after its last line starts
+const REWIND_S = 5;
+const SKIP_S = 60;
+
+/**
+ * An approximate "what was heard" for an export header. Live: the clock range of the lines (earliest to latest line
+ * plus 10 s) with the zone. Otherwise: ranges of video time built from the lines that have a videoS, in the order
+ * given; a range ends and a new one starts when the next line begins more than 5 s earlier than the one before (a
+ * rewind) or more than 60 s later (a skip). Ranges are sorted, overlapping ones merged. Lines with no usable time
+ * are ignored (session time is never used). '' when there is nothing to show.
+ */
+export function stretchHeard(lines, { kind = null, timeZone = undefined } = {}) {
+  const list = Array.isArray(lines) ? lines : [];
+  if (kind === 'live') {
+    const times = list.map((l) => num(l?.atMs)).filter((v) => v !== null);
+    if (!times.length) return '';
+    const first = Math.min(...times);
+    const last = Math.max(...times);
+    const zone = zoneLabel(timeZone, first);
+    return `${formatClockTime(first, timeZone)} to ${formatClockTime(last + PIECE_S * 1000, timeZone)}${zone ? ` ${zone}` : ''}`;
+  }
+  const ranges = [];
+  let cur = null;
+  let prev = 0;
+  for (const l of list) {
+    const v = num(l?.videoS);
+    if (v === null) continue;
+    if (cur && (prev - v > REWIND_S || v - prev > SKIP_S)) { ranges.push(cur); cur = null; }
+    if (cur) { cur.from = Math.min(cur.from, v); cur.to = Math.max(cur.to, v); } else cur = { from: v, to: v };
+    prev = v;
+  }
+  if (cur) ranges.push(cur);
+  const merged = [];
+  for (const r of ranges.map((x) => ({ from: x.from, to: x.to + PIECE_S })).sort((a, b) => a.from - b.from)) {
+    const last = merged[merged.length - 1];
+    if (last && r.from <= last.to) last.to = Math.max(last.to, r.to); else merged.push(r);
+  }
+  return merged.map((r) => `${formatVideoTime(r.from)} to ${formatVideoTime(r.to)}`).join(', ');
+}
