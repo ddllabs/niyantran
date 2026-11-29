@@ -80,7 +80,39 @@ describe('while the channels load', () => {
   });
 });
 
+describe('the rows under the video while the channels load', () => {
+  beforeEach(() => { h.channelsGate = new Promise(() => {}); });
+  it('holds the now-playing row with quiet lines: no buttons, no badge, no tile', async () => {
+    render(); await flush();
+    const out = render();
+    const row = find(out, (e) => cls(e).split(' ').includes('ltv-nowplaying'));
+    expect(row.props['data-pending']).toBe('true');
+    expect(find(row, (e) => e.type === 'button')).toBeUndefined();
+    expect(find(row, (e) => e.type === 'h3')).toBeDefined(); // the focus target stays
+    expect(find(row, (e) => /badge|np-tile/.test(cls(e)))).toBeUndefined();
+    expect(text(out)).not.toMatch(/Pause|Unmute|Fullscreen|Reload Feed|CURATED FEED/);
+  });
+  it('does not say there are no videos before a channel is known, even when the lookup has answered', async () => {
+    h.lookup = async () => answer({ liveVideo: null, recentVideos: [] });
+    render(); await flush(); render(); await flush();
+    const out = render();
+    expect(text(out)).not.toContain('No recent videos');
+    expect(find(out, (e) => cls(e).includes('ltv-videos-skel'))).toBeDefined();
+  });
+});
+
 describe('after the channels arrive', () => {
+  it('the now-playing row is the real one: tile, title, badge, line and the action buttons', async () => {
+    render(); await flush();
+    const out = render();
+    const row = find(out, (e) => cls(e).split(' ').includes('ltv-nowplaying'));
+    expect(row.props['data-pending']).toBeUndefined();
+    expect(find(row, (e) => cls(e).includes('ltv-np-tile'))).toBeDefined();
+    expect(find(row, (e) => cls(e).includes('ltv-np-badges'))).toBeDefined();
+    expect(find(row, (e) => cls(e).includes('ltv-np-line'))).toBeDefined();
+    for (const label of ['Pause', 'Unmute', 'Fullscreen', 'Reload Feed']) expect(find(row, (e) => e.type === 'button' && text(e).trim() === label), label).toBeDefined();
+    expect(find(row, (e) => cls(e).includes('ltv-np-line-skel'))).toBeUndefined();
+  });
   it('swaps the placeholder for the bar, and the skeleton for the video', async () => {
     render(); await flush();
     const out = render();

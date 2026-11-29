@@ -27,7 +27,22 @@
   border: 1px solid var(--line, rgba(127, 127, 127, 0.2));
 }
 /* The video's place inside .ltv-video-container (which holds the 16:9): a quiet dark box, dark in both themes as the video is. */
-.ltv-video-skeleton { position: absolute; inset: 0; background: #0b1220; }
+/* A slow light sweep says it is loading; none for people who ask for less motion. */
+.ltv-video-skeleton {
+  position: absolute; inset: 0; background-color: #0b1220;
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.06) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: ltvSkelSweep 1.8s ease-in-out infinite;
+}
+@keyframes ltvSkelSweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+/* (stopped for reduced motion in the prefers-reduced-motion block below) */
+/* The now-playing row while the channels load: the same row (the channel name keeps the focus it is given on opening),
+   with two quiet lines in place of the badges and the line, and no tile and no buttons. */
+.ltv-nowplaying[data-pending] .ltv-program-info { display: flex; flex-direction: column; gap: 8px; min-height: 56px; }
+.ltv-nowplaying[data-pending] h3:empty { min-height: 20px; }
+.ltv-np-line-skel { display: block; height: 12px; width: min(260px, 60%); border-radius: 6px; background: var(--panel-muted, rgba(127, 127, 127, 0.18)); }
+.ltv-np-line-skel--short { width: min(160px, 40%); }
+.ltv-videos-skel { min-height: 96px; border-radius: 10px; background: var(--panel-muted, rgba(127, 127, 127, 0.12)); }
 /* The paste-a-link row's place until it is known whether the fact-check panel (which carries the field) is offered. */
 .ltv-linkbar--pending { min-height: 34px; } /* 40px on phones: see the phone block below */
 
@@ -980,6 +995,7 @@
 .ltv-claimstrip-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .ltv-fcpill-dot { animation: none; }
+  .ltv-video-skeleton { animation: none; }
 }
 
 /* F366 slice C: tablet and phone.
