@@ -166,6 +166,15 @@ the aim is to be no worse than today's `main`, which holds such claims.
     attack, incident, event, scheme, bill, act, law, policy, project, decision, location, place, site, area,
     facility`.
 - Matching ignores case. Nothing else about a claim changes.
+- Refined after the independent review of this change (2026-11-30, supervisor):
+  - the generic rule has no "noun earlier in the sentence" exception ("A military operation began at 1:30, and the
+    operation ended by 3:00" is held); a bare demonstrative that both rules match is decided by the demonstrative
+    rule alone;
+  - a generic phrase is not a reference when its noun is followed by a hyphen, or by `in, on, of, at, against,
+    near, by` and a capital letter or a digit ("the attack on Parliament", "the operation in Balakot");
+  - a plural noun counts only after `these` or `those`, so "confirmed that attacks fell" is not caught;
+  - for `that year, day, period`, a four-digit year earlier in the sentence also counts as pointing back;
+  - the dropped "current topic" entry is matched on its cleaned name, as the ledger itself matches names.
 
 **Scope:** `supabase/functions/factcheck/` `prompts.ts`, `claimText.ts`, `extract.ts` and the tests
 `prompts_test.ts`, `claim_text_test.ts` (or the existing test file for `claimText.ts`), `extract_test.ts`.
