@@ -2,8 +2,8 @@
 
 > **Status: Living (2026-11-30).** Implements the
 > [F445 spec](../specs/2026-11-29-fact-check-topic-context.md). Tracker: F445 in [open-work](open-work.md). T1 to
-> T4 built, reviewed and committed on the branch; G1 accepted by the developer as measured; G2 run and awaiting
-> the developer's decision on its topics line; T6 and T7 open. Nothing is pushed, merged, applied or deployed.
+> T4 built, reviewed and committed on the branch; G1 and G2 accepted by the developer as measured; T7 (release)
+> open, each step on the developer's go. Nothing is merged, applied or deployed.
 > Branch: `task/f445-factcheck-topic-context`, cut from `main` `3e8e2b30`. Reviewed once by an independent
 > reviewer; its findings are folded in.
 >
@@ -385,6 +385,12 @@ developer.**
   targets). These go to the owner with F446.
 - **Limits.** Five sessions of one account: three recorded videos of parliamentary speeches and one live bulletin,
   all Hindi political speech; 26 claims checked. Nobody judged whether a verdict is right.
+
+- **The developer's decision (2026-11-30, "Go ahead", on the supervisor's recommendation to accept the second
+  test as measured and move to release):** G2 is accepted as measured, its topics line recorded as failed as
+  written; the lagging topic and the model-supplied names stay in the spec as known limits. The rule was not
+  changed. Release starts with the push and the pull request; the merge, the migration and the deploy each still
+  need their own go.
 
 **Window comparison (reported; the branch's extraction with three turns and with nine; two runs a session).**
 

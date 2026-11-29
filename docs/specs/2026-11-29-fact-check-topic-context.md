@@ -2,9 +2,9 @@
 
 > **Status: Living (2026-11-30).** Proposed by the supervisor after the developer asked for a complete fix
 > ("complete authority to go with the fix and to plan it and spec it out … then tell me before you proceed").
-> **Built and reviewed on branch `task/f445-factcheck-topic-context`; not pushed, not merged, not deployed, no
-> migration applied.** Both gates on the built code have run (see "Gates on the built code"): the first was
-> accepted by the developer as measured; the second awaits the developer's decision on its topics line. Reviewed
+> **Built and reviewed on branch `task/f445-factcheck-topic-context`; not merged, not deployed, no migration
+> applied.** Both gates on the built code have run (see "Gates on the built code") and the developer accepted
+> both as measured on 2026-11-30, failed lines included. Reviewed
 > once by an independent reviewer before the build; its findings are folded in. Tracker: F445 in
 > [open-work](../plans/open-work.md). Plan: [F445 plan](../plans/2026-11-29-f445-fact-check-topic-context.md).
 > Evidence: [two runs on one video](../research/2026-11-29-fact-check-two-runs-one-video.md). Binding neighbours: the
@@ -242,7 +242,7 @@ accepted it as measured on 2026-11-30 and the rule was not changed.**
   reference is held), and the table is the run after it.
 
 **Second gate: five other sessions (US$1.19 of a US$5 cap). Extraction and checks meet their lines. The topics
-line fails as written and is met on a second reading; the developer decides.**
+line fails as written and is met on a second reading; the developer accepted it as measured on 2026-11-30.**
 
 | Line | Rule | Measured |
 |---|---|---|
