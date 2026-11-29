@@ -617,3 +617,33 @@
   .fc-claim, .fc-reason, .fc-line, .fc-by { overflow-wrap: anywhere; }
   .fc-head-run { margin-left: auto; }
 }
+
+/* F427: times, the newest line, verdict markers, seek buttons, "See in transcript", "Include full transcript". */
+.fc-transcript .fc-line { border-inline-start: 2px solid transparent; padding-inline-start: 6px; border-radius: 3px; }
+.fc-transcript .fc-line--newest { border-inline-start-color: var(--live); }
+.fc-transcript .fc-line--target { background: var(--accent-soft); }
+.fc-transcript .fc-line:focus { outline: none; }
+.fc-transcript .fc-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fc-transcript .fc-line-time { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; margin-inline-end: 6px; white-space: nowrap; }
+.fc-time-btn, .fc-see-btn {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 2px;
+  color: var(--accent); background: none; border: 0; font: inherit; cursor: pointer; text-decoration: underline;
+}
+.fc-transcript .fc-line-time.fc-time-btn { font-size: 11px; }
+.fc-by.fc-when { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.fc-see-btn { font-size: 11px; font-weight: 600; }
+.fc-line-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 0; margin-inline-end: 2px; vertical-align: middle; background: none; border: 0; cursor: pointer; }
+.fc-line-mark--supported .fc-glyph { background: var(--live); }
+.fc-line-mark--contradicted .fc-glyph, .fc-line-mark--error .fc-glyph { background: var(--fc-bad); }
+.fc-line-mark--partly_true .fc-glyph { background: var(--fc-amber); }
+.fc-line-mark--opinion .fc-glyph { background: var(--accent); }
+.fc-check { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 12px; }
+.fc-check--row { flex-basis: 100%; }
+.fc-ended-tag { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+@media (max-width: 1080px), (pointer: coarse) {
+  .fc-time-btn, .fc-see-btn, .fc-check { min-height: 40px; }
+}
+
+/* F428 P: the saved transcript of an opened past session. */
+.pst-transcript { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
+.pst-subhead { margin: 0; font-size: 13px; font-weight: 600; }

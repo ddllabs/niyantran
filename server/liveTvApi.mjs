@@ -231,26 +231,55 @@ const CURATED_SOURCES = [
   },
   {
     id: 'sansad-tv',
-    name: 'Sansad TV',
-    short: 'STV',
+    name: 'Sansad TV 1 · Lok Sabha',
+    short: 'STV1',
     category: 'NEWS',
-    channelId: 'UCISgnSNwqQ2i8lhCun3KtQg',
     channelUrl: 'https://www.youtube.com/@sansadtv',
     color: '#1B365D',
     lang: 'Hindi · English',
-    description: 'Official broadcaster for the Parliament of India, telecasting Lok Sabha and Rajya Sabha sessions live.',
+    description: 'Official broadcaster for the Parliament of India: Sansad TV 1 telecasts the Lok Sabha live.',
     enabled: true,
     priority: 7,
     deskId: 'legislative',
     status: 'recent',
     viewers: null,
-    defaultVideoId: 'live_stream',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/live_stream?channel=UCISgnSNwqQ2i8lhCun3KtQg&autoplay=1&mute=1',
+    // Played from the official NIC webcast stream, not YouTube (Sansad TV turned embedding off): no video
+    // ids, no YouTube lookups. `status` comes from a check of the playlist (see hlsStatusOf).
+    source: 'hls',
+    hlsUrl: 'https://playhls.media.nic.in/hls/live/lstv/lstv.m3u8',
+    streamId: 'nic-lstv',
+    sourceCredit: 'Sansad TV via NIC webcast',
+    sourceUrl: 'https://webcast.gov.in/',
+    fallbackVideos: [
+    ],
+  },
+  {
+    id: 'sansad-tv-2',
+    name: 'Sansad TV 2 · Rajya Sabha',
+    short: 'STV2',
+    category: 'NEWS',
+    channelUrl: 'https://www.youtube.com/@sansadtv',
+    color: '#1B365D',
+    lang: 'Hindi · English',
+    description: 'Official broadcaster for the Parliament of India: Sansad TV 2 telecasts the Rajya Sabha live.',
+    enabled: true,
+    priority: 7,
+    deskId: 'legislative',
+    status: 'recent',
+    viewers: null,
+    // Played from the official NIC webcast stream, not YouTube (Sansad TV turned embedding off): no video
+    // ids, no YouTube lookups. `status` comes from a check of the playlist (see hlsStatusOf).
+    source: 'hls',
+    hlsUrl: 'https://playhls.media.nic.in/hls/live/rstv/rstv.m3u8',
+    streamId: 'nic-rstv',
+    sourceCredit: 'Sansad TV via NIC webcast',
+    sourceUrl: 'https://webcast.gov.in/',
     fallbackVideos: [
     ],
   },
   {
     id: 'wion',
+    playsOnYouTubeOnly: true, // its live video refuses to be embedded (re-tested 2026-11-28)
     name: 'WION',
     short: 'WION',
     category: 'NEWS',
@@ -294,6 +323,7 @@ const CURATED_SOURCES = [
   // ── ECONOMICS ────────────────────────────────────────────────────────────
   {
     id: 'cnbc-tv18',
+    playsOnYouTubeOnly: true, // its live video refuses to be embedded (re-tested 2026-11-28)
     name: 'CNBC-TV18',
     short: 'CNBC',
     category: 'ECONOMICS',
@@ -337,6 +367,7 @@ const CURATED_SOURCES = [
   // ── GENERAL ──────────────────────────────────────────────────────────────
   {
     id: 'india-today',
+    playsOnYouTubeOnly: true, // its live video refuses to be embedded (re-tested 2026-11-28)
     name: 'India Today TV',
     short: 'IT',
     category: 'GENERAL',
@@ -358,6 +389,7 @@ const CURATED_SOURCES = [
   },
   {
     id: 'aaj-tak',
+    playsOnYouTubeOnly: true, // its live video refuses to be embedded (re-tested 2026-11-28)
     name: 'Aaj Tak',
     short: 'AT',
     category: 'GENERAL',
@@ -416,6 +448,7 @@ export function setCached(key, data, ttlMs) {
 
 export function clearCache() {
   memoryCache.clear();
+  hlsInFlight.clear();
   liveStatusInFlight = null;
   channelInFlight.clear();
   lastLiveId.clear();
@@ -616,10 +649,68 @@ export function normalizeYouTubeVideo(item, defaultChannelId) {
   };
 }
 
+// ── Official HLS streams (no YouTube) ──────────────────────────────────────
+// A channel with `source: 'hls'` plays an official stream (Sansad TV via the NIC webcast service). Its status
+// comes from a plain GET of the playlist, never from YouTube: 'live' when the playlist answers 200 with an HLS
+// body, 'offline' otherwise. The answer is kept 60 seconds per channel; a failure never throws.
+export const HLS_CHECK_TIMEOUT_MS = 4000;
+export const HLS_STATUS_TTL_MS = 60 * 1000; // a 'live' answer
+export const HLS_OFFLINE_TTL_MS = 15 * 1000; // an 'offline' answer is read again sooner: the stream may come back
+const hlsInFlight = new Map();
+let hlsFetchImpl = null;
+
+/**
+ * Tests give the playlist check its own fetch; null (or no argument) goes back to the global fetch.
+ * Under Vitest (process.env.VITEST) with no fetch given, the check answers 'offline' without any network call, so a
+ * test that forgets to inject one never reaches the real NIC playlists.
+ */
+export function setHlsFetch(fn) {
+  hlsFetchImpl = typeof fn === 'function' ? fn : null;
+}
+
+export const isHlsChannel = (c) => c?.source === 'hls';
+
+async function checkHlsPlaylist(channel) {
+  if (!hlsFetchImpl && process.env.VITEST) return 'offline';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HLS_CHECK_TIMEOUT_MS);
+  try {
+    const doFetch = hlsFetchImpl || ((...a) => fetch(...a));
+    const resp = await doFetch(channel.hlsUrl, { signal: controller.signal, headers: { Accept: 'application/vnd.apple.mpegurl, */*' } });
+    if (!resp || resp.status !== 200) {
+      try { await resp?.body?.cancel(); } catch { /* the body is not needed */ }
+      return 'offline';
+    }
+    const text = await resp.text();
+    return /^\s*#EXTM3U/.test(String(text).slice(0, 64)) ? 'live' : 'offline';
+  } catch {
+    return 'offline';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 'live' or 'offline' for an HLS channel; cached 60 s, the checks of one channel in flight are shared. Never throws. */
+export async function hlsStatusOf(channel) {
+  const key = `hls-status-${channel.id}`;
+  const hit = getCached(key);
+  if (hit && hit.isFresh) return hit.data;
+  const open = hlsInFlight.get(channel.id);
+  if (open) return open;
+  const run = checkHlsPlaylist(channel).then((status) => { setCached(key, status, status === 'live' ? HLS_STATUS_TTL_MS : HLS_OFFLINE_TTL_MS); return status; });
+  hlsInFlight.set(channel.id, run);
+  try {
+    return await run;
+  } finally {
+    if (hlsInFlight.get(channel.id) === run) hlsInFlight.delete(channel.id);
+  }
+}
+
 /**
  * Server-side YouTube Data API fetcher with rate-limiting protection & caching.
  */
 export async function fetchYouTubeChannelVideos(channel) {
+  if (isHlsChannel(channel)) return getLiveTvVideos(channel.id); // never a YouTube call for an official stream
   const cacheKey = `yt-videos-${channel.id}`;
   const cached = getCached(cacheKey);
   if (cached && cached.isFresh) {
@@ -851,9 +942,10 @@ export const LIVE_STATUS_BATCH = 50; // videos.list takes at most 50 ids
  * unknown (no key, a refusal, a failure). The ids are de-duplicated and asked about in as many videos.list
  * calls of 50 as needed, curated videos first (1 unit each).
  */
-async function fetchLiveChannelIds(channels) {
+async function fetchLiveChannelIds(allChannels) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) return null;
+  const channels = allChannels.filter((c) => !isHlsChannel(c)); // HLS channels never cost a YouTube call
 
   const fresh = getCached(LIVE_STATUS_KEY);
   if (fresh && fresh.isFresh) return fresh.data;
@@ -943,6 +1035,14 @@ function toListEntry(c) {
   if (c.embedUrl) out.embedUrl = c.embedUrl;
   if (c.liveVideoId) out.liveVideoId = c.liveVideoId;
   if (typeof c.embeddable === 'boolean') out.embeddable = c.embeddable; // whether YouTube lets its live video be embedded
+  if (isHlsChannel(c)) {
+    out.source = 'hls';
+    out.hlsUrl = c.hlsUrl;
+    out.streamId = c.streamId;
+    out.sourceCredit = c.sourceCredit;
+    out.sourceUrl = c.sourceUrl;
+  }
+  if (c.playsOnYouTubeOnly === true) out.playsOnYouTubeOnly = true; // its live video refuses to be embedded
   if (c.hinted) out.hinted = true; // its video is a remembered live one that YouTube confirmed, not a curated one
   return out;
 }
@@ -950,7 +1050,11 @@ function toListEntry(c) {
 export async function getLiveTvChannels(options = {}) {
   const category = (options.category || 'ALL').toUpperCase();
   const enabledChannels = YOUTUBE_SOURCES.filter((c) => c.enabled !== false);
-  const found = await fetchLiveChannelIds(enabledChannels);
+  // The playlist checks and the YouTube batched check run together; neither throws.
+  const [found, hlsEntries] = await Promise.all([
+    fetchLiveChannelIds(enabledChannels).catch(() => null),
+    Promise.all(enabledChannels.filter(isHlsChannel).map(async (c) => [c.id, await hlsStatusOf(c)])),
+  ]);
   const liveIds = new Set(found?.liveIds || []);
   const hints = found?.hints || {};
 
@@ -958,7 +1062,9 @@ export async function getLiveTvChannels(options = {}) {
   // plays (its defaultVideoId) is live; a live upload elsewhere on the channel does not count.
   // A channel someone opened recently may hold a live video of its own in the per-channel cache (written
   // by getLiveTvVideos from YouTube data). Read it from memory only: no request, no search.list (ADR 0009).
+  const hlsStatus = new Map(hlsEntries);
   let channels = enabledChannels.map((c) => {
+    if (isHlsChannel(c)) return { ...c, status: hlsStatus.get(c.id) };
     if (liveIds.has(c.id)) return { ...c, status: 'live', ...embeddableOf(found?.embeddable, c.defaultVideoId) };
     // The curated video above wins. Otherwise a remembered live video that YouTube confirms is live now is the
     // video to play (also for a channel whose curated video is a recording); one that is not live is ignored.
@@ -1006,6 +1112,10 @@ export async function getLiveTvVideos(channelId) {
     };
   }
 
+  if (isHlsChannel(channel)) {
+    // Official stream: no YouTube call, and nothing to list besides the status.
+    return { ok: true, channelId: channel.id, channelName: channel.name, status: await hlsStatusOf(channel), liveVideo: null, recentVideos: [], upcomingVideos: [], dataOrigin: 'hls' };
+  }
   return await fetchYouTubeChannelVideos(channel);
 }
 

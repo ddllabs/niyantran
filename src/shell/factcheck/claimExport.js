@@ -4,7 +4,9 @@
 import { FILTER_KEYS } from './claimFilter.js';
 import { VERDICTS, claimBadge, safeSourceUrl } from './factCheckText.js';
 import { cleanLine, dateStamp, transcriptFileName } from './transcriptTools.js';
+import { claimLineIndex, claimTime, excerptFor, isSessionTime, lineTime, zoneLabel } from './timeline.js';
 
+export const SESSION_TIME_NOTE = '* Time from the start of the session, not the video.';
 export const AUTOMATED_LINE = 'Automated check; read the sources before quoting.';
 
 /** One line of text from untrusted input (see cleanLine): no new lines, no bidi or zero-width tricks. */
@@ -21,6 +23,26 @@ function sourceLines(result) {
     const title = oneLine(oneLine(src?.title).replace(/https?:\/\/\S*/gi, ' '));
     return [title ? `${href} (${title})` : href];
   });
+}
+
+/**
+ * What a timed export adds under a claim: its time label (a live time carries its zone) and the transcript lines
+ * around it as { label, text, own, fromSession }. A recorded line with no video time shows its time from the start of
+ * the session instead; its label ends in '*' and `fromSession` is true. `timed` is false, and nothing is added, unless transcript lines or a kind are
+ * given, so an export without a transcript (past sessions) stays as it was.
+ */
+export function claimContext(claim, { lines = [], kind = null, timeZone = undefined } = {}) {
+  const have = Array.isArray(lines) && lines.length > 0;
+  if (!have && !kind) return { timed: false, time: '', excerpt: [] };
+  const base = claimTime(claim, { kind, timeZone }).label;
+  const time = base && kind === 'live' ? [base, zoneLabel(timeZone, claim?.atMs)].filter(Boolean).join(' ') : base;
+  const own = have ? lines[claimLineIndex(claim, lines)] : undefined;
+  const excerpt = (have ? excerptFor(claim, lines) : []).map((l) => {
+    const fromSession = isSessionTime(l, { kind, timeZone });
+    const label = lineTime(l, { kind, timeZone }).label;
+    return { label: fromSession ? `${label}*` : label, text: oneLine(l?.text), own: l === own, fromSession };
+  });
+  return { timed: true, time, excerpt };
 }
 
 /** The text one card's Copy puts on the clipboard. `source` is the channel or video name when known. */
@@ -40,7 +62,7 @@ export function claimCopyText({ claim, shown, source = '', timeZone = undefined 
 }
 
 /** The text of the exported file: a header, every claim in order, then the automated-check line. */
-export function sessionExportText({ title = '', date = '', minutes = null, items, note = '', timeZone = undefined }) {
+export function sessionExportText({ title = '', date = '', minutes = null, items, note = '', timeZone = undefined, lines = [], kind = null }) {
   const name = oneLine(title);
   const counts = Object.fromEntries(FILTER_KEYS.map((k) => [k, 0]));
   let other = 0;
@@ -58,7 +80,13 @@ export function sessionExportText({ title = '', date = '', minutes = null, items
   if (cut) head.push(cut);
   const body = items.length ? items.flatMap(({ claim, shown }, i) => {
     const result = shown || claim;
-    const out = [`${i + 1}. ${oneLine(claim?.claim_en)}`, `   Verdict: ${claimBadge(result).label}`];
+    const out = [`${i + 1}. ${oneLine(claim?.claim_en)}`];
+    const ctx = claimContext(claim, { lines, kind, timeZone });
+    if (ctx.time) out.push(`   Time: ${ctx.time}`);
+    if (ctx.excerpt.length) {
+      out.push('   Transcript:', ...ctx.excerpt.map((l) => `   ${l.own ? '>' : ' '} ${l.label ? `[${l.label}] ` : ''}${l.text}`));
+    }
+    out.push(`   Verdict: ${claimBadge(result).label}`);
     const reason = oneLine(result?.reason);
     if (reason) out.push(`   Reason: ${reason}`);
     const sources = sourceLines(result);
@@ -68,7 +96,8 @@ export function sessionExportText({ title = '', date = '', minutes = null, items
     out.push('');
     return out;
   }) : ['No claims.', ''];
-  return `${[...head, '', ...body, AUTOMATED_LINE].join('\n')}\n`;
+  const marked = items.some(({ claim }) => claimContext(claim, { lines, kind, timeZone }).excerpt.some((l) => l.fromSession));
+  return `${[...head, '', ...body, ...(marked ? [SESSION_TIME_NOTE] : []), AUTOMATED_LINE].join('\n')}\n`;
 }
 
 export const exportFileName = ({ title = '', date = '', timeZone = undefined } = {}) => transcriptFileName({ title, date, prefix: 'fact-check', timeZone });

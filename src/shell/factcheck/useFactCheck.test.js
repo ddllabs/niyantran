@@ -100,3 +100,15 @@ describe('confirming a start (F363)', () => {
     expect(c.start.mock.calls[0].slice(1)).toEqual([10, 500]);
   });
 });
+
+describe('F426: external mode', () => {
+  it('passes the external flag to the controller with the video, and wires the real capture function', async () => {
+    render(props(true, { start: { videoId: 'v1', videoKind: 'live', external: true } }));
+    const [c] = made.controllers;
+    expect(c.setVideo).toHaveBeenLastCalledWith({ videoId: 'v1', videoKind: 'live', external: true });
+    render(props(true, { start: { videoId: 'v1', videoKind: 'live' } }));
+    expect(c.setVideo).toHaveBeenLastCalledWith({ videoId: 'v1', videoKind: 'live', external: false });
+    const { startCapture } = await import('../../lib/factcheck/capture.js');
+    expect(made.options[0].startCapture).toBe(startCapture);
+  });
+});

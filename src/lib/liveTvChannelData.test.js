@@ -1,7 +1,7 @@
-// B6: the channel data. The 13 curated channels are unchanged; the added channels are only those verified
+// B6: the channel data. The 14 curated channels are unchanged; the added channels are only those verified
 // against YouTube itself, each with a real channel id and at least one of the client's lists.
-import { describe, expect, it } from 'vitest';
-import { YOUTUBE_SOURCES, LIVE_TV_LISTS, getLiveTvChannels } from '../../server/liveTvApi.mjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { YOUTUBE_SOURCES, LIVE_TV_LISTS, getLiveTvChannels, setHlsFetch, clearCache } from '../../server/liveTvApi.mjs';
 import { ADDED_CHANNELS, LIST_CATEGORY } from '../../server/liveTvChannels.mjs';
 import { TABS } from '../desks/tabs.js';
 
@@ -12,7 +12,6 @@ const CURATED = [
   ['soch-mohak', 'UCz4a7agVFr1TxU-mpAP8hkw', '3MtJg5rJars', 'national'],
   ['csis', 'UCr5jq6MC_VCe1c5ciIZtk_w', '7ncDwpDZkho', 'global'],
   ['dd-news', 'UCKwucPzHZ7zCUIf7If-Wo1g', 'qD6GkaU2lD0', 'legislative'],
-  ['sansad-tv', 'UCISgnSNwqQ2i8lhCun3KtQg', 'live_stream', 'legislative'],
   ['wion', 'UC_gUM8rL-Lrg6O3adPW9K1g', 'vfszY1JYbMc', 'global'],
   ['ndtv-24x7', 'UCZFMm1mMw0F81Z37aaEzTUA', 'I8643WY0BgA', 'national'],
   ['cnbc-tv18', 'UCmRbHAgG2k2vDUvb3xsEunQ', '1_Ih0JYmkjI', 'economics'],
@@ -28,12 +27,14 @@ const LIST_IDS = ['top-hi', 'top-en', 'politics', 'parties', 'parliament', 'educ
 const FOUR_RECORDINGS = ['ndtv-24x7', 'et-now', 'india-today', 'aaj-tak'];
 
 describe('the channel data', () => {
-  it('has the 13 curated channels first and 83 added ones: 96 in all', () => {
-    expect(YOUTUBE_SOURCES).toHaveLength(96);
+  it('has the 14 curated channels first and 83 added ones: 97 in all', () => {
+    expect(YOUTUBE_SOURCES).toHaveLength(97);
     expect(ADDED_CHANNELS).toHaveLength(83);
-    expect(YOUTUBE_SOURCES.slice(0, 13).map((c) => c.id)).toEqual(CURATED.map((c) => c[0]));
+    const ids = CURATED.map((c) => c[0]);
+    ids.splice(ids.indexOf('dd-news') + 1, 0, 'sansad-tv', 'sansad-tv-2'); // the two Sansad TV channels sit side by side
+    expect(YOUTUBE_SOURCES.slice(0, 14).map((c) => c.id)).toEqual(ids);
   });
-  it('leaves the 13 curated channels unchanged: id, channel, curated video, desk', () => {
+  it('leaves the 12 YouTube curated channels unchanged: id, channel, curated video, desk', () => {
     for (const [id, channelId, defaultVideoId, deskId] of CURATED) {
       const c = YOUTUBE_SOURCES.find((x) => x.id === id);
       expect(c).toMatchObject({ channelId, defaultVideoId, deskId });
@@ -45,9 +46,10 @@ describe('the channel data', () => {
     expect(YOUTUBE_SOURCES.find((c) => c.id === 'think-school').channelUrl).toBe('https://www.youtube.com/@ThinkSchool');
   });
   it('has unique ids and unique channel ids, each channel id being UC and 22 characters', () => {
-    expect(new Set(YOUTUBE_SOURCES.map((c) => c.id)).size).toBe(96);
-    expect(new Set(YOUTUBE_SOURCES.map((c) => c.channelId)).size).toBe(96);
-    for (const c of YOUTUBE_SOURCES) expect(c.channelId).toMatch(/^UC[A-Za-z0-9_-]{22}$/);
+    const youtube = YOUTUBE_SOURCES.filter((c) => c.source !== 'hls'); // the two official streams have no YouTube channel id
+    expect(new Set(YOUTUBE_SOURCES.map((c) => c.id)).size).toBe(97);
+    expect(new Set(youtube.map((c) => c.channelId)).size).toBe(95);
+    for (const c of youtube) expect(c.channelId).toMatch(/^UC[A-Za-z0-9_-]{22}$/);
   });
   it('puts every channel in at least one of the ten lists, with the client\'s names', () => {
     expect(LIVE_TV_LISTS.map((l) => l.id)).toEqual(LIST_IDS);
@@ -109,8 +111,8 @@ describe('desks', () => {
     }
   });
   it('leaves the curated channels as they were, even where their desk is not a tab', () => {
-    const odd = YOUTUBE_SOURCES.slice(0, 13).filter((c) => !tabs.includes(c.deskId)).map((c) => c.id).sort();
-    expect(odd).toEqual(['aaj-tak', 'dd-news', 'sansad-tv']);
+    const odd = YOUTUBE_SOURCES.slice(0, 14).filter((c) => !tabs.includes(c.deskId)).map((c) => c.id).sort();
+    expect(odd).toEqual(['aaj-tak', 'dd-news', 'sansad-tv', 'sansad-tv-2']);
   });
 });
 
@@ -123,11 +125,13 @@ describe('list notes', () => {
 });
 
 describe('the channel list response', () => {
+  beforeEach(() => { clearCache(); setHlsFetch(async () => new Response('#EXTM3U\n', { status: 200 })); });
+  afterEach(() => { setHlsFetch(null); clearCache(); });
   it('carries the ten lists and, for a channel, only what the page reads', async () => {
     const res = await getLiveTvChannels();
     expect(res.lists).toEqual(LIVE_TV_LISTS);
-    expect(res.channels).toHaveLength(96);
-    const allowed = new Set(['id', 'name', 'officialName', 'short', 'category', 'lists', 'lang', 'color', 'channelId', 'status', 'channelUrl', 'deskId', 'viewers', 'defaultVideoId', 'embedUrl', 'liveVideoId', 'hinted']);
+    expect(res.channels).toHaveLength(97);
+    const allowed = new Set(['id', 'name', 'officialName', 'short', 'category', 'lists', 'lang', 'color', 'channelId', 'status', 'channelUrl', 'deskId', 'viewers', 'defaultVideoId', 'embedUrl', 'liveVideoId', 'hinted', 'source', 'hlsUrl', 'streamId', 'sourceCredit', 'sourceUrl', 'playsOnYouTubeOnly']);
     for (const c of res.channels) for (const k of Object.keys(c)) expect(allowed.has(k)).toBe(true);
     expect(JSON.stringify(res)).not.toMatch(/liveHintVideoId|description|fallbackVideos/);
   });

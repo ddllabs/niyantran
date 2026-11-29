@@ -60,7 +60,8 @@ describe('Live TV shows only real content (F7)', () => {
 
   it('channel IDs are the channels named (checked against YouTube, 2026-10-14)', () => {
     const id = Object.fromEntries(YOUTUBE_SOURCES.map((c) => [c.id, c.channelId]));
-    expect(id['sansad-tv']).toBe('UCISgnSNwqQ2i8lhCun3KtQg'); // was Google for Developers
+    expect(id['sansad-tv']).toBeUndefined(); // played from the official NIC stream since F425 (was Google for Developers)
+    expect(id['sansad-tv-2']).toBeUndefined();
     expect(id['dd-news']).toBe('UCKwucPzHZ7zCUIf7If-Wo1g');
     expect(id['khan-gs']).toBe('UCatL-c6pmnjzEOHSyjn-sHA');
     expect(id['soch-mohak']).toBe('UCz4a7agVFr1TxU-mpAP8hkw');

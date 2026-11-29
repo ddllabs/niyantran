@@ -16,19 +16,23 @@ import { ChannelBar } from './liveTv/ChannelBar.jsx';
 import { browserStorage, readFollowing, writeFollowing, toggleFollowing, FOLLOW_KEY, FOLLOW_FULL, FOLLOW_MAX } from './liveTv/following.js';
 import { TABS } from '../desks/tabs.js';
 import { nowPlayingLine } from './liveTv/channelView.js';
-import { embedVideoId, playingTarget } from './factcheck/factCheckText.js';
+import { WINDOW_BLOCKED_TEXT, canSeekVideo, embedVideoId, externalWindowText, playingTarget } from './factcheck/factCheckText.js';
 import { useFactCheck } from './factcheck/useFactCheck.js';
 import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
+import { useHlsPlayer } from './liveTv/useHlsPlayer.js';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, playerErrorMessage, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
 import './liveTv.css';
 
 const REAL_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const STREAM_ID = /^[A-Za-z0-9_-]{1,32}$/; // the fact-check server's rule for a video id (an HLS channel's streamId)
 const LINK_CHANNEL_ID = 'youtube-link'; // what the fact-check server stores for a pasted video (any short text is accepted)
 const SESSION_ACTIVE = new Set(['sharing', 'starting', 'running', 'ending']);
 const SESSION_OPEN = new Set([...SESSION_ACTIVE, 'choosing']); // the panel is busy with a session or a start screen
 
+// F426: where a YouTube-only channel's live video opens, so it can be chosen in the capture prompt.
+const YOUTUBE_WINDOW_FEATURES = 'popup,width=960,height=600,left=0,top=0';
 // How long a read of the channel list is believed about who is live (the server keeps its own answer that long).
 const LIST_MAX_AGE_MS = 10 * 60 * 1000;
 const TAB_IDS = new Set(TABS.map((t) => t.id));
@@ -52,6 +56,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [isMuted, setIsMuted] = useState(true);
   const nextEmbedMuted = useRef(true); // the mute a NEW embed mounts with; a mute toggle never rebuilds a mounted one
   const [streamError, setStreamError] = useState(false);
+  const [hlsPlayedKey, setHlsPlayedKey] = useState(null); // the <video> key that has started playing (the OFFLINE hint goes quiet)
   const [reloadKey, setReloadKey] = useState(0);
   // F377: the live video YouTube data reported for a channel whose written video is not live. `lookupLive` is
   // what the per-channel lookup said; `liveSwitch` is the video live mode plays instead of the written one. The
@@ -68,6 +73,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [barModal, setBarModal] = useState(false); // the phone sheet is open: the page behind it is inert
   const [followNote, setFollowNote] = useState('');
   const [refusedIds, setRefusedIds] = useState(() => new Map()); // live videos the player refused to show here: id -> { code, channelId }
+  const [onYoutubeIds, setOnYoutubeIds] = useState(() => new Set()); // channels whose player refused here: marked "On YouTube" in the list for the life of the page
+  const channelsRef = useRef([]); // the list as last read, for the load effect (which must not depend on it)
   const refusedFrozen = useRef(new Map()); // the refusals as they were when no session held the video
   const channelIdRef = useRef('');
   const playingIdRef = useRef(null); // the video id on screen, and the mode, for the player's error callback
@@ -81,6 +88,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // B4: a pasted YouTube link plays as its own mode ('link'). `pasted` is { videoId }; the field keeps what the
   // user typed (also after an error); `playerInfo` and `playerError` come from the player bridge.
   const [pasted, setPasted] = useState(null);
+  // F426: { channelId, videoId } once the channel's YouTube window was opened from its card; { channelId, blocked } when the browser refused it.
+  const [youtubeWindow, setYoutubeWindow] = useState(null);
   const [pasteText, setPasteText] = useState('');
   const [pasteError, setPasteError] = useState(false); // false | 'invalid' | 'channel'
   const [pasteOpen, setPasteOpen] = useState(false); // phones: the field opens from a button
@@ -112,6 +121,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   const [selectedBroadcastId, setSelectedBroadcastId] = useState(null);
 
+  channelsRef.current = channels;
   const playerContainerRef = useRef(null);
   const titleRef = useRef(null);
 
@@ -184,33 +194,42 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
         setScheduleError(err.message || 'Failed to load schedule');
       });
 
-    setVideosLoading(true);
-    setVideosError(null);
-    fetchLiveTvVideos(activeChannelId)
-      .then((data) => {
-        if (cancelled) return;
-        setVideosLoading(false);
-        // An answer from YouTube data is the truth about this channel, "no live video" included; any other
-        // answer (a fallback, a failure) says only that the check could not be made.
-        const fromYouTube = data.ok === true && data.dataOrigin === 'youtube-api';
-        const liveId = data.liveVideo?.videoId;
-        setLookupInfo({ channelId: activeChannelId, videoId: fromYouTube && typeof liveId === 'string' && REAL_VIDEO_ID.test(liveId) ? liveId : '', authoritative: fromYouTube, at: Date.now(), embeddable: data.liveVideo?.embeddable !== false });
-        setVideosOwner(activeChannelId);
-        if (data.ok && Array.isArray(data.recentVideos)) {
-          setVideos(data.recentVideos);
-        } else {
+    // F425: an official HLS channel has no YouTube video to look for: no lookup is made.
+    if (channelsRef.current.find((c) => c.id === activeChannelId)?.source === 'hls') {
+      setVideosLoading(false);
+      setVideosError(null);
+      setVideos([]);
+      setVideosOwner(activeChannelId);
+    } else {
+      setVideosLoading(true);
+      setVideosError(null);
+      fetchLiveTvVideos(activeChannelId)
+        .then((data) => {
+          if (cancelled) return;
+          setVideosLoading(false);
+          // An answer from YouTube data is the truth about this channel, "no live video" included; any other
+          // answer (a fallback, a failure) says only that the check could not be made.
+          const fromYouTube = data.ok === true && data.dataOrigin === 'youtube-api';
+          const liveId = data.liveVideo?.videoId;
+          setLookupInfo({ channelId: activeChannelId, videoId: fromYouTube && typeof liveId === 'string' && REAL_VIDEO_ID.test(liveId) ? liveId : '', authoritative: fromYouTube, at: Date.now(), embeddable: data.liveVideo?.embeddable !== false });
+          setVideosOwner(activeChannelId);
+          if (data.ok && Array.isArray(data.recentVideos)) {
+            setVideos(data.recentVideos);
+          } else {
+            setVideos([]);
+            if (data.error) setVideosError(data.error);
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setVideosLoading(false);
+          setVideosError(err.message || 'Failed to load videos');
+          setLookupInfo({ channelId: activeChannelId, videoId: '', authoritative: false, at: Date.now() });
+          setVideosOwner(activeChannelId);
           setVideos([]);
-          if (data.error) setVideosError(data.error);
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setVideosLoading(false);
-        setVideosError(err.message || 'Failed to load videos');
-        setLookupInfo({ channelId: activeChannelId, videoId: '', authoritative: false, at: Date.now() });
-        setVideosOwner(activeChannelId);
-        setVideos([]);
-      });
+        });
+
+    }
 
     fetchLiveTvArchive(activeChannelId)
       .then((data) => {
@@ -250,6 +269,15 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     return channels.find((c) => c.id === activeChannelId) || channels[0] || null;
   }, [channels, activeChannelId]);
 
+  // F425: an official HLS stream plays in a <video> (live mode only; a pasted link or a recording plays as before).
+  // A channel the server says plays only on YouTube mounts no player: the area shows a card with the way out.
+  const hlsMode = playbackMode === 'live' && activeChannel?.source === 'hls';
+  const hlsSrc = hlsMode && typeof activeChannel.hlsUrl === 'string' ? activeChannel.hlsUrl : '';
+  const hlsNoSrc = hlsMode && !hlsSrc; // nothing to attach
+  // The server's playlist check said offline. Only a hint: the player still tries, and only a player failure shows the card.
+  const hlsHintOffline = hlsMode && activeChannel.status === 'offline';
+  const ytOnly = playbackMode === 'live' && !hlsMode && activeChannel?.playsOnYouTubeOnly === true;
+
   // What the list says about who is live is a hint: believed while it is young and while this channel's own lookup
   // is out. A lookup answered from YouTube data is the truth for its channel, "none" included, and drops a "live"
   // the list gave. Under a running session the belief is frozen: the video is never changed under it.
@@ -281,9 +309,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const shownChannels = useMemo(
     () => channels.map((c) => {
       const live = c.id === activeChannelId && playbackMode === 'live' ? (Boolean(liveSwitchedId) || keepCurated) && labelFresh : willPlayLive(c, listFresh);
-      return live === (c.status === 'live') ? c : { ...c, status: live ? 'live' : c.status === 'live' ? 'recent' : c.status };
+      const shown = live === (c.status === 'live') ? c : { ...c, status: live ? 'live' : c.status === 'live' ? 'recent' : c.status };
+      return onYoutubeIds.has(c.id) ? { ...shown, onYoutube: true } : shown;
     }),
-    [channels, liveSwitchedId, activeChannelId, playbackMode, listFresh, keepCurated, labelFresh],
+    [channels, liveSwitchedId, activeChannelId, playbackMode, listFresh, keepCurated, labelFresh, onYoutubeIds],
   );
   const filteredChannels = useMemo(() => {
     if (!selectedCategory || selectedCategory === 'ALL') return shownChannels;
@@ -294,7 +323,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // remembered live video the list confirmed (not a curated recording) is not played once YouTube data contradicts it
   // (age alone never stops it).
   const writtenEmbedUrl = activeChannel && !(activeChannel.hinted && contradicted) && !isRefused(embedVideoId(activeChannel.embedUrl)) ? activeChannel.embedUrl || '' : '';
-  const liveEmbedUrl = liveSwitchedId
+  const liveEmbedUrl = hlsMode || ytOnly ? '' : liveSwitchedId
     ? `https://www.youtube-nocookie.com/embed/${liveSwitchedId}?autoplay=1&mute=1&playsinline=1`
     : writtenEmbedUrl;
 
@@ -320,6 +349,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // B4: Back to channels, and picking a channel tile, both leave the pasted video. The field keeps its text.
   function leaveLink() {
+    setYoutubeWindow(null);
     setPasted(null);
     setPlayerInfo(null);
     setPlayerError(null);
@@ -356,6 +386,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   }
 
   function handleReturnToLive() {
+    setYoutubeWindow(null);
     setPlaybackMode('live');
     setActiveVideo(null);
     setStreamError(false);
@@ -418,7 +449,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     + (playbackMode === 'live' && liveSwitchedId ? `-${liveSwitchedId}` : '') + (linkId ? `-link-${linkId}` : '');
   const frameKeyRef = useRef(frameKey);
   frameKeyRef.current = frameKey;
-  const player = useYoutubePlayer(open, {
+  const ytPlayer = useYoutubePlayer(open, {
     onMutedChange: (m) => { nextEmbedMuted.current = m; setIsMuted(m); },
     onFallback: () => setReloadKey((k) => k + 1),
     onInfo: (info) => setPlayerInfo({ ...info, frameKey: frameKeyRef.current }),
@@ -428,9 +459,24 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
       const id = playingIdRef.current;
       if (isBlockingPlayerError(code) && modeRef.current === 'live' && id) {
         setRefusedIds((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { code, channelId: channelIdRef.current })));
+        // F425: and the channel is marked "On YouTube" in the list for the rest of the page's life
+        const channelId = channelIdRef.current;
+        if (channelId) setOnYoutubeIds((prev) => (prev.has(channelId) ? prev : new Set(prev).add(channelId)));
       }
     },
   });
+  // F425: the HLS player is always called (same hooks every render); it attaches the stream only while an HLS
+  // channel plays. A failure while playing (any code) shows the offline card.
+  // `open` is part of it: the shell keeps this page mounted while Live TV is closed, the <video> is gone then, and
+  // the stream must not keep loading into it; it attaches again when the page opens with a new <video>.
+  const hlsPlayer = useHlsPlayer(open && hlsMode && isPlaying && !hlsNoSrc && !streamError, {
+    src: hlsSrc,
+    mountKey: frameKey,
+    onPlaying: () => setHlsPlayedKey(frameKeyRef.current),
+    onMutedChange: (m) => { nextEmbedMuted.current = m; setIsMuted(m); },
+    onError: () => setStreamError(true),
+  });
+  const player = hlsMode ? hlsPlayer : ytPlayer;
   const applyMute = (next) => {
     nextEmbedMuted.current = next; // a fallback remount, or a later Play, mounts with this
     setIsMuted(next);
@@ -439,7 +485,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // F344: fact-check. Added after the existing hooks; nothing above changed. What is playing is read
   // from the embed address, so it names the video that is really on screen.
-  const factCheckVideoId = embedVideoId(currentEmbedUrl);
+  // An HLS channel's session id is its stream id (the server's fixed `streamId`); a channel that plays only on YouTube has none.
+  const hlsStreamId = hlsMode && typeof activeChannel.streamId === 'string' && STREAM_ID.test(activeChannel.streamId) ? activeChannel.streamId : null;
+  // F426: the YouTube window of this channel, while the card for it shows. Leaving the channel or pasting a link ends it.
+  const externalWatch = ytOnly && youtubeWindow?.channelId === activeChannelId && youtubeWindow.videoId ? youtubeWindow : null;
+  const windowBlocked = ytOnly && youtubeWindow?.channelId === activeChannelId && youtubeWindow.blocked === true;
+  const factCheckVideoId = externalWatch ? externalWatch.videoId : hlsMode ? hlsStreamId : embedVideoId(currentEmbedUrl);
   playingIdRef.current = factCheckVideoId;
   channelIdRef.current = activeChannel?.id || '';
   modeRef.current = playbackMode;
@@ -468,6 +519,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     // F363: "Re-analyze this block" moves a recorded video to the block's start
     seek: (s) => (treatAsLive ? false : player.seekS(s)),
     start: {
+      // F426: the video plays in its own YouTube window; capture asks for another tab
+      external: Boolean(externalWatch),
       videoId: factCheckVideoId,
       channelId: factCheckChannelId,
       videoKind: treatAsLive ? 'live' : 'recorded',
@@ -511,20 +564,42 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // one. Nothing is fact-checked while the card shows (no embed, so no target).
   // "Connecting" is whenever no answer in hand belongs to the selected channel (derived from the answer itself, not
   // from an effect that runs after the first paint), so a click never shows the previous channel's latest upload.
-  const noVideoYet = playbackMode === 'live' && Boolean(activeChannel) && !liveEmbedUrl;
+  const noVideoYet = playbackMode === 'live' && Boolean(activeChannel) && !liveEmbedUrl && !hlsMode && !ytOnly;
   const refusedLiveId = [liveCandidate, entryLiveId, lookupAuth?.videoId].find((id) => REAL_VIDEO_ID.test(id || '') && isRefused(id)) || '';
   const writtenRefused = Boolean(activeChannel) && isRefused(embedVideoId(activeChannel.embedUrl));
   const refusedCode = refusedMap.get(refusedLiveId || embedVideoId(activeChannel?.embedUrl))?.code || 150;
   // The video on screen was refused while a session ran on it: it stays, and the user is told.
-  const stoppedPlaying = playbackMode === 'live' && heldBySession && computedRefused.has(factCheckVideoId);
+  const hlsDown = hlsMode && (streamError || hlsNoSrc);
+  // The video on screen stopped while a session ran on it (a YouTube refusal, or the official stream failing).
+  const stoppedPlaying = playbackMode === 'live' && heldBySession && (computedRefused.has(factCheckVideoId) || hlsDown);
   const channelCard = noVideoYet ? (refusedLiveId || writtenRefused ? 'refused' : !lookupHere || Boolean(liveWanted) ? 'connecting' : lookupAuth ? 'notlive' : 'unknown') : null;
   const latestUpload = lookupAuth && videosOwner === activeChannel?.id ? videos.find((v) => !v.isLive && !v.isUpcoming) || null : null;
-  const nothingPlaying = Boolean(channelCard) || linkBlocked;
+  const nothingPlaying = Boolean(channelCard) || linkBlocked || ytOnly || hlsDown;
   useEffect(() => {
     if (channelCard !== 'connecting') { setConnectingLong(false); return undefined; }
     const timer = setTimeout(() => setConnectingLong(true), 8000);
     return () => clearTimeout(timer);
   }, [channelCard]);
+  // F425: where "Watch on YouTube" goes for a channel that plays only on YouTube: its live video when this page knows one.
+  const knownLiveId = [lookupAuth?.videoId, liveSwitchedId, activeChannel?.liveVideoId].find((id) => REAL_VIDEO_ID.test(id || '')) || '';
+  const youtubeOnlyWatchUrl = knownLiveId ? `https://www.youtube.com/watch?v=${knownLiveId}` : activeChannel?.channelUrl || 'https://www.youtube.com';
+  // F426: opens the channel's live video in its own window, inside the click (so the browser allows it), and makes
+  // the fact-check target that window. The window is cut off from this page afterwards.
+  function openYoutubeWindow() {
+    if (!knownLiveId || !activeChannel) return;
+    let popup = null;
+    try { popup = window.open(youtubeOnlyWatchUrl, 'niyantran-yt', YOUTUBE_WINDOW_FEATURES); } catch { popup = null; }
+    if (!popup || popup.closed === true) { setYoutubeWindow({ channelId: activeChannel.id, blocked: true }); return; }
+    try { popup.opener = null; } catch { /* the browser already cut it off */ }
+    setYoutubeWindow({ channelId: activeChannel.id, videoId: knownLiveId });
+  }
+  // Reload Feed or Try again on an HLS channel: the stream is attached again and the list is read again (it carries
+  // the server's last check of the playlist, so an "offline" that has passed clears).
+  function reloadHls() {
+    setStreamError(false);
+    setReloadKey((k) => k + 1);
+    setChannelsNonce((n) => n + 1);
+  }
   const followed = Boolean(activeChannel) && followIds.includes(activeChannel.id);
   // A user's retry (Reload feed, Try again, Reload): the refusals remembered for this channel's videos are let go and
   // the channel is asked about again; an answer that says a video may not be embedded marks it again.
@@ -565,6 +640,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     // a pick after the list turned old reads it again (the list is believed for ten minutes)
     if (!listReadAt || Date.now() - listReadAt >= LIST_MAX_AGE_MS) setChannelsNonce((n) => n + 1);
     setFollowNote('');
+    setYoutubeWindow(null);
     setActiveChannelId(ch.id);
     setPlaybackMode('live');
     setActiveVideo(null);
@@ -580,7 +656,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // F366: the panel is open by default and shows an idle state; the start screen opens only when the user
   // presses its entry button (nothing here asks the controller to do anything on its own).
-  const playable = isPlaying && !streamError;
+  const playable = isPlaying && !streamError && !hlsNoSrc && (!ytOnly || Boolean(externalWatch));
+  // F426/F427: the panel may move the video only for a recorded YouTube video playing in this page.
+  // The session on screen must be the one of the video on screen: an ended session of another video is still shown.
+  const canSeek = canSeekVideo({ live: treatAsLive, hls: hlsMode, external: Boolean(externalWatch), videoId: factCheckVideoId })
+    && Boolean(factCheckVideoId) && factCheck.view?.session?.videoId === factCheckVideoId;
 
   // F366: "See why" on the latest-claim strip asks the panel to show that claim's card (the token makes a
   // second press on the same claim count).
@@ -698,7 +778,52 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
           {/* Player Stage */}
           <section className="ltv-player-stage">
           <div className="ltv-video-container" ref={playerContainerRef}>
-            {channelCard === 'connecting' ? (
+            {ytOnly ? (
+              <div className="ltv-offline-card" role="status">
+                <h4>{activeChannel?.name} plays only on YouTube</h4>
+                {externalWatch && sessionStatus !== 'ended' && sessionStatus !== 'error' ? <p className="ltv-yt-note">{externalWindowText(activeChannel?.name)}</p> : <p>Its owner does not allow it to play on other sites.</p>}
+                {windowBlocked ? <p className="ltv-yt-note" role="alert">{WINDOW_BLOCKED_TEXT}</p> : null}
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
+                  {knownLiveId && !(externalWatch && SESSION_ACTIVE.has(sessionStatus)) ? (
+                    <button type="button" className="ltv-action-btn primary" onClick={openYoutubeWindow}>
+                      {externalWatch ? 'Open the YouTube window again' : 'Watch on YouTube and fact-check'}
+                    </button>
+                  ) : null}
+                  <a href={youtubeOnlyWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    Watch on YouTube ↗
+                  </a>
+                </div>
+              </div>
+            ) : hlsDown ? (
+              <div className="ltv-offline-card" role="alert">
+                <h4>{streamError && !hlsHintOffline ? "The stream isn't answering" : `${activeChannel?.name} isn't streaming right now`}</h4>
+                <p>{streamError && !hlsHintOffline ? `${activeChannel?.name}'s official stream did not respond.` : 'The official stream is not available at the moment.'}</p>
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
+                  <a href={activeChannel?.channelUrl || 'https://www.youtube.com'} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    Watch on YouTube ↗
+                  </a>
+                  <button type="button" className="ltv-action-btn" onClick={reloadHls}>Try again</button>
+                </div>
+              </div>
+            ) : hlsMode ? (
+              isPlaying ? (
+                <video
+                  key={frameKey}
+                  ref={hlsPlayer.mediaRef}
+                  className="ltv-video-el"
+                  muted={nextEmbedMuted.current}
+                  autoPlay
+                  playsInline
+                  aria-label={`${activeChannel?.name || 'Live TV'} Player`}
+                />
+              ) : (
+                <div className="ltv-offline-card">
+                  <h4>Playback Paused</h4>
+                  <p>Click Play to resume stream.</p>
+                  <button type="button" className="ltv-action-btn primary" onClick={() => setIsPlaying(true)}>Play</button>
+                </div>
+              )
+            ) : channelCard === 'connecting' ? (
               <div className="ltv-offline-card" role="status">
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" role="img" aria-label="Loading" className="ltv-connecting-icon"><path d="M12 3a9 9 0 1 0 9 9" strokeLinecap="round" /></svg>
                 <p className="ltv-connecting-line">Connecting to {activeChannel?.name}…</p>
@@ -790,7 +915,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             ) : isPlaying ? (
               <iframe
                 key={frameKey}
-                ref={player.iframeRef}
+                ref={ytPlayer.iframeRef}
                 className="ltv-video-frame"
                 src={embedSrc}
                 title={`${linkId ? linkTitle : playbackMode === 'archive' ? selectedArchiveItem?.title : activeChannel?.name || 'Live TV'} Player`}
@@ -830,13 +955,17 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               <h3 tabIndex={-1} ref={titleRef}>{programTitle}</h3>
               <div className="ltv-np-badges">
               {playbackMode === 'live' ? (
-                streamError ? (
+                streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? (
                   <span className="ltv-offline-badge">
                     <span className="ltv-offline-dot" /> OFFLINE
                   </span>
                 ) : channelCard ? (
                   <span className="ltv-recent-badge">
                     <span className="ltv-recent-dot" /> {channelCard === 'connecting' ? 'CONNECTING' : channelCard === 'unknown' ? "CAN'T CHECK" : channelCard === 'refused' ? "CAN'T PLAY HERE" : 'NO LIVE STREAM FOUND'}
+                  </span>
+                ) : ytOnly ? (
+                  <span className="ltv-recent-badge">
+                    <span className="ltv-recent-dot" /> ON YOUTUBE
                   </span>
                 ) : (liveSwitchedId || keepCurated) && labelFresh ? (
                   <span className="ltv-live-badge">
@@ -891,6 +1020,13 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                   nowPlayingLine({ mode: playbackMode, channel: activeChannel })
                 )}
               </p>
+              {hlsMode && activeChannel.sourceCredit ? (
+                <p className="ltv-np-credit">
+                  Source: {/^https?:\/\//i.test(activeChannel.sourceUrl || '')
+                    ? <a href={activeChannel.sourceUrl} target="_blank" rel="noopener noreferrer">{activeChannel.sourceCredit}</a>
+                    : activeChannel.sourceCredit}
+                </p>
+              ) : null}
               {playbackMode === 'live' && refusedLiveId && liveEmbedUrl ? (
                 <p className="ltv-refused-note" role="status">
                   {activeChannel?.name}'s live stream can't be played here.{' '}
@@ -979,7 +1115,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               <button
                 type="button"
                 className="ltv-action-btn"
-                onClick={() => { setPlayerError(null); setReloadKey((k) => k + 1); if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel(); }}
+                onClick={() => { setPlayerError(null); if (hlsMode) { reloadHls(); return; } setReloadKey((k) => k + 1); if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel(); }}
                 title="Reload Live Feed"
               >
                 Reload Feed
@@ -998,7 +1134,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               loadingChannels={channelsLoading}
               onChoose={factCheck.actions.choose}
               view={factCheck.view}
-              isMuted={isMuted}
+              isMuted={externalWatch ? false : isMuted}
+              external={Boolean(externalWatch)}
               onUnmute={() => applyMute(false)}
               onConfirm={(minutes, price) => {
                 if (linkId) kindLatch.current = { linkId, kind: treatAsLive ? 'live' : 'recorded' };
@@ -1015,6 +1152,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               linkForm={linkForm}
               linkOpen={pasteOpen}
               onToggleLink={() => setPasteOpen((v) => !v)}
+              canSeek={canSeek}
+              onSeekTo={(s) => player.seekS(s)}
             />
           </div>
         ) : null}

@@ -25,6 +25,16 @@ export const DISPLAY_MEDIA_OPTIONS = Object.freeze({
   systemAudio: 'include',
 });
 
+// F426: a channel that plays only on YouTube plays in its own window, so the page asks for another tab.
+export const EXTERNAL_DISPLAY_MEDIA_OPTIONS = Object.freeze({
+  video: true,
+  audio: DISPLAY_MEDIA_OPTIONS.audio,
+  preferCurrentTab: false,
+  selfBrowserSurface: 'exclude',
+  surfaceSwitching: 'include',
+  systemAudio: 'include',
+});
+
 /** reason: unsupported (no API) | denied (the user declined) | blocked (the browser refused) | no_audio | failed */
 export class CaptureError extends Error {
   constructor(reason, message) {
@@ -114,14 +124,14 @@ function resolveDeps(deps = {}) {
  * onEnded('stopped' | 'ended') fires exactly once, after the last piece.
  * onError(error) reports a failure while running (for example in onPiece).
  */
-export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps } = {}) {
+export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false } = {}) {
   const d = resolveDeps(deps);
   if (typeof d.mediaDevices?.getDisplayMedia !== 'function' || typeof d.AudioContext !== 'function') {
     throw new CaptureError('unsupported');
   }
   let stream;
   try {
-    stream = await d.mediaDevices.getDisplayMedia(DISPLAY_MEDIA_OPTIONS);
+    stream = await d.mediaDevices.getDisplayMedia(external ? EXTERNAL_DISPLAY_MEDIA_OPTIONS : DISPLAY_MEDIA_OPTIONS);
   } catch (error) {
     throw new CaptureError(captureFailure(error));
   }

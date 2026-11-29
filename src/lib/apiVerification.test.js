@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Stub the legacy store to prove the RSS path never queries Supabase.
 const newsStore = vi.hoisted(() => ({
@@ -30,7 +30,7 @@ vi.mock('../../server/authEmailProvider.mjs', async (importOriginal) => ({
 }));
 
 import { serveHomeSegments, serveHomeMarkets, serveHomeLatest } from '../../server/homeApi.mjs';
-import { getLiveTvChannels, getLiveTvSchedule, getLiveTvArchive, getLiveTvTranscript } from '../../server/liveTvApi.mjs';
+import { getLiveTvChannels, getLiveTvSchedule, getLiveTvArchive, getLiveTvTranscript, setHlsFetch } from '../../server/liveTvApi.mjs';
 import { briefFromExtract } from '../../server/sourceExtract.mjs';
 import {
   sourceUrlsForRow,
@@ -75,6 +75,9 @@ describe('CR-06 — End-to-End API Verification Suite', () => {
         expect(Array.isArray(seg.keyMetrics)).toBe(true);
       }
     });
+
+    beforeEach(() => { setHlsFetch(async () => new Response('#EXTM3U\n', { status: 200 })); }); // never the real NIC playlists
+    afterEach(() => { setHlsFetch(null); });
 
     it('verifies /api/livetv/* contracts and data correctness', async () => {
       vi.stubEnv('YOUTUBE_API_KEY', ''); // no key: nothing here may reach YouTube

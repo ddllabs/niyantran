@@ -5,7 +5,7 @@ import { channelName, factcheckDetails } from './creditUsage.js';
 
 describe('channel names on the usage screen (F384)', () => {
   it('knows every channel the catalogue serves, by its real name', () => {
-    expect(YOUTUBE_SOURCES.length).toBe(96);
+    expect(YOUTUBE_SOURCES.length).toBe(97);
     for (const c of YOUTUBE_SOURCES) expect(catalogueChannelName(c.id), c.id).toBe(c.name);
   });
 

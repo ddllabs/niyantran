@@ -140,6 +140,11 @@ describe('transcriptFileName', () => {
   });
   it('falls back to a plain name', () => {
     expect(transcriptFileName({})).toBe('transcript.txt');
+  });
+  it('takes the extension as an option (.txt by default) and keeps it safe', () => {
+    expect(transcriptFileName({ title: 'a', date: '2026-11-19', ext: 'srt' })).toBe('transcript-a-2026-11-19.srt');
+    expect(transcriptFileName({ title: 'a', ext: '../x/y' })).toBe('transcript-a.xy');
+    expect(transcriptFileName({ title: 'a', ext: '' })).toBe('transcript-a.txt');
     expect(transcriptFileName({ title: '///', date: '' })).toBe('transcript.txt');
   });
   it('keeps a long title short', () => {

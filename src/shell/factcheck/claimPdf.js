@@ -10,12 +10,20 @@
 import { PDFDocument, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
 import { FILTER_KEYS } from './claimFilter.js';
 import { VERDICTS, claimBadge, formatClock, safeSourceUrl } from './factCheckText.js';
-import { AUTOMATED_LINE } from './claimExport.js';
+import { AUTOMATED_LINE, claimContext } from './claimExport.js';
+import { isSessionTime, lineTime, zoneLabel } from './timeline.js';
 import { cleanLine, dateStamp, transcriptFileName } from './transcriptTools.js';
 
 const PAGE = { w: 595.28, h: 841.89 };
 const MARGIN = 48;
 const RASTER_SCALE = 2;
+const APPENDIX_YIELD_EVERY = 20;
+// One-off measurement, 2026-11-29, Chrome with a real canvas (133 characters of Hindi per line): about 12.6 KB per
+// rasterised line at scale 2, so 300 such lines are about 3.8 MB. This code does not measure it. Design intent: the
+// more rasterised lines (claim excerpts plus appendix) a PDF has, the smaller they are drawn, so the file stays small.
+const FULL_SCALE_LINES = 300;
+const MID_SCALE_LINES = 450;
+const rasterScale = (n) => (n <= FULL_SCALE_LINES ? RASTER_SCALE : n <= MID_SCALE_LINES ? 1.5 : 1);
 const YIELD_EVERY = 5; // claims between breaks that let the browser paint, so a 300-claim session does not freeze the tab
 const LINK_COLOR = [0.05, 0.27, 0.65];
 const INK = [0.1, 0.1, 0.12];
@@ -55,7 +63,7 @@ function sourceEntries(result) {
 }
 
 export function pdfFileName({ title = '', date = '', timeZone = undefined } = {}) {
-  return transcriptFileName({ title, date, prefix: 'NTER-factcheck', timeZone }).replace(/\.txt$/, '.pdf');
+  return transcriptFileName({ title, date, prefix: 'NTER-factcheck', timeZone, ext: 'pdf' });
 }
 
 const graphemes = (s) => (typeof Intl !== 'undefined' && Intl.Segmenter
@@ -85,8 +93,8 @@ function wrapText(text, measure, maxWidth) {
 }
 
 /** Browser rasteriser: wraps `text` to `maxWidthPt` and returns one PNG per line, drawn by canvas 2D text. */
-async function canvasRasterise({ text, size, maxWidthPt, bold, color, lineHeight }) {
-  const px = size * RASTER_SCALE;
+async function canvasRasterise({ text, size, maxWidthPt, bold, color, lineHeight, scale = RASTER_SCALE }) {
+  const px = size * scale;
   const font = `${bold ? '700 ' : ''}${px}px "Noto Sans Devanagari", "Kohinoor Devanagari", "Mangal", "Nirmala UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif`;
   const make = (w, h) => {
     if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -98,13 +106,13 @@ async function canvasRasterise({ text, size, maxWidthPt, bold, color, lineHeight
   // the script) there is no way to tell here; the width is then estimated and the line is drawn as-is (blank or boxes
   // at worst). No font is downloaded. It never throws for that; real failures are caught by the caller.
   const measure = (s) => {
-    const w = probe.measureText(s).width / RASTER_SCALE;
+    const w = probe.measureText(s).width / scale;
     return w > 0 || !s ? w : s.length * size * 0.55;
   };
   const out = [];
   for (const line of wrapText(text, measure, maxWidthPt)) {
     const widthPt = Math.max(1, Math.ceil(measure(line)) + 2);
-    const canvas = make(Math.ceil(widthPt * RASTER_SCALE), Math.ceil(lineHeight * RASTER_SCALE));
+    const canvas = make(Math.ceil(widthPt * scale), Math.ceil(lineHeight * scale));
     const ctx = canvas.getContext('2d');
     ctx.font = font;
     ctx.fillStyle = `rgb(${color.map((c) => Math.round(c * 255)).join(',')})`;
@@ -175,10 +183,16 @@ async function logoBytes(loadLogo) {
  * The bytes of the session PDF. `items` are { claim, shown } as sessionExportText takes them. `options.rasterise`
  * ({ text, size, maxWidthPt, bold, color, lineHeight }) -> [{ png, widthPt, heightPt }] replaces the canvas
  * rasteriser (tests). `options.loadLogo` () -> Promise<PNG bytes | null> replaces the fetch of the brand logo; any
- * failure leaves the header without a logo.
+ * failure leaves the header without a logo. `options.appendixScale` forces the raster scale of the transcript lines, the
+ * excerpts under the claims and the appendix alike (default: 2, smaller when the lines to rasterise, excerpts plus
+ * appendix, number more than 300; each excerpt line is counted once per claim that shows it).
  */
-export async function sessionPdfBytes({ title = '', link = '', date = '', minutes = null, items = [], note = '', timeZone = undefined } = {}, options = {}) {
+export async function sessionPdfBytes({
+  title = '', link = '', date = '', minutes = null, items = [], note = '', timeZone = undefined,
+  lines = [], kind = null, startedAt = null, includeTranscript = true,
+} = {}, options = {}) {
   const rasterise = options.rasterise || canvasRasterise;
+  const transcript = Array.isArray(lines) ? lines : [];
   const doc = await PDFDocument.create({ updateMetadata: false });
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -197,6 +211,15 @@ export async function sessionPdfBytes({ title = '', link = '', date = '', minute
 
   const rasterCache = new Map();
 
+  // One scale for every transcript line (excerpts and appendix), chosen from how many of them need rasterising.
+  const needsRaster = (t) => { const text = oneLine(t); return text !== '' && !WIN_ANSI.test(latinStandIn(text)); };
+  const appendixOn = includeTranscript && transcript.length > 0;
+  let rasterLines = appendixOn ? transcript.filter((l) => needsRaster(l?.text)).length : 0;
+  if (transcript.length) {
+    for (const { claim } of items) rasterLines += claimContext(claim, { lines: transcript, kind, timeZone }).excerpt.filter((l) => needsRaster(l.text)).length;
+  }
+  const lineScale = options.appendixScale || rasterScale(rasterLines);
+
   let logo = null;
   const logoPng = await logoBytes(options.loadLogo || fetchLogo);
   if (logoPng) {
@@ -210,7 +233,7 @@ export async function sessionPdfBytes({ title = '', link = '', date = '', minute
   }
 
   /** Draws one clean line of text wrapped inside the column; returns the rectangles it used (for links). */
-  const block = async (text, { size = 10, isBold = false, color = INK, indent = 0, gap = 3 } = {}) => {
+  const block = async (text, { size = 10, isBold = false, color = INK, indent = 0, gap = 3, scale = RASTER_SCALE } = {}) => {
     const lineHeight = size * 1.45;
     const x = MARGIN + indent;
     const width = textW - indent;
@@ -226,12 +249,12 @@ export async function sessionPdfBytes({ title = '', link = '', date = '', minute
       }
     } else {
       // The same line (text and style) repeats often (headings, "Verdict: ..."), so it is rasterised and embedded once.
-      const key = JSON.stringify([text, size, width, isBold, color, lineHeight]);
+      const key = JSON.stringify([text, size, width, isBold, color, lineHeight, scale]);
       let images = rasterCache.get(key);
       if (!images) {
         try {
           images = [];
-          for (const img of await rasterise({ text, size, maxWidthPt: width, bold: isBold, color, lineHeight })) {
+          for (const img of await rasterise({ text, size, maxWidthPt: width, bold: isBold, color, lineHeight, scale })) {
             images.push({ ...img, embedded: await doc.embedPng(img.png) });
           }
         } catch {
@@ -314,7 +337,15 @@ export async function sessionPdfBytes({ title = '', link = '', date = '', minute
     ensure(70);
     if (i > 0 && i % YIELD_EVERY === 0) await new Promise((r) => { setTimeout(r, 0); });
     await block(`${i + 1}. ${oneLine(claim?.claim_en)}`, { size: 11, isBold: true, gap: 2 });
-    if (typeof claim?.position_s === 'number') await block(`Time: ${formatClock(claim.position_s)}`, { indent: 14, color: MUTED, gap: 1 });
+    const ctx = claimContext(claim, { lines: transcript, kind, timeZone });
+    if (ctx.timed) {
+      if (ctx.time) await block(`Time: ${ctx.time}`, { indent: 14, color: MUTED, gap: 1 });
+    } else if (typeof claim?.position_s === 'number') await block(`Time: ${formatClock(claim.position_s)}`, { indent: 14, color: MUTED, gap: 1 });
+    if (ctx.excerpt.length) {
+      await block('Transcript:', { indent: 14, size: 9, color: MUTED, gap: 0 });
+      for (const l of ctx.excerpt) await block(`${l.label ? `[${l.label}] ` : ''}${l.text}`, { indent: 22, size: 9, isBold: l.own, color: l.own ? INK : MUTED, gap: 0, scale: lineScale });
+      y -= 1;
+    }
     await block(`Verdict: ${badge.label}`, { indent: 14, isBold: true, color: VERDICT_INK[badge.key] || INK, gap: 1 });
     const reason = oneLine(result?.reason);
     if (reason) await block(`Reason: ${reason}`, { indent: 14, gap: 1 });
@@ -336,5 +367,21 @@ export async function sessionPdfBytes({ title = '', link = '', date = '', minute
   ensure(30);
   y -= 4;
   await block(AUTOMATED_LINE, { size: 9.5, isBold: true, color: MUTED });
+
+  if (includeTranscript && transcript.length) {
+    newPage();
+    await block('Transcript', { size: 13, isBold: true, gap: 2 });
+    const zone = zoneLabel(timeZone, startedAt ?? transcript.find((l) => l?.atMs != null)?.atMs);
+    const mixed = kind !== 'live' && transcript.some((l) => isSessionTime(l, { kind, timeZone }));
+    await block(kind === 'live' ? `Times are ${zone ? `${zone} ` : ''}time of day`
+      : mixed ? 'Times are video times; lines marked * are from the start of the session' : 'Times are video times', { size: 9, color: MUTED, gap: 8 });
+    for (let i = 0; i < transcript.length; i += 1) {
+      if (i > 0 && i % APPENDIX_YIELD_EVERY === 0) await new Promise((r) => { setTimeout(r, 0); });
+      const label = lineTime(transcript[i], { kind, timeZone }).label;
+      const mark = kind !== 'live' && isSessionTime(transcript[i], { kind, timeZone }) ? '*' : '';
+      const text = oneLine(transcript[i]?.text);
+      if (text) await block(`${label ? `[${label}${mark}] ` : ''}${text}`, { size: 9, gap: 2, scale: lineScale });
+    }
+  }
   return doc.save();
 }

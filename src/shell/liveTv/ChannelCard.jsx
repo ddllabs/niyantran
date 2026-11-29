@@ -2,7 +2,7 @@
 // that scroll it; row two is the existing category filter drawn as chips with a channel count each.
 // Presentational: the page owns the selection and the filtering, exactly as before.
 import { useRef } from 'react';
-import { channelSubline, segmentCounts } from './channelView.js';
+import { channelSubline, channelStatusKey, segmentCounts } from './channelView.js';
 
 // Moves the strip by most of its width; instant when the reader prefers reduced motion.
 function scrollStrip(el, direction) {
@@ -41,7 +41,7 @@ export function ChannelCard({ channels, visible, categories, selectedCategory, o
                     </span>
                     <span className="ltv-chip-text">
                       <span className="ltv-chip-name">{ch.name}</span>
-                      {channelSubline(ch) ? <span className={`ltv-chip-status ltv-chip-status-${ch.status || 'recent'}`}>{channelSubline(ch)}</span> : null}
+                      {channelSubline(ch) ? <span className={`ltv-chip-status ltv-chip-status-${channelStatusKey(ch)}`}>{channelSubline(ch)}</span> : null}
                     </span>
                   </button>
                 );

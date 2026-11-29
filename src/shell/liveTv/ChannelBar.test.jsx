@@ -538,3 +538,12 @@ describe('the page behind the sheet is let go when the bar goes away', () => {
     expect(onModalChange).toHaveBeenLastCalledWith(false);
   });
 });
+
+describe('F425: a channel that plays only on YouTube', () => {
+  it('is marked "On YouTube", not LIVE, on its tile, whatever the server status or the page mark says', () => {
+    const subline = (ch) => text(find(mount({ channels: [ch, ...CH.slice(1)], activeChannelId: 'dd-news' }), (e) => /ltv-chip-status/.test(e.props?.className || '')));
+    expect(subline({ ...CH[0], playsOnYouTubeOnly: true })).toBe('On YouTube · Hindi');
+    expect(subline({ ...CH[0], onYoutube: true })).toBe('On YouTube · Hindi');
+    expect(subline(CH[0])).toBe('LIVE · Hindi');
+  });
+});

@@ -53,3 +53,18 @@ describe('blockLine', () => {
     expect(blockLine(s({ secondsLeft: -5 })).fraction).toBe(1);
   });
 });
+
+// F427 T2: the price line leaves the scrolling body (Stop's title, the Summary tab); it is built here.
+describe('rateLine', () => {
+  it('is the rate and, when the server said it, what is held', async () => {
+    const { rateLine } = await import('./panelStatus.js');
+    expect(rateLine(s({ creditsPerMinute: 500, creditsHeld: 2500 }))).toBe('500 credits a minute · 2,500 credits held');
+    expect(rateLine(s({ creditsPerMinute: 500, creditsHeld: null }))).toBe('500 credits a minute');
+  });
+  it('is null before the server has priced the session, and while choosing, sharing or starting', async () => {
+    const { rateLine } = await import('./panelStatus.js');
+    expect(rateLine(s({ creditsPerMinute: null }))).toBeNull();
+    for (const status of ['choosing', 'sharing', 'starting']) expect(rateLine(s({ status, creditsPerMinute: 500 }))).toBeNull();
+    expect(rateLine(s({ status: 'ended', creditsPerMinute: 500, creditsHeld: 2500 }))).toBe('500 credits a minute · 2,500 credits held');
+  });
+});

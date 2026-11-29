@@ -159,6 +159,55 @@ describe('sharing actions', () => {
     expect([...calls[1].init.body.keys()]).toEqual(['action', 'session_id', 'seq', 'file', 'piece_no']);
   });
 
+  it('transcribe appends start_ms, overlap_ms and video_s after the existing fields', async () => {
+    const { client, calls } = make(() => json(200, { seq: 1, text: 'x', saved: true }));
+    await client.transcribe({ session_id: 's', seq: 1, file: new Blob([new Uint8Array(2)]), pieceNo: 2, posStartS: 1, posEndS: 2, startMs: 12345, overlapMs: 1000, videoS: 61.5 });
+    const form = calls[0].init.body;
+    expect([...form.keys()]).toEqual(['action', 'session_id', 'seq', 'file', 'piece_no', 'pos_start_s', 'pos_end_s', 'start_ms', 'overlap_ms', 'video_s']);
+    expect(form.get('start_ms')).toBe('12345');
+    expect(form.get('overlap_ms')).toBe('1000');
+    expect(form.get('video_s')).toBe('61.5');
+  });
+
+  it('transcribe: overlap_ms defaults to 0, video_s and start_ms are omitted when absent', async () => {
+    const { client, calls } = make(() => json(200, { seq: 1, text: 'x' }));
+    const file = new Blob([new Uint8Array(2)]);
+    await client.transcribe({ session_id: 's', seq: 1, file, startMs: 0 });
+    expect([...calls[0].init.body.keys()]).toEqual(['action', 'session_id', 'seq', 'file', 'start_ms', 'overlap_ms']);
+    expect(calls[0].init.body.get('start_ms')).toBe('0');
+    expect(calls[0].init.body.get('overlap_ms')).toBe('0');
+    await client.transcribe({ session_id: 's', seq: 1, file, startMs: 5, videoS: null });
+    expect(calls[1].init.body.has('video_s')).toBe(false);
+    await client.transcribe({ session_id: 's', seq: 1, file });
+    expect([...calls[2].init.body.keys()]).toEqual(['action', 'session_id', 'seq', 'file']);
+  });
+
+  it('transcribe sends numbers in the plain form the server accepts: integers, 3 decimals, no exponent, never negative', async () => {
+    const { client, calls } = make(() => json(200, { seq: 1, text: 'x' }));
+    const file = new Blob([new Uint8Array(2)]);
+    const sent = async o => { await client.transcribe({ session_id: 's', seq: 1, file, ...o }); return calls.at(-1).init.body; };
+    let f = await sent({ startMs: 1234.7, overlapMs: 999.6, videoS: 1.23456 });
+    expect([f.get('start_ms'), f.get('overlap_ms'), f.get('video_s')]).toEqual(['1235', '1000', '1.235']);
+    f = await sent({ startMs: 1, videoS: 1e21 });
+    expect(f.has('video_s')).toBe(false);
+    f = await sent({ startMs: 1, videoS: 0.0000001 });
+    expect(f.get('video_s')).toBe('0');
+    f = await sent({ startMs: 1, videoS: 1200 });
+    expect(f.get('video_s')).toBe('1200');
+    // out of the server's range or not a number: the field is left out (overlap becomes 0)
+    f = await sent({ startMs: -5, overlapMs: -1, videoS: -2 });
+    expect(f.has('start_ms')).toBe(false);
+    expect(f.get('overlap_ms')).toBe('0');
+    expect(f.has('video_s')).toBe(false);
+    f = await sent({ startMs: Number.NaN, overlapMs: 1e9, videoS: Number.POSITIVE_INFINITY });
+    expect(f.has('start_ms')).toBe(false);
+    expect(f.get('overlap_ms')).toBe('0');
+    expect(f.has('video_s')).toBe(false);
+    f = await sent({ startMs: 123456789, videoS: 123456789 });
+    expect(f.has('start_ms')).toBe(false);
+    expect(f.has('video_s')).toBe(false);
+  });
+
   it('extract passes a piece range turn through, and start returns shareable', async () => {
     const { client, calls } = make(() => json(200, { shareable: true, claims: [] }));
     const turn = { piece_from: 2, piece_to: 3, spoken_at: 'x', position_s: 5 };

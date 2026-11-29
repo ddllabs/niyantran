@@ -95,7 +95,7 @@ describe('a part', () => {
   it('shared cards show the check date and the position', () => {
     const html = render(view({}, shared([stretch('s1', { access: 'unlocked', lines, claims: [claim('k1')] })])));
     expect(text(html)).toMatch(/Checked .*Nov/);
-    expect(text(html)).toContain('At 02:20');
+    expect(text(html)).toContain('At 2:20');
     expect(html).toMatch(/datetime="2026-11-16T10:00:00.000Z"/i);
   });
   it('a locked part has no text, only an Unlock button with its price', () => {
