@@ -15,6 +15,8 @@ vi.mock('../desks/HomeDesk.jsx', () => ({ default: () => null }));
 vi.mock('./OnboardingTour.jsx', () => ({ default: () => null }));
 vi.mock('./CommandSearch.jsx', () => ({ default: () => null }));
 vi.mock('./LiveTvPage.jsx', () => ({ default: () => null }));
+const warm = vi.hoisted(() => ({ channels: vi.fn() }));
+vi.mock('../lib/liveTvClient.js', () => ({ prefetchLiveTvChannels: warm.channels }));
 vi.mock('../lib/userPrefsSync.js', () => ({ startUserPrefsSync: vi.fn(), hydrateUserPrefs: vi.fn(async () => {}) }));
 vi.mock('../lib/entitlementStore.js', async (importOriginal) => ({ ...(await importOriginal()), refreshEntitlement: vi.fn(), watchEntitlementTransitions: vi.fn(() => () => {}) }));
 vi.mock('../lib/homeCache.js', () => ({ kickHomeRefreshIfDue: vi.fn() }));
@@ -41,7 +43,7 @@ const shell = () => harness.render(TerminalShell, { onLogout() {} });
 const pageOpen = (tree) => [...elements(tree)].find((e) => e.props && 'onNavigateDesk' in e.props)?.props.open;
 const tabs = (tree) => [...elements(tree)].find((e) => e.type === DeskLandingTabs)?.props;
 
-beforeEach(() => { harness.reset(); });
+beforeEach(() => { harness.reset(); warm.channels.mockClear(); });
 afterEach(() => { harness.unmount(); vi.unstubAllGlobals(); });
 
 describe('Live TV is open exactly while the address names it', () => {
@@ -90,5 +92,25 @@ describe('Live TV is open exactly while the address names it', () => {
     tree = shell();
     expect([...elements(tree)].find((e) => e.type === ProfileCredits).props.open).toBe(true);
     expect(pageOpen(tree)).toBe(true);
+  });
+});
+
+describe('Live TV is warmed before it is asked for', () => {
+  const liveTvButton = (tree) => [...elements(tree)].find((e) => e.type === 'button' && e.props.className === 'tv-btn');
+
+  it('starts the channel list when the LIVE TV button is pointed at or focused', () => {
+    install('#/national');
+    const btn = liveTvButton(shell());
+    expect(warm.channels).not.toHaveBeenCalled();
+    btn.props.onPointerEnter();
+    expect(warm.channels).toHaveBeenCalledTimes(1);
+    btn.props.onFocus();
+    expect(warm.channels).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a skeleton of the page, not "Loading view…", while the page code downloads', () => {
+    install('#/livetv');
+    const lazy = [...elements(shell())].find((e) => e.props && 'fallback' in e.props && e.props.fallback?.type?.name === 'LiveTvSkeleton');
+    expect(lazy).toBeDefined();
   });
 });

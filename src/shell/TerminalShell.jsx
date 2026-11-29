@@ -42,8 +42,12 @@ import LazyView from './LazyView.jsx';
 import ProfileCredits from './credits/BalancePill.jsx';
 import { ACCOUNT_SECTIONS, deskRouteFor, goAccount, parseAccountHash } from './credits/accountRoute.js';
 import { OPEN_BILLING_EVENT } from '../ai/CreditBalance.jsx';
-const LiveTvPage = lazy(() => import('./LiveTvPage.jsx'));
+// Live TV's code is asked for as early as it can be known to be wanted (see warmLiveTv below), not at first render.
+const loadLiveTv = () => import('./LiveTvPage.jsx');
+const LiveTvPage = lazy(loadLiveTv);
 import { backFromLiveTv, goLiveTv, parseLiveTvHash, watchLiveTv } from './liveTvRoute.js';
+import { LiveTvSkeleton } from './liveTv/LiveTvSkeleton.jsx';
+import { prefetchLiveTvChannels } from '../lib/liveTvClient.js';
 import { clearPersonaPrefs } from '../lib/personas.js';
 import { hydrateUserPrefs, startUserPrefsSync } from '../lib/userPrefsSync.js';
 import './upgrade.css';
@@ -55,6 +59,11 @@ import { backFromRestrictedDesk, rememberDeskNavigation } from './deskRouteHisto
 import MobileBottomNav from './MobileBottomNav.jsx';
 import MobileHeader from './MobileHeader.jsx';
 import './mobileNav.css';
+
+// The page code and the channel list are fetched together, before the page can ask: at load when the address is
+// already Live TV, and when the LIVE TV button is pointed at or focused.
+const warmLiveTv = () => { void loadLiveTv(); void prefetchLiveTvChannels(); };
+if (parseLiveTvHash()) warmLiveTv();
 
 export default function TerminalShell({ onLogout }) {
   const start = parseDeskHash();
@@ -321,6 +330,8 @@ export default function TerminalShell({ onLogout }) {
       const r = deskRouteFor();
       if (!r) return;
       if (parseLiveTvHash()) return; // Live TV is no desk either
+      // F450: nor is the file manager; the desk underneath stays as it was, so Back returns to it.
+      if (typeof location !== 'undefined' && location.hash === '#/files') return;
       setTab(r.tab);
       setFeatureName(r.feature);
       setSelected(null);
@@ -433,9 +444,9 @@ export default function TerminalShell({ onLogout }) {
           <span>TERMINAL</span>
         </div>
         {/* F195: inside a desk the desks are the left rail; the header keeps them everywhere else. */}
-        {moduleNavigation && !account ? null : <DeskLandingTabs tab={liveTvOpen ? null : tab} lang={lang} tabs={deskTabs} onDesk={onDesk}/>}
+        {moduleNavigation && !account ? null : <DeskLandingTabs tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} onDesk={onDesk}/>}
         <div className="shell-header-utilities">
-        <DeskDirectory tab={liveTvOpen ? null : tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}/>
+        <DeskDirectory tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}/>
         <LazyView><DeskCatalogueSearch key={`${user?.id || user?.email || ""}:${userTick}`} tabs={deskTabs} recordTabs={searchTabs} lockedIds={[...lockedIds]}
           identity={`${user?.id || user?.email || ''}:${userTick}`} lang={lang}
           onOpen={hit => {
@@ -459,6 +470,8 @@ export default function TerminalShell({ onLogout }) {
             <button
               type="button"
               className="tv-btn"
+              onPointerEnter={warmLiveTv}
+              onFocus={warmLiveTv}
               onClick={() => {
                 setProfileOpen(false);
                 goLiveTv();
@@ -497,7 +510,9 @@ export default function TerminalShell({ onLogout }) {
               setFilesOpen((f) => {
                 const next = !f;
                 if (typeof location !== 'undefined') {
-                  location.hash = next ? '#/files' : '#/';
+                  // F450: closing returns to the desk the file manager was opened from.
+                  if (next) location.hash = '#/files';
+                  else writeDeskHash(tab, featureName);
                 }
                 return next;
               });
@@ -599,19 +614,21 @@ export default function TerminalShell({ onLogout }) {
       {account ? <LazyView><CreditsPage section={account} user={user} ent={ent} /></LazyView> : null}
       {/* F359: Live TV takes the work area the same way; once visited it stays mounted and draws nothing
           while another page is open, so the video stops and the chosen channel is kept. */}
-      {liveTvVisited ? <LazyView><LiveTvPage
+      {liveTvVisited ? <LazyView fallback={<LiveTvSkeleton />}><LiveTvPage
         open={liveTvOpen}
         onClose={onLiveTvBack}
         onNavigateDesk={(deskTab, feature) => onOpen({ tab: deskTab, feature: feature || '' })}
       /></LazyView> : null}
+      {/* F450: the file manager takes the work area under the site's header (fileManager.css places it), as Live TV
+          and the credits page do, so the header and the phone's bars stay in reach. It used to cover the whole
+          window (fixed, z-index 9999). */}
       {filesOpen ? (
         <LazyView>
-          <div className="files-workbench-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--bg-primary, #0c0d0e)' }}>
+          <div className="files-workbench-overlay">
             <FileManagerShell onClose={() => {
               setFilesOpen(false);
-              if (typeof location !== 'undefined' && location.hash === '#/files') {
-                location.hash = '#/';
-              }
+              // F450: Back returns to the desk the file manager was opened from (it used to go to Home).
+              if (typeof location !== 'undefined' && location.hash === '#/files') writeDeskHash(tab, featureName);
             }} />
           </div>
         </LazyView>

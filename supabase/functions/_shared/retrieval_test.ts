@@ -3,6 +3,7 @@ import { EMBED_DIMS } from './embed.ts';
 import { sha256Hex } from './textNormalise.ts';
 import {
   accumulate,
+  hydrateFileNames,
   afterRpcFailure,
   type Chunk,
   DEFAULT_TOP_K,
@@ -858,4 +859,19 @@ Deno.test('F418: a search with no private files keeps the RPC order (fused order
     rpc: () => Promise.resolve({ data: [r('fused-first', 0.30), r('fused-second', 0.80)], error: null }),
   }, { query: 'q', deskTier: 'national' });
   assertEquals(chunks.map((c) => c.id), ['fused-first', 'fused-second']);
+});
+
+// F455: private rows get their file name from the caller's own files; shared rows pass unchanged and need no read.
+Deno.test('F455: hydrateFileNames names private rows only', async () => {
+  const reads: string[][] = [];
+  const rows = await hydrateFileNames([
+    { id: 'c1', file_id: 'f-1', content: 'a' },
+    { id: 'c2', file_id: 'f-2', content: 'b' },
+    { id: 'c3', document_id: 'd-1', content: 'c' },
+  ], (ids) => { reads.push(ids); return Promise.resolve([{ id: 'f-1', name: 'report.pdf' }]); });
+  assertEquals(reads, [['f-1', 'f-2']]);
+  assertEquals(rows.map((r) => r.file_name), ['report.pdf', undefined, undefined]);
+  let read = 0;
+  await hydrateFileNames([{ id: 'c3', document_id: 'd-1' }], () => { read++; return Promise.resolve([]); });
+  assertEquals(read, 0);
 });

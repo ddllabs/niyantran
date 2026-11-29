@@ -4,13 +4,18 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import LiveTvPage from './LiveTvPage.jsx';
+import { ChannelCard } from './liveTv/ChannelCard.jsx';
 
 describe('Live TV keyboard roles (F61)', () => {
   const html = renderToStaticMarkup(<LiveTvPage open onClose={() => {}} />);
 
   it('category filters are pressed buttons, not a fake tab list', () => {
+    // The card is drawn alone: the page shows it only once the channels are in (the first render holds a placeholder).
+    const card = renderToStaticMarkup(
+      <ChannelCard channels={[]} visible={[]} categories={['ALL', 'NEWS']} selectedCategory="ALL" onSelectCategory={() => {}} activeChannelId="" playbackMode="live" loading={false} onSelectChannel={() => {}} />,
+    );
     expect(html).not.toMatch(/class="ltv-category-bar" role="tablist"/);
-    expect(html).toMatch(/class="ltv-category-pill[^"]*"[^>]*aria-pressed="(true|false)"/);
+    expect(card).toMatch(/class="ltv-category-pill[^"]*"[^>]*aria-pressed="(true|false)"/);
   });
 
   it('the lower tabs are tabs with exactly one tab stop and a labelled panel', () => {

@@ -2,8 +2,9 @@
 
 > **Status: Living (2026-11-30).** Proposed by the supervisor after the developer asked for a complete fix
 > ("complete authority to go with the fix and to plan it and spec it out … then tell me before you proceed").
-> **Built and reviewed on branch `task/f445-factcheck-topic-context`; not merged, not deployed, no migration
-> applied.** Both gates on the built code have run (see "Gates on the built code") and the developer accepted
+> **Released 2026-11-30:** merged in PR #280 (`13cc0938`), migration `20261130090000` applied to NTER, `factcheck`
+> v13 deployed from `main`. Still owed: a signed-in browser check of the two exports and one session by a person on
+> the client's video (F375). Both gates on the built code have run (see "Gates on the built code") and the developer accepted
 > both as measured on 2026-11-30, failed lines included. Reviewed
 > once by an independent reviewer before the build; its findings are folded in. Tracker: F445 in
 > [open-work](../plans/open-work.md). Plan: [F445 plan](../plans/2026-11-29-f445-fact-check-topic-context.md).

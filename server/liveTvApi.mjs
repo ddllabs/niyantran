@@ -583,11 +583,13 @@ async function youtubeGet(url, timeoutMs = REQUEST_TIMEOUT_MS) {
  * - Embed URL: "https://www.youtube-nocookie.com/embed/y60wB0i2b7g"
  * - Live URL: "https://www.youtube.com/live/y60wB0i2b7g"
  */
+const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/; // an 11-character YouTube video id
+
 export function extractYouTubeVideoId(input) {
   if (!input || typeof input !== 'string') return '';
   const trimmed = input.trim();
   if (trimmed === 'live_stream') return 'live_stream';
-  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  if (VIDEO_ID_RE.test(trimmed)) return trimmed;
   const match = trimmed.match(/(?:youtu\.be\/|(?:youtube\.com|youtube-nocookie\.com)\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|live\/))([a-zA-Z0-9_-]{11})/);
   if (match && match[1]) return match[1];
   return trimmed;
@@ -670,19 +672,55 @@ export function setHlsFetch(fn) {
 
 export const isHlsChannel = (c) => c?.source === 'hls';
 
+export const HLS_BODY_CAP = 64 * 1024;
+
+/** Reads at most `cap` bytes of a response body as text; the rest is never read. Throws if the body fails. */
+async function readCapped(resp, cap = HLS_BODY_CAP) {
+  const reader = resp?.body?.getReader?.();
+  if (!reader) return String(await resp.text()).slice(0, cap); // a stand-in without a stream (tests)
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  try {
+    while (bytes < cap) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    try { await reader.cancel(); } catch { /* nothing more is needed */ }
+  }
+  return text.slice(0, cap);
+}
+
 async function checkHlsPlaylist(channel) {
   if (!hlsFetchImpl && process.env.VITEST) return 'offline';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), HLS_CHECK_TIMEOUT_MS);
   try {
     const doFetch = hlsFetchImpl || ((...a) => fetch(...a));
-    const resp = await doFetch(channel.hlsUrl, { signal: controller.signal, headers: { Accept: 'application/vnd.apple.mpegurl, */*' } });
-    if (!resp || resp.status !== 200) {
-      try { await resp?.body?.cancel(); } catch { /* the body is not needed */ }
-      return 'offline';
-    }
-    const text = await resp.text();
-    return /^\s*#EXTM3U/.test(String(text).slice(0, 64)) ? 'live' : 'offline';
+    const get = async (url) => {
+      const resp = await doFetch(url, { signal: controller.signal, headers: { Accept: 'application/vnd.apple.mpegurl, */*' } });
+      if (!resp || resp.status !== 200) {
+        try { await resp?.body?.cancel(); } catch { /* the body is not needed */ }
+        return null;
+      }
+      return readCapped(resp);
+    };
+    const master = await get(channel.hlsUrl);
+    if (master === null || !/^\s*#EXTM3U/.test(master.slice(0, 64))) return 'offline';
+    // A media playlist is accepted as it is. A master is only a list: NIC's static master answers 200 for years
+    // after its variants are gone, so the first-listed variant (the one hls.js starts on) must itself be a live playlist.
+    if (!/#EXT-X-STREAM-INF/.test(master)) return /#EXTINF/.test(master) ? 'live' : 'offline';
+    const masterUrl = new URL(channel.hlsUrl);
+    const uri = master.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+    if (!uri) return 'offline';
+    let variantUrl;
+    try { variantUrl = new URL(uri, masterUrl); } catch { return 'offline'; }
+    if (variantUrl.host !== masterUrl.host || !/^https?:$/.test(variantUrl.protocol)) return 'offline';
+    const variant = await get(variantUrl.href);
+    return variant !== null && /#EXTINF/.test(variant.slice(0, 4096)) ? 'live' : 'offline';
   } catch {
     return 'offline';
   } finally {
@@ -747,7 +785,6 @@ function curatedAnswer(channel, source, reason) {
   return { data, answer: { ok: true, source, ...data } };
 }
 
-const ID11 = /^[a-zA-Z0-9_-]{11}$/;
 /** Live: started and not ended. An announced broadcast has no actual start. */
 const isLiveItem = (it) => it?.snippet?.liveBroadcastContent === 'live'
   && Boolean(it?.liveStreamingDetails?.actualStartTime) && !it?.liveStreamingDetails?.actualEndTime;
@@ -810,7 +847,7 @@ async function refreshChannelVideos(channel, cacheKey, cached) {
     return failed(err);
   };
   const verify = async (ids) => {
-    const unique = [...new Set(ids)].filter((id) => ID11.test(id || '')).slice(0, 50);
+    const unique = [...new Set(ids)].filter((id) => VIDEO_ID_RE.test(id || '')).slice(0, 50);
     if (!unique.length) return [];
     const url = `${base}/videos?part=snippet,liveStreamingDetails,status&id=${encodeURIComponent(unique.join(','))}${keyParam}`;
     const data = await youtubeGet(url);
@@ -822,7 +859,7 @@ async function refreshChannelVideos(channel, cacheKey, cached) {
     const items = Array.isArray(data.items) ? data.items : [];
     const ids = items
       .map((it) => extractYouTubeVideoId(it?.snippet?.resourceId?.videoId || it?.id?.videoId || ''))
-      .filter((id) => ID11.test(id));
+      .filter((id) => VIDEO_ID_RE.test(id));
     return { items, ids };
   };
   // Live: it has started and not ended (an announced broadcast has not started). The earliest start wins, which is
@@ -835,7 +872,7 @@ async function refreshChannelVideos(channel, cacheKey, cached) {
   let uploads = [];
   let recentIds = [];
   let uploadsRead = false;
-  const hint = [...new Set([lastLiveId.get(channel.id), channel.liveHintVideoId, channel.defaultVideoId])].filter((id) => ID11.test(id || ''));
+  const hint = [...new Set([lastLiveId.get(channel.id), channel.liveHintVideoId, channel.defaultVideoId])].filter((id) => VIDEO_ID_RE.test(id || ''));
 
   // 1. the hint and the curated video
   if (hint.length) {
@@ -928,7 +965,6 @@ async function refreshChannelVideos(channel, cacheKey, cached) {
 const LIVE_STATUS_KEY = 'yt-live-status';
 const LIVE_STATUS_FAILED_KEY = 'yt-live-status-failed';
 const LIVE_STATUS_TIMEOUT_MS = 3000;
-const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 let liveStatusInFlight = null;
 
 export const LIVE_STATUS_BATCH = 50; // videos.list takes at most 50 ids
@@ -1029,6 +1065,9 @@ function toListEntry(c) {
   const out = {
     id: c.id, name: c.name, short: c.short, category: c.category, lists: c.lists || [], lang: c.lang, color: c.color, channelId: c.channelId,
     status: c.status, channelUrl: c.channelUrl, deskId: c.deskId, viewers: c.viewers ?? null,
+    // F443: whether a schedule / an archive is published for this channel, so the page asks only when one can exist.
+    hasSchedule: (CHANNEL_SCHEDULES[c.id] || []).length > 0,
+    hasArchive: CHANNEL_ARCHIVES.some((a) => a.channelId === c.id),
   };
   if (c.officialName) out.officialName = c.officialName;
   if (c.defaultVideoId) out.defaultVideoId = c.defaultVideoId;
@@ -1106,7 +1145,7 @@ export async function getLiveTvVideos(channelId) {
   if (!channel) {
     return {
       ok: false,
-      error: `Channel not found: ${channelId}`,
+      error: `Channel not found: ${String(channelId).slice(0, 64)}`,
       recentVideos: [],
       upcomingVideos: [],
     };
@@ -1142,7 +1181,8 @@ export async function getLiveTvLiveStreams() {
 
 export function getLiveTvSchedule(channelId) {
   const chId = channelId || 'dd-news';
-  const ch = YOUTUBE_SOURCES.find((c) => c.id === chId) || YOUTUBE_SOURCES[0];
+  const ch = YOUTUBE_SOURCES.find((c) => c.id === chId);
+  if (!ch) return { ok: false, error: `Channel not found: ${String(chId).slice(0, 64)}`, items: [] };
   // F7 (F171 B8): no invented programmes; a channel without a published schedule has none.
   const items = CHANNEL_SCHEDULES[ch.id] || [];
   return {
@@ -1233,7 +1273,8 @@ export async function handleLiveTvApi(req, res, next) {
 
     if (p === '/api/livetv/schedule') {
       const channelId = url.searchParams.get('channel') || '';
-      json(res, getLiveTvSchedule(channelId));
+      const schedule = getLiveTvSchedule(channelId);
+      json(res, schedule, schedule.ok ? 200 : 400);
       return;
     }
 
@@ -1252,7 +1293,8 @@ export async function handleLiveTvApi(req, res, next) {
 
     json(res, { ok: false, error: 'Unknown Live TV endpoint' }, 404);
   } catch (err) {
-    json(res, { ok: false, error: err.message || String(err) }, 500);
+    console.error('[livetv] request failed:', err?.name || 'Error', err?.code || '');
+    json(res, { ok: false, error: 'Live TV is unavailable' }, 500);
   }
 }
 

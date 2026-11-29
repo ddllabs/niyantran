@@ -1,6 +1,6 @@
 // B4: paste a YouTube link. The page plays it in the same player as a new mode, and the fact-check reads
 // the same things from it as from a channel video.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness, elements } from './hookHarness.js';
 
 const h = vi.hoisted(() => ({ channels: [], fcArgs: null, fcView: null, player: null, position: 77, videoCalls: [] }));
@@ -41,10 +41,13 @@ const text = (node) => (node == null || typeof node === 'boolean' ? '' : Array.i
 const link = (out, label) => find(out, (e) => e.type === 'a' && text(e).includes(label));
 const button = (out, label) => find(out, (e) => e.type === 'button' && text(e).includes(label));
 
+// The lookup never answers here, so the page's short wait for a live video (2.5 s, then the curated video) is let pass.
+const waitForCurated = async () => { render(); vi.advanceTimersByTime(2600); await flush(); return render(); };
 async function open() {
+  vi.useFakeTimers();
   h.channels = [channel(), channel({ id: 'wion', name: 'WION' })];
   render(); await flush();
-  return render();
+  return waitForCurated();
 }
 function submit(value) {
   input(render()).props.onChange({ target: { value } });
@@ -58,6 +61,7 @@ beforeEach(() => {
   harness.reset();
   Object.assign(h, { fcArgs: null, fcView: null, player: null, position: 77, videoCalls: [] });
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('the form in the title row', () => {
   it('has a labelled input, a Load video button and no message to begin with', async () => {
@@ -315,7 +319,7 @@ describe('leaving the link', () => {
     await open();
     const out = submit(PASTED);
     card(out).props.onSelectChannel({ id: 'wion' });
-    const after = render();
+    const after = await waitForCurated();
     expect(card(after).props.playbackMode).toBe('live');
     expect(h.fcArgs.target.startsWith('wion|live|')).toBe(true);
   });

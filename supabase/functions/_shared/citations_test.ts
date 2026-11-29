@@ -349,3 +349,16 @@ Deno.test('a citation copies a publisher only when it is a table name on a natio
     assertEquals(cite({ desk_tier: 'national', desk_feature, publisher }).publisher, publisher, desk_feature);
   }
 });
+
+// F455: a private file's chunk (match_user_files) cited as a private source, titled by its file name, so the website
+// shows its marker and opens it from the user's own files. A shared chunk's citation is unchanged.
+Deno.test('F455: a private file chunk is cited with its file name, source_origin and file_id', () => {
+  const [src] = buildSources({ 1: chunk('p', { title: '', file_name: 'report.pdf', source_origin: 'private', file_id: 'f-1', document_id: 'f-1', page_number: 97 }) }, [1]) as TextCitation[];
+  assertEquals(src.title, 'report.pdf');
+  assertEquals(src.source_origin, 'private');
+  assertEquals(src.file_id, 'f-1');
+  assertEquals(src.page_number, 97);
+  const [shared] = buildSources({ 1: chunk('s') }, [1]) as TextCitation[];
+  assertEquals(shared.title, 'T s');
+  assertEquals('source_origin' in shared || 'file_id' in shared, false);
+});

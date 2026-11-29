@@ -202,7 +202,7 @@ describe('Feature F341 — Authentication Security Invariants & Defense-in-Depth
       const rpcArgs = mockRpc.mock.calls[0][1];
       expect(rpcArgs).not.toHaveProperty('p_user_id');
     } finally {
-      setIndexingBillingDeployedForTesting(false);
+      setIndexingBillingDeployedForTesting(true);
     }
   });
 

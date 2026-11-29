@@ -201,7 +201,7 @@ export default function FileManagerPickerModal({ isOpen, onClose, onSelectFiles 
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 18px' }}>
           {loading ? (
             <div className="fm-empty-state" style={{ minHeight: 220 }}>
-              <Loader2 size={28} className="animate-spin text-muted" />
+              <Loader2 size={28} className="fm-spin text-muted" />
               <div className="fm-empty-title" style={{ fontSize: 14 }}>Loading your files...</div>
             </div>
           ) : displayFolders.length === 0 && displayFiles.length === 0 ? (

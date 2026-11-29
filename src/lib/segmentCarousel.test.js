@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { serveHomeSegments } from '../../server/homeApi.mjs';
 import SegmentCarousel, { FALLBACK_SEGMENTS } from '../marketing/SegmentCarousel.jsx';
 
@@ -42,6 +42,8 @@ describe('CR-09 — Front-Page Carousel and Sign-In Gate', () => {
       clear: () => store.clear(),
     };
   });
+  // The stand-in must not outlive this file: other files treat a defined sessionStorage as a browser.
+  afterEach(() => { delete global.sessionStorage; });
 
   it('provides one canonical slide per segment with distinct identity', async () => {
     const data = await serveHomeSegments({ figures: noLiveFigures });

@@ -146,7 +146,7 @@ export default function IndexConfirmationModal({
                 width: 28,
                 height: 28,
                 borderRadius: '50%',
-                background: 'rgba(1, 46, 161, 0.1)',
+                background: 'var(--accent-soft, #e8eef8)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -177,24 +177,11 @@ export default function IndexConfirmationModal({
             instant contextual retrieval and citations in AI Research.
           </p>
 
+          {/* F450: the notice, cost and short-of-credit colours come from the site's status tokens (fileManager.css), so
+              they read in the dark theme too. */}
           {!IS_INDEXING_BILLING_DEPLOYED && (
-            <div
-              style={{
-                marginTop: 12,
-                marginBottom: 12,
-                padding: '10px 14px',
-                borderRadius: 'var(--radius, 8px)',
-                background: 'rgba(234, 179, 8, 0.1)',
-                border: '1px solid rgba(234, 179, 8, 0.3)',
-                color: '#854d0e',
-                fontSize: 12,
-                lineHeight: 1.4,
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 8,
-              }}
-            >
-              <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1, color: '#ca8a04' }} />
+            <div className="fm-index-notice">
+              <AlertCircle size={15} className="fm-index-notice-icon" />
               <span>
                 <strong>AI Indexing Temporarily Unavailable:</strong> Server-side credit reservation and indexing infrastructure is currently undergoing scheduled deployment. Upload, download, preview, and folder organization remain fully operational.
               </span>
@@ -257,18 +244,10 @@ export default function IndexConfirmationModal({
           </div>
 
           {/* Cost & Balance Breakdown */}
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--radius, 8px)',
-              background: hasSufficientCredits ? 'rgba(22, 163, 74, 0.06)' : 'rgba(220, 38, 38, 0.06)',
-              border: `1px solid ${hasSufficientCredits ? 'rgba(22, 163, 74, 0.25)' : 'rgba(220, 38, 38, 0.25)'}`,
-              marginBottom: 16,
-            }}
-          >
+          <div className={`fm-index-cost ${hasSufficientCredits ? 'is-ok' : 'is-short'}`}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <Coins size={15} style={{ color: hasSufficientCredits ? '#16a34a' : '#dc2626' }} />
+                <Coins size={15} className="fm-index-cost-icon" />
                 <span>Estimated Indexing Cost</span>
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
@@ -290,23 +269,13 @@ export default function IndexConfirmationModal({
             </div>
 
             {!hasSufficientCredits && !loadingBalance && (
-              <div
-                style={{
-                  marginTop: 10,
-                  paddingTop: 8,
-                  borderTop: '1px solid rgba(220, 38, 38, 0.2)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b91c1c', fontSize: 12 }}>
+              <div className="fm-index-short">
+                <div className="fm-index-short-text">
                   <AlertCircle size={13} />
                   <span>Insufficient credits in wallet.</span>
                 </div>
                 <a
-                  href="#/billing"
+                  href="#/account/billing"
                   className="fm-btn fm-btn-secondary"
                   style={{ padding: '3px 8px', fontSize: 11, textDecoration: 'none' }}
                 >

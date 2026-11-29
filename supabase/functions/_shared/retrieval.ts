@@ -24,6 +24,27 @@ export function documentRole(value: unknown): DocumentRole | undefined {
 }
 
 /**
+ * F455: a private file's chunk rows (match_user_files) carry no file name, so its citation had no title and the website
+ * dropped its marker. The name is read from user_files (the caller's own files, under RLS) and set as file_name; rows
+ * whose file cannot be read keep none. Shared rows pass unchanged.
+ */
+export async function hydrateFileNames(
+  rows: unknown[], read: (ids: string[]) => Promise<{ id: string; name?: unknown }[]>,
+): Promise<Record<string, unknown>[]> {
+  const records = rows.map(row => row as Record<string, unknown>);
+  const ids = [...new Set(records.filter(r => r.file_id && !r.file_name).map(r => String(r.file_id)))];
+  if (!ids.length) return records;
+  const names = new Map<string, string>();
+  for (const f of await read(ids)) {
+    if (typeof f.name === 'string' && f.name.trim()) names.set(f.id, f.name);
+  }
+  return records.map(r => {
+    const name = r.file_id && !r.file_name ? names.get(String(r.file_id)) : undefined;
+    return name ? { ...r, file_name: name } : r;
+  });
+}
+
+/**
  * Metadata stays caller-authorized and bounded; no source text or filename inference. Each row also gets
  * `document_facts`, the catalogue line built from the metadata read here and the row's own tier and feature; a value the
  * RPC supplied is discarded, as `document_role` is. Building the line is total: a failure leaves the row without it.

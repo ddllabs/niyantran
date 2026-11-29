@@ -32,7 +32,7 @@ const ACTIVE = new Set(['sharing', 'starting', 'running', 'ending']);
 const FINISHED = new Set(['ended', 'error']);
 
 export const INITIAL_VIEW = Object.freeze({
-  flag: OFF, supported: false, ready: false, session: IDLE, announcement: '', priceNotice: '', orphanNotice: '', orphanFailed: false, rechecks: {}, recheckNotices: [], shared: null, balance: null, captureFailures: 0,
+  flag: OFF, flagKnown: false, supported: false, ready: false, session: IDLE, announcement: '', priceNotice: '', orphanNotice: '', orphanFailed: false, rechecks: {}, recheckNotices: [], shared: null, balance: null, captureFailures: 0,
 });
 
 const defaultCredits = {
@@ -54,9 +54,11 @@ export function createFactCheckController({
   onChange = () => {},
 } = {}) {
   let flag = OFF;
+  let flagKnown = false; // the first flag read is over (the page lays itself out by this)
   let isSupportedHere = false;
   let session = null;
   let sessionState = IDLE;
+  let startId = 0;       // bumped when the user leaves the start screen (cancel, close, target change)
   let target;            // undefined until the first setTarget; null = nothing playing
   let announcement = '';
   let priceNotice = '';
@@ -97,7 +99,7 @@ export function createFactCheckController({
     try { return credits.available(flag.userId); } catch { return null; }
   };
   const view = () => ({
-    flag, supported: isSupportedHere, ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
+    flag, flagKnown, supported: isSupportedHere, ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
   });
   const recheckView = () => Object.fromEntries([...rechecks].map(([id, r]) => [id, { ...r, results: [...r.results] }]));
   const emit = () => onChange(view());
@@ -184,15 +186,17 @@ export function createFactCheckController({
     if (id !== loadId) return;
     flag = result?.available === true ? result : { ...OFF, userId: result?.userId ?? null };
     isSupportedHere = Boolean(supported());
+    flagKnown = true;
     if (flag.available && !unsubscribe) unsubscribe = credits.subscribe(emit);
     emit();
   }
 
-    // Closing the modal ends what is running but keeps the ended or error view, so a charge or a stop
+  // Closing the modal ends what is running but keeps the ended or error view, so a charge or a stop
   // warning is still there when Live TV is opened again.
   async function close() {
     loadId++; // a flag read still in flight is dropped
     chooseId++;
+    startId++;
     clearReanalysis();
     if (unsubscribe) { unsubscribe(); unsubscribe = null; }
     if (!session) return;
@@ -206,7 +210,7 @@ export function createFactCheckController({
   function setTarget(next) {
     const changed = target !== undefined && next !== target;
     target = next;
-    if (changed) { clearRechecks(); resetShared(); }
+    if (changed) { startId++; clearRechecks(); resetShared(); }
     if (changed && session) {
       const status = sessionState.status;
       if (status === 'choosing') session.cancelChoice();
@@ -232,10 +236,14 @@ export function createFactCheckController({
     else if (!flag.sharing && shared) { resetShared(); }
     emit();
   }
-  function cancel() { chooseId++; session?.cancelChoice(); }
+  function startToken() { return startId; }
+  function cancel() { chooseId++; startId++; session?.cancelChoice(); }
   // expected: the per-minute price the user saw; the server refuses the start if it has moved.
-  async function start(params, minutes, expected) {
+  // token: from startToken(), taken before waiting on prepareStart(); a cancel, close or target change since
+  // then makes the start a no-op, so no share prompt or session opens after the user left.
+  async function start(params, minutes, expected, token) {
     if (!flag.available) return;
+    if (token !== undefined && token !== startId) return;
     chooseId++;
     startedFor = reanalysis?.stretchId ?? null;
     const expectedCreditsPerMinute = typeof expected === 'number' ? expected : flag.creditsPerMinute;
@@ -611,7 +619,7 @@ export function createFactCheckController({
 
   function retry() { session?.reset(); void choose(); }
 
-  return { load, close, setTarget, setVideo, choose, cancel, start, stop, dismiss, retry, endOrphan, recheckAsk, recheckCancel, recheckConfirm,
+  return { load, close, setTarget, setVideo, choose, cancel, startToken, start, stop, dismiss, retry, endOrphan, recheckAsk, recheckCancel, recheckConfirm,
     unlockAsk, unlockCancel, unlockConfirm, reportAsk, reportCancel, reportSend, reanalyze, prepareStart,
   };
 }

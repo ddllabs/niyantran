@@ -453,6 +453,19 @@ export const INDEXABLE_EXTENSIONS: readonly string[] = Object.freeze([
   'md',
 ]);
 
+/**
+ * F453: the file manager uploads only what AI can read (the developer's rule: a file that cannot be indexed, OCR'd and
+ * embedded is not worth storing). The file input's `accept` list, built from the two lists above.
+ */
+export const INDEXABLE_FILE_ACCEPT: string = [
+  ...INDEXABLE_EXTENSIONS.map((ext) => `.${ext}`),
+  ...INDEXABLE_MIME_TYPES,
+].join(',');
+
+/** The same types in words, for the message shown when a file is left out. Names every entry of INDEXABLE_EXTENSIONS. */
+export const INDEXABLE_TYPES_LABEL =
+  'PDF, Word (.docx), Excel (.xlsx, .xls, .xlsm), CSV, text (.txt) and Markdown (.md)';
+
 // ─── Helper Functions & Type Guards ──────────────────────────────────────────
 
 export function isPdfMimeType(mime: string): boolean {

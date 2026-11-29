@@ -344,9 +344,10 @@ export default function FilePreviewModal({
       aria-label={`Preview ${file.name}`}
     >
       <div className="fm-modal-box" onClick={(e) => e.stopPropagation()}>
-        {/* Modal Header */}
-        <div className="fm-modal-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+        {/* Modal Header. F450: on a phone the buttons left the name one letter; there it takes the first row beside
+            the close button and the other buttons go below (fileManager.css). */}
+        <div className="fm-modal-head fm-preview-head">
+          <div className="fm-preview-head-name">
             {previewKind === 'spreadsheet' || previewKind === 'csv' ? (
               <FileSpreadsheet size={16} className="text-muted" aria-hidden="true" />
             ) : previewKind === 'code' ? (
@@ -359,16 +360,16 @@ export default function FilePreviewModal({
             <span className="fm-modal-title" title={file.name}>
               {file.name}
             </span>
-            <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0 }}>
+            <span className="fm-preview-head-size">
               ({formatBytes(file.size_bytes)})
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <div className="fm-preview-head-actions">
             {onChatWithFile && (
               <button
                 type="button"
-                className="fm-btn fm-btn-primary"
+                className="fm-btn fm-btn-primary fm-preview-head-btn"
                 style={{ padding: '4px 10px', fontSize: 12 }}
                 onClick={() => {
                   onClose();
@@ -383,7 +384,7 @@ export default function FilePreviewModal({
 
             <button
               type="button"
-              className="fm-btn"
+              className="fm-btn fm-preview-head-btn"
               style={{ padding: '4px 10px', fontSize: 12 }}
               onClick={() => onDownload?.(file)}
               title="Download file to device"
@@ -394,7 +395,7 @@ export default function FilePreviewModal({
 
             <button
               type="button"
-              className="fm-btn"
+              className="fm-btn fm-preview-head-close"
               style={{ padding: '4px 8px' }}
               onClick={onClose}
               title="Close preview"

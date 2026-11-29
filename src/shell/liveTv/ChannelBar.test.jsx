@@ -527,6 +527,19 @@ describe('closing the sheet gives focus back only once the page behind it is no 
   });
 });
 
+describe('picking a channel in the phone sheet returns focus to the button that opened it', () => {
+  it('tries focus once, after the sheet has closed', () => {
+    const focus = vi.fn();
+    mount();
+    btn(mount(), 'Channels').props.onClick({ currentTarget: { focus } });
+    const sheet = find(mount(), (e) => e.props?.role === 'dialog' && /ltv-sheet/.test(e.props.className || ''));
+    all(sheet, (e) => e.type === 'button' && /ltv-channel-chip/.test(e.props.className || ''))[0].props.onClick();
+    expect(focus).not.toHaveBeenCalled(); // not in the click handler: the bar behind the sheet is still inert
+    mount();
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the page behind the sheet is let go when the bar goes away', () => {
   it('tells the page the sheet is closed when the bar unmounts', () => {
     const onModalChange = vi.fn();

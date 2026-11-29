@@ -131,9 +131,11 @@ describe('the channel list response', () => {
     const res = await getLiveTvChannels();
     expect(res.lists).toEqual(LIVE_TV_LISTS);
     expect(res.channels).toHaveLength(97);
-    const allowed = new Set(['id', 'name', 'officialName', 'short', 'category', 'lists', 'lang', 'color', 'channelId', 'status', 'channelUrl', 'deskId', 'viewers', 'defaultVideoId', 'embedUrl', 'liveVideoId', 'hinted', 'source', 'hlsUrl', 'streamId', 'sourceCredit', 'sourceUrl', 'playsOnYouTubeOnly']);
+    const allowed = new Set(['id', 'name', 'officialName', 'short', 'category', 'lists', 'lang', 'color', 'channelId', 'status', 'channelUrl', 'deskId', 'viewers', 'defaultVideoId', 'embedUrl', 'liveVideoId', 'hinted', 'source', 'hlsUrl', 'streamId', 'sourceCredit', 'sourceUrl', 'playsOnYouTubeOnly', 'hasSchedule', 'hasArchive']);
     for (const c of res.channels) for (const k of Object.keys(c)) expect(allowed.has(k)).toBe(true);
     expect(JSON.stringify(res)).not.toMatch(/liveHintVideoId|description|fallbackVideos/);
+    // F443: no schedule or archive is published, so every channel says so (the page then does not ask)
+    expect(res.channels.every((c) => c.hasSchedule === false && c.hasArchive === false)).toBe(true);
   });
   it('keeps the category filter working', async () => {
     const res = await getLiveTvChannels({ category: 'ECONOMICS' });

@@ -233,7 +233,8 @@ export function textCitation(id: number, c: Chunk, page?: PageEvidence): TextCit
     kind: 'text',
     chunk_id: c.id,
     document_id: c.document_id,
-    title: c.title,
+    // F455: a private file's chunk has no document title; its file name is the title the reader shows.
+    title: c.title || c.file_name || '',
     file_name: c.file_name,
     file_url: c.file_url,
     desk_tier: c.desk_tier,
@@ -252,6 +253,11 @@ export function textCitation(id: number, c: Chunk, page?: PageEvidence): TextCit
   if (images?.length) out.images = images.map((i) => ({ ...i }));
   if (c.section) out.section = { ...c.section };
   if (c.document_role) out.document_role = c.document_role;
+  // F455: without these the website reads the source as a public document, and with an empty title drops its marker.
+  if (c.source_origin === 'private') {
+    out.source_origin = 'private';
+    if (c.file_id) out.file_id = c.file_id;
+  }
   if (isPublisherFor(c.desk_tier, c.desk_feature, c.publisher)) out.publisher = c.publisher;
   return out;
 }
