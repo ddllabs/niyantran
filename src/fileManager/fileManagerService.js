@@ -535,6 +535,38 @@ export async function indexForAi(file_id) {
   throw new Error(rpcError?.message || 'Indexing failed');
 }
 
+/** F431: the drag type of file-manager files on their way to a chat. */
+export const FM_FILES_DND = 'application/x-niyantran-files';
+
+/**
+ * F431: the indexing state of private files attached to a chat. The AI reads a private file only through its indexed
+ * chunks, so an attached file that is not indexed is seen by name alone.
+ *
+ * @param {string[]} fileIds
+ * @returns {Promise<Record<string, { id: string, index_status: string, page_count: number|null, size_bytes: number|null }>>}
+ */
+export async function fetchFileReadiness(fileIds) {
+  const ids = [...new Set((fileIds || []).filter(Boolean))];
+  if (!ids.length) return {};
+  const { data, error } = await supabase
+    .from('user_files')
+    .select('id, index_status, page_count, size_bytes')
+    .in('id', ids);
+  if (error) throw error;
+  return Object.fromEntries((data || []).map((f) => [f.id, f]));
+}
+
+/**
+ * F431: the credits indexing a file reserves, as user_file_enqueue_indexing computes them: 40 per page, the page
+ * count when known, else one page per 60,000 bytes, and at least one page. The charge is the actual cost.
+ */
+export function indexEstimateCredits(file) {
+  const pages = file?.page_count != null
+    ? Number(file.page_count)
+    : Math.ceil(Number(file?.size_bytes ?? 60000) / 60000);
+  return Math.max(1, Number.isFinite(pages) ? pages : 1) * 40;
+}
+
 /**
  * Capability 10: Retries a failed indexing job.
  * @param {string} jobId
