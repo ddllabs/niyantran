@@ -1,12 +1,10 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
 import {
-  fetchLiveTvChannels,
   fetchLiveTvSchedule,
   fetchLiveTvVideos,
   fetchLiveTvArchive,
 } from '../lib/liveTvClient.js';
 import { FactCheckPanel } from './factcheck/FactCheckPanel.jsx';
-import { PastSessions } from './factcheck/PastSessions.jsx';
 import { LatestClaimStrip } from './factcheck/LatestClaimStrip.jsx';
 import { SILENT_NOTICE_MS } from './factcheck/panelStatus.js';
 import { latestVerdictClaim } from './factcheck/claimFilter.js';
@@ -14,24 +12,29 @@ import { leaveFullscreenThen } from './factcheck/leaveFullscreen.js';
 import { ChannelCard } from './liveTv/ChannelCard.jsx';
 import { ChannelBar } from './liveTv/ChannelBar.jsx';
 import { ChannelBarSkeleton } from './liveTv/ChannelBarSkeleton.jsx';
-import { browserStorage, readFollowing, writeFollowing, toggleFollowing, FOLLOW_KEY, FOLLOW_FULL, FOLLOW_MAX } from './liveTv/following.js';
-import { TABS } from '../desks/tabs.js';
-import { nowPlayingLine } from './liveTv/channelView.js';
-import { WINDOW_BLOCKED_TEXT, canSeekVideo, embedVideoId, externalWindowText, playingTarget } from './factcheck/factCheckText.js';
+import { useFollowing } from './liveTv/useFollowing.js';
+import { useChannelCatalogue } from './liveTv/useChannelCatalogue.js';
+import { renderLinkForm } from './liveTv/LinkForm.jsx';
+import { renderLowerTabs } from './liveTv/LowerTabs.jsx';
+import { renderNowPlaying } from './liveTv/NowPlaying.jsx';
+import {
+  renderYoutubeOnlyCard, renderHlsDownCard, renderConnectingCard, renderRefusedCard, renderUnknownCard,
+  renderNotLiveCard, renderStreamOfflineCard, renderLinkBlockedCard, renderPausedCard,
+} from './liveTv/PlayerCards.jsx';
+import { SESSION_ACTIVE, SESSION_OPEN } from './liveTv/sessionStatus.js';
+import { canSeekVideo, embedVideoId, playingTarget } from './factcheck/factCheckText.js';
 import { useFactCheck } from './factcheck/useFactCheck.js';
 import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
 import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
 import { HlsControls, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { remainingSecondsOf } from './liveTv/position.js';
-import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, playerErrorMessage, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
+import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
 import './liveTv.css';
 
 const REAL_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const STREAM_ID = /^[A-Za-z0-9_-]{1,32}$/; // the fact-check server's rule for a video id (an HLS channel's streamId)
 const LINK_CHANNEL_ID = 'youtube-link'; // what the fact-check server stores for a pasted video (any short text is accepted)
-const SESSION_ACTIVE = new Set(['sharing', 'starting', 'running', 'ending']);
-const SESSION_OPEN = new Set([...SESSION_ACTIVE, 'choosing']); // the panel is busy with a session or a start screen
 
 // F426: where a YouTube-only channel's live video opens, so it can be chosen in the capture prompt.
 const YOUTUBE_WINDOW_FEATURES = 'popup,width=960,height=600,left=0,top=0';
@@ -39,7 +42,6 @@ const YOUTUBE_WINDOW_FEATURES = 'popup,width=960,height=600,left=0,top=0';
 const LIST_MAX_AGE_MS = 10 * 60 * 1000;
 // How long a channel with a curated video that is not marked live waits for its lookup before playing that video.
 const LIVE_WAIT_MS = 2500;
-const TAB_IDS = new Set(TABS.map((t) => t.id));
 // The list's "live" is about the channel's own video; a liveVideoId is a different video, found later.
 const listLiveOf = (c) => c.status === 'live' && !c.liveVideoId;
 // This page can play a live video for the channel: its written video is a real one that is not live, a remembered
@@ -52,8 +54,6 @@ const willPlayLive = (c, listFresh) => listFresh && (listLiveOf(c) || (REAL_VIDE
 // F359: a shell page at #/livetv. `open` says whether it is the page being shown; it stays mounted after the
 // first visit and draws nothing while closed. `onClose` is kept for the shell; the page has no Back button of its own (the shell's navigation leaves it).
 export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
-  const [channels, setChannels] = useState([]);
-  const [channelsLoading, setChannelsLoading] = useState(true);
   const [activeChannelId, setActiveChannelId] = useState('dd-news');
   const [playbackMode, setPlaybackMode] = useState('live'); // 'live' | 'archive'
   const [isPlaying, setIsPlaying] = useState(true);
@@ -70,12 +70,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // authoritative (the answer came from YouTube data, so "none" is true), reason }. null while it is out.
   const [lookupInfo, setLookupInfo] = useState(null);
   const [liveSwitch, setLiveSwitch] = useState(null); // { channelId, videoId }
-  const [listReadAt, setListReadAt] = useState(0); // when the channel list was last read (ms); 0 = not yet
   const [, setClock] = useState(0); // bumped when the list turns old, so the page draws without a stale LIVE
-  const [channelsNonce, setChannelsNonce] = useState(0); // a pick after the list turned old reads it again
   const [videosOwner, setVideosOwner] = useState(''); // the channel `videos` belongs to
   const [barModal, setBarModal] = useState(false); // the phone sheet is open: the page behind it is inert
-  const [followNote, setFollowNote] = useState('');
   const [refusedIds, setRefusedIds] = useState(() => new Map()); // live videos the player refused to show here: id -> { code, channelId }
   const [onYoutubeIds, setOnYoutubeIds] = useState(() => new Set()); // channels whose player refused here: marked "On YouTube" in the list for the life of the page
   const channelsRef = useRef([]); // the list as last read, for the load effect (which must not depend on it)
@@ -101,12 +98,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [playerInfo, setPlayerInfo] = useState(null);
   const [playerError, setPlayerError] = useState(null); // the player's error code, or null
 
-  const [lists, setLists] = useState([]); // the client's ten lists, from the server; none means the older category card
-  const [followIds, setFollowIds] = useState(() => readFollowing(browserStorage())); // "My list", this browser only
   const [lookupNonce, setLookupNonce] = useState(0); // Reload on the not-live card asks the lookup again
   const [connectingLong, setConnectingLong] = useState(false);
   const [liveWaitOver, setLiveWaitOver] = useState(''); // the channel whose short wait for a live video is over
-  const [categories, setCategories] = useState(['ALL', 'NEWS', 'EDUCATION', 'POLITICS', 'ECONOMICS', 'RESEARCH', 'GENERAL']);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
   // Tabs: 'schedule' | 'videos' | 'archive' | 'sessions'
@@ -127,7 +121,6 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   const [selectedBroadcastId, setSelectedBroadcastId] = useState(null);
 
-  channelsRef.current = channels;
   const playerContainerRef = useRef(null);
   const titleRef = useRef(null);
 
@@ -138,27 +131,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   }, [open]);
 
   // Load channels catalogue
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    fetchLiveTvChannels().then((data) => {
-      if (cancelled) return;
-      setChannelsLoading(false);
-      if (data.ok && Array.isArray(data.channels) && data.channels.length) {
-        setChannels(data.channels);
-        setLists(Array.isArray(data.lists) ? data.lists : []);
-        setListReadAt(Date.now());
-        if (Array.isArray(data.categories) && data.categories.length) {
-          setCategories(['ALL', ...data.categories.filter((c) => c !== 'ALL')]);
-        }
-        // the channel shown is the one the page works on: the first of the list when the chosen one is not in it
-        setActiveChannelId((cur) => (data.channels.some((c) => c.id === cur) ? cur : data.channels[0].id));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, channelsNonce]);
+  const { channels, channelsLoading, lists, listReadAt, categories, setChannelsNonce } = useChannelCatalogue(open, setActiveChannelId);
+  channelsRef.current = channels;
 
   // What the list and a lookup say about who is live is believed for ten minutes; the page draws again when that
   // is over (the video keeps playing; only the word LIVE goes). Nothing is asked of the server by this.
@@ -666,7 +640,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // While the "stream isn't answering" card shows and Live TV is open, the stream is tried again every 30 s; it stops
   // when the stream plays, the channel changes, or the page closes.
   useHlsAutoRetry(open && hlsDown, reloadHls);
-  const followed = Boolean(activeChannel) && followIds.includes(activeChannel.id);
+  const { followIds, followNote, setFollowNote, followed, toggleFollow } = useFollowing(activeChannel);
   // A user's retry (Reload feed, Try again, Reload): the refusals remembered for this channel's videos are let go and
   // the channel is asked about again; an answer that says a video may not be embedded marks it again.
   function retryChannel() {
@@ -678,23 +652,6 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     });
     setLookupNonce((n) => n + 1);
   }
-  // Ids that are no longer channels are only hidden (the bar shows the known ones): they stay stored, so a list is not
-  // wiped by an older deployment that does not know a channel yet. They count toward the cap.
-  function toggleFollow() {
-    if (!activeChannel) return;
-    if (!followed && followIds.length >= FOLLOW_MAX) { setFollowNote(FOLLOW_FULL); return; }
-    setFollowNote('');
-    const next = toggleFollowing(followIds, activeChannel.id);
-    setFollowIds(next);
-    writeFollowing(browserStorage(), next);
-  }
-  // Another tab changed My list: take its version, so two tabs do not overwrite each other.
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
-    const onStorage = (e) => { if (!e || e.key === null || e.key === undefined || e.key === FOLLOW_KEY) setFollowIds(readFollowing(browserStorage())); };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
   const selectChannel = (ch) => {
     leaveLink();
     if (ch.id !== activeChannelId) {
@@ -776,38 +733,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // B4: paste a YouTube video or live link. It lives at the top of the fact-check panel (the panel is told to show
   // it), or above the player where fact-check is not offered. On phones the field opens from a button.
-  const linkForm = (
-    <form className={`ltv-paste${pasteOpen ? ' is-open' : ''}`} onSubmit={handleLoadLink} noValidate>
-      <button
-        type="button"
-        className="ltv-action-btn ltv-paste-toggle"
-        aria-expanded={pasteOpen}
-        aria-controls="ltv-paste-body"
-        onClick={() => setPasteOpen((o) => !o)}
-      >
-        Paste a link
-      </button>
-      <div className="ltv-paste-body" id="ltv-paste-body">
-        <label className="ltv-sr-only" htmlFor="ltv-paste-input">Paste a YouTube video or live link</label>
-        <input
-          id="ltv-paste-input"
-          type="text"
-          className="ltv-paste-input"
-          placeholder="Paste a YouTube video or live link"
-          value={pasteText}
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={pasteError !== false}
-          aria-describedby={pasteError ? 'ltv-paste-error' : undefined}
-          onChange={(e) => { setPasteText(e.target.value); setPasteError(false); }}
-        />
-        <button type="submit" className="ltv-action-btn primary ltv-paste-submit">Load video</button>
-      </div>
-      {pasteError ? (
-        <p className="ltv-paste-error" id="ltv-paste-error" role="alert">{pasteError === 'channel' ? 'Paste the link of one video or live stream, not a channel page.' : "That doesn't look like a YouTube link."}</p>
-      ) : null}
-    </form>
-  );
+  const linkForm = renderLinkForm({ pasteOpen, setPasteOpen, handleLoadLink, pasteText, setPasteText, pasteError, setPasteError });
 
   return (
     <section className="ltv-page" aria-label="Live TV">
@@ -864,32 +790,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 <span className="ltv-sr-only">Loading channels</span>
               </div>
             ) : ytOnly ? (
-              <div className="ltv-offline-card" role="status">
-                <h4>{activeChannel?.name} plays only on YouTube</h4>
-                {externalWatch && sessionStatus !== 'ended' && sessionStatus !== 'error' ? <p className="ltv-yt-note">{externalWindowText(activeChannel?.name)}</p> : <p>Its owner does not allow it to play on other sites.</p>}
-                {windowBlocked ? <p className="ltv-yt-note" role="alert">{WINDOW_BLOCKED_TEXT}</p> : null}
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  {knownLiveId && !(externalWatch && SESSION_ACTIVE.has(sessionStatus)) ? (
-                    <button type="button" className="ltv-action-btn primary" onClick={openYoutubeWindow}>
-                      {externalWatch ? 'Open the YouTube window again' : 'Watch on YouTube and fact-check'}
-                    </button>
-                  ) : null}
-                  <a href={youtubeOnlyWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    Watch on YouTube ↗
-                  </a>
-                </div>
-              </div>
+              renderYoutubeOnlyCard({ activeChannel, externalWatch, sessionStatus, windowBlocked, knownLiveId, openYoutubeWindow, youtubeOnlyWatchUrl })
             ) : hlsDown ? (
-              <div className="ltv-offline-card" role="alert">
-                <h4>{streamError && !hlsHintOffline ? "The stream isn't answering" : `${activeChannel?.name} isn't streaming right now`}</h4>
-                <p>{streamError && !hlsHintOffline ? `${activeChannel?.name}'s official stream did not respond.` : 'The official stream is not available at the moment.'}</p>
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  <a href={activeChannel?.channelUrl || 'https://www.youtube.com'} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    Watch on YouTube ↗
-                  </a>
-                  <button type="button" className="ltv-action-btn" onClick={reloadHls}>Try again</button>
-                </div>
-              </div>
+              renderHlsDownCard({ activeChannel, streamError, hlsHintOffline, reloadHls })
             ) : hlsMode ? (
               <video
                 key={frameKey}
@@ -902,94 +805,17 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 aria-label={`${activeChannel?.name || 'Live TV'} Player`}
               />
             ) : channelCard === 'connecting' ? (
-              <div className="ltv-offline-card" role="status">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" role="img" aria-label="Loading" className="ltv-connecting-icon"><path d="M12 3a9 9 0 1 0 9 9" strokeLinecap="round" /></svg>
-                <p className="ltv-connecting-line">Connecting to {activeChannel?.name}…</p>
-                {connectingLong ? (
-                  <button type="button" className="ltv-action-btn primary" onClick={retryChannel}>Reload feed</button>
-                ) : null}
-              </div>
+              renderConnectingCard({ activeChannel, connectingLong, retryChannel })
             ) : channelCard === 'refused' ? (
-              <div className="ltv-offline-card" role="alert">
-                <h4>Can't play this video here</h4>
-                <p>{playerErrorMessage(refusedCode)}</p>
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  <a href={refusedLiveId ? `https://www.youtube.com/watch?v=${refusedLiveId}` : externalWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    Open on YouTube ↗
-                  </a>
-                </div>
-              </div>
+              renderRefusedCard({ refusedCode, refusedLiveId, externalWatchUrl })
             ) : channelCard === 'unknown' ? (
-              <div className="ltv-offline-card" role="status">
-                <h4>Couldn't check {activeChannel?.name} right now</h4>
-                <p>We could not find out whether it is on air. You can open it on YouTube or try again.</p>
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  <a href={externalWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    Open on YouTube ↗
-                  </a>
-                  <button type="button" className="ltv-action-btn" onClick={retryChannel}>Try again</button>
-                </div>
-              </div>
+              renderUnknownCard({ activeChannel, externalWatchUrl, retryChannel })
             ) : channelCard === 'notlive' ? (
-              <div className="ltv-offline-card" role="status">
-                <h4>No live stream found for {activeChannel?.name}</h4>
-                {latestUpload ? (
-                  <p>Latest upload: “{latestUpload.title}”{latestUpload.duration ? ` · ${latestUpload.duration}` : ''}</p>
-                ) : (
-                  <p>There is no video to play here right now.</p>
-                )}
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  {latestUpload ? (
-                    <button type="button" className="ltv-action-btn primary" onClick={() => handlePlayVideo(latestUpload)}>Play latest video</button>
-                  ) : null}
-                  <a href={externalWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    Open on YouTube ↗
-                  </a>
-                  {latestUpload ? null : (
-                    <button type="button" className="ltv-action-btn" onClick={retryChannel}>Reload</button>
-                  )}
-                </div>
-              </div>
+              renderNotLiveCard({ activeChannel, latestUpload, handlePlayVideo, externalWatchUrl, retryChannel })
             ) : streamError || !embedSrc ? (
-              <div className="ltv-offline-card">
-                <h4>Stream Offline or Protected</h4>
-                <p>
-                  The external broadcast stream for{' '}
-                  {playbackMode === 'archive' ? selectedArchiveItem?.title : activeChannel?.name || 'this channel'}{' '}
-                  is currently unavailable or restricted for direct embedding.
-                </p>
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  <a
-                    href={externalWatchUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ltv-action-btn primary"
-                    style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    Watch on YouTube ↗
-                  </a>
-                  <button
-                    type="button"
-                    className="ltv-action-btn secondary"
-                    onClick={() => {
-                      setStreamError(false);
-                      setReloadKey((k) => k + 1);
-                    }}
-                  >
-                    Retry Broadcast Feed
-                  </button>
-                </div>
-              </div>
+              renderStreamOfflineCard({ playbackMode, selectedArchiveItem, activeChannel, externalWatchUrl, setStreamError, setReloadKey })
             ) : linkBlocked ? (
-              <div className="ltv-offline-card" role="alert">
-                <h4>Can't play this video here</h4>
-                <p>{playerErrorMessage(playerError)}</p>
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
-                  <a href={externalWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    Open on YouTube ↗
-                  </a>
-                </div>
-              </div>
+              renderLinkBlockedCard({ playerError, externalWatchUrl })
             ) : isPlaying ? (
               <iframe
                 key={frameKey}
@@ -1002,21 +828,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 onError={() => setStreamError(true)}
               />
             ) : (
-              <div className="ltv-offline-card">
-                <h4>Playback Paused</h4>
-                <p>Click Play to resume stream.</p>
-                <button
-                  type="button"
-                  className="ltv-action-btn primary"
-                  onClick={() => setIsPlaying(true)}
-                >
-                  Play
-                </button>
-              </div>
+              renderPausedCard({ setIsPlaying })
             )}
             {hlsMode && !hlsDown ? (
               <HlsControls
-                key={frameKey}
+                key={`${frameKey}-controls`}
                 player={hlsPlayer}
                 containerRef={playerContainerRef}
                 muted={isMuted}
@@ -1035,191 +851,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
           </section>
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
-          <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
-            {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
-              {linkId ? 'YT' : activeChannel ? activeChannel.short || activeChannel.name.slice(0, 3) : ''}
-            </span>}
-            <div className="ltv-program-info">
-              <h3 tabIndex={-1} ref={titleRef}>{preChannel ? '\u00a0' : programTitle}</h3>
-              {preChannel ? <>
-                <div className="ltv-np-badges" aria-hidden="true"><span className="ltv-recent-badge"><span className="ltv-recent-dot" /> CURATED FEED</span></div>
-                <p className="ltv-np-line" aria-hidden="true">{'\u00a0'}</p>
-              </> : <>
-              <div className="ltv-np-badges">
-              {playbackMode === 'live' ? (
-                streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? (
-                  <span className="ltv-offline-badge">
-                    <span className="ltv-offline-dot" /> OFFLINE
-                  </span>
-                ) : channelCard ? (
-                  <span className="ltv-recent-badge">
-                    <span className="ltv-recent-dot" /> {channelCard === 'connecting' ? 'CONNECTING' : channelCard === 'unknown' ? "CAN'T CHECK" : channelCard === 'refused' ? "CAN'T PLAY HERE" : 'NO LIVE STREAM FOUND'}
-                  </span>
-                ) : ytOnly ? (
-                  <span className="ltv-recent-badge">
-                    <span className="ltv-recent-dot" /> ON YOUTUBE
-                  </span>
-                ) : (liveSwitchedId || keepCurated) && labelFresh ? (
-                  <span className="ltv-live-badge">
-                    <span className="ltv-live-dot" /> LIVE FEED
-                  </span>
-                ) : (
-                  <span className="ltv-recent-badge">
-                    <span className="ltv-recent-dot" /> CURATED FEED
-                  </span>
-                )
-              ) : playbackMode === 'link' ? (
-                <span className="ltv-video-playback-badge">
-                  <span className="ltv-video-dot" /> YOUTUBE LINK
-                </span>
-              ) : playbackMode === 'video' ? (
-                <span className="ltv-video-playback-badge">
-                  <span className="ltv-video-dot" /> VIDEO PLAYBACK
-                </span>
-              ) : (
-                <span className="ltv-archive-badge">
-                  <span className="ltv-archive-dot" /> ARCHIVE PLAYBACK
-                </span>
-              )}
-              {playbackMode === 'archive' && selectedArchiveItem && (
-                <span className="ltv-archive-pill">
-                  {selectedArchiveItem.duration} &bull; {selectedArchiveItem.date?.split('T')[0]}
-                </span>
-              )}
-              {playbackMode === 'video' && activeVideo && (
-                <span className="ltv-archive-pill">
-                  {[activeVideo.duration, activeVideo.publishedAt?.split('T')[0]].filter(Boolean).join(' • ')}
-                </span>
-              )}
-              {playbackMode === 'live' && (
-                <span className="ltv-viewer-metric">
-                  {activeChannel?.viewers != null
-                    ? `● ${activeChannel.viewers.toLocaleString()} viewers`
-                    : ''}
-                </span>
-              )}
-              </div>
-              <p className="ltv-np-line">
-                {linkId ? (
-                  ['YouTube link', infoNow?.isLive === true ? 'Live' : pastedVideoKind(infoNow) === 'recorded' ? 'Video' : ''].filter(Boolean).join(' · ')
-                ) : playbackMode === 'archive' ? (
-                  <>
-                    Segment: {selectedArchiveItem?.segment || 'General'} &bull; Duration:{' '}
-                    {selectedArchiveItem?.duration || 'Full'} &bull; Date:{' '}
-                    {selectedArchiveItem?.date?.split('T')[0] || ''}
-                  </>
-                ) : (
-                  nowPlayingLine({ mode: playbackMode, channel: activeChannel })
-                )}
-              </p>
-              {hlsMode && activeChannel.sourceCredit ? (
-                <p className="ltv-np-credit">
-                  Source: {/^https?:\/\//i.test(activeChannel.sourceUrl || '')
-                    ? <a href={activeChannel.sourceUrl} target="_blank" rel="noopener noreferrer">{activeChannel.sourceCredit}</a>
-                    : activeChannel.sourceCredit}
-                </p>
-              ) : null}
-              {playbackMode === 'live' && refusedLiveId && liveEmbedUrl ? (
-                <p className="ltv-refused-note" role="status">
-                  {activeChannel?.name}'s live stream can't be played here.{' '}
-                  <a href={`https://www.youtube.com/watch?v=${refusedLiveId}`} target="_blank" rel="noopener noreferrer">Open on YouTube</a>
-                </p>
-              ) : null}
-              {followNote ? <p className="ltv-follow-note" role="status">{followNote}</p> : null}
-              {stoppedPlaying ? <p className="ltv-stopped-note" role="status">This video stopped playing here. End the fact-check to get unused minutes back.</p> : null}
-              {(linkId || playbackMode === 'live') && playerError !== null && !isBlockingPlayerError(playerError) ? (
-                <p className="ltv-np-note" role="status">The player reported a problem with this video.</p>
-              ) : null}
-              {playbackMode === 'archive' && selectedArchiveItem?.topics && (
-                <div className="ltv-topics-wrap">
-                  {selectedArchiveItem.topics.map((t, idx) => (
-                    <span key={idx} className="ltv-topic-tag">
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              )}
-              </>}
-            </div>
-            {preChannel ? (
-              // The buttons a channel that plays in the page shows, as blank buttons of their own size (not focusable).
-              <div className="ltv-player-controls" aria-hidden="true">
-                {['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed'].map((label) => <button type="button" key={label} className="ltv-action-btn" disabled tabIndex={-1}>{label}</button>)}
-              </div>
-            ) : <div className="ltv-player-controls">
-              {playbackMode === 'archive' && (
-                <button
-                  type="button"
-                  className="ltv-action-btn ltv-return-live-btn"
-                  onClick={handleReturnToLive}
-                  title="Return to Live Broadcast stream"
-                >
-                  Return to Live Feed
-                </button>
-              )}
-              {linkId && (
-                <>
-                  <button type="button" className="ltv-action-btn ltv-return-live-btn" onClick={handleBackToChannels} title="Back to the channels">
-                    Back to channels
-                  </button>
-                  <a href={externalWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
-                    Watch on YouTube ↗
-                  </a>
-                </>
-              )}
-              {!linkId && activeChannel ? (
-                <button type="button" className="ltv-action-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
-                  {followed ? 'Following' : 'Follow'}
-                </button>
-              ) : null}
-              {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (
-                <button
-                  type="button"
-                  className="ltv-action-btn primary"
-                  onClick={() => handleOpenDesk(activeChannel.deskId)}
-                  title={`Open mapped ${activeChannel.deskId} desk`}
-                >
-                  Open Desk: {activeChannel.deskId}
-                </button>
-              )}
-              {nothingPlaying || hlsMode ? null : (
-              <>
-              <button
-                type="button"
-                className="ltv-action-btn"
-                onClick={() => setIsPlaying((p) => !p)}
-                title={isPlaying ? 'Pause Playback' : 'Play Stream'}
-              >
-                {isPlaying ? 'Pause' : 'Play'}
-              </button>
-              <button
-                type="button"
-                className="ltv-action-btn"
-                onClick={() => applyMute(!isMuted)}
-                title={isMuted ? 'Unmute Player' : 'Mute Player'}
-              >
-                {isMuted ? 'Unmute' : 'Mute'}
-              </button>
-              <button
-                type="button"
-                className="ltv-action-btn"
-                onClick={toggleFullscreen}
-                title="Fullscreen"
-              >
-                Fullscreen
-              </button>
-              </>
-              )}
-              <button
-                type="button"
-                className="ltv-action-btn"
-                onClick={() => { setPlayerError(null); if (hlsMode) { reloadHls(); return; } setReloadKey((k) => k + 1); if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel(); }}
-                title="Reload Live Feed"
-              >
-                Reload Feed
-              </button>
-            </div>}
-          </div>
+          {renderNowPlaying({
+            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, setPlayerError, reloadHls, setReloadKey, retryChannel,
+          })}
         </div>
 
         {panelLayout ? (
@@ -1258,220 +892,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
         </div>
 
         {/* Lower Section Tabs: the lower area, at its natural height (the page scrolls, liveTv.css) */}
-        <div className="ltv-lower">
-        {/* F61 (F171 B15): real tabs: one tab stop, arrows, Home and End move between them. */}
-        <div className="ltv-deck-tabs" role="tablist" aria-label="Live TV Modules">
-          {tabs.map(([id, label], index, all) => (
-            <button
-              type="button"
-              key={id}
-              id={`ltv-tab-${id}`}
-              role="tab"
-              aria-selected={shownTab === id}
-              aria-controls="ltv-tab-panel"
-              tabIndex={shownTab === id ? 0 : -1}
-              className={`ltv-tab-btn${shownTab === id ? ' active' : ''}`}
-              onClick={() => setActiveTab(id)}
-              onKeyDown={(e) => {
-                const keys = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: all.length - 1 };
-                if (!(e.key in keys)) return;
-                e.preventDefault();
-                const next = all[(keys[e.key] + all.length) % all.length][0];
-                setActiveTab(next);
-                e.currentTarget.parentElement?.querySelector(`#ltv-tab-${next}`)?.focus();
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Tab Content */}
-        <div className="ltv-tab-content" id="ltv-tab-panel" role="tabpanel" aria-labelledby={`ltv-tab-${shownTab}`}>
-          {shownTab === 'schedule' && (
-            <div className="ltv-schedule-list">
-              {scheduleLoading ? (
-                <div className="ltv-loading-spinner">
-                  <span className="ltv-spinner-circle" /> Loading broadcast schedule...
-                </div>
-              ) : scheduleError ? (
-                <div className="ltv-empty-msg">Schedule error: {scheduleError}</div>
-              ) : schedule.length === 0 ? (
-                <div className="ltv-empty-msg">Schedule not published.</div>
-              ) : (
-                schedule.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`ltv-schedule-item${item.isLive ? ' is-live' : ''}`}
-                  >
-                    <div className="ltv-schedule-time">
-                      {item.startTime} &ndash; {item.endTime}
-                    </div>
-                    <div className="ltv-schedule-details">
-                      <h4>
-                        {item.title}
-                        {item.isLive && <span className="ltv-badge-onair">ON AIR</span>}
-                      </h4>
-                      <p>{item.description}</p>
-                    </div>
-                    {item.deskId && (
-                      <button
-                        type="button"
-                        className="ltv-action-btn"
-                        onClick={() => handleOpenDesk(item.deskId)}
-                      >
-                        View Desk &rarr;
-                      </button>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {shownTab === 'videos' && (
-            <div className="ltv-videos-grid">
-              {channelsLoading && !activeChannel ? (
-                // No channel yet, so nothing can be said about its videos (not even that there are none).
-                <div className="ltv-videos-skel" aria-hidden="true" />
-              ) : videosLoading ? (
-                <div className="ltv-loading-spinner">
-                  <span className="ltv-spinner-circle" /> Loading channel videos...
-                </div>
-              ) : videosError ? (
-                <div className="ltv-empty-msg">Videos error: {videosError}</div>
-              ) : videos.length === 0 ? (
-                <div className="ltv-empty-msg">No recent videos available for this channel.</div>
-              ) : (
-                videos.map((vid) => {
-                  const vidId = vid.id || vid.videoId;
-                  const isSelected =
-                    activeVideo &&
-                    (activeVideo.id === vidId || activeVideo.videoId === vidId) &&
-                    playbackMode === 'video';
-                  return (
-                    <div
-                      key={vidId || vid.title}
-                      className={`ltv-video-card${isSelected ? ' is-selected' : ''}`}
-                    >
-                      <div className="ltv-video-card-thumb-wrap">
-                        {vid.thumbnail ? (
-                          <img
-                            src={vid.thumbnail}
-                            alt={vid.title}
-                            className="ltv-video-card-thumb"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="ltv-video-card-thumb-fallback">
-                            <span>{vid.duration || 'VIDEO'}</span>
-                          </div>
-                        )}
-                        {vid.duration ? <span className="ltv-video-card-badge">{vid.duration}</span> : null}
-                      </div>
-                      <div className="ltv-video-card-content">
-                        <h4>{vid.title}</h4>
-                        <div className="ltv-video-card-meta">
-                          {vid.publishedAt ? (
-                            <>
-                              <span>{vid.publishedAt.split('T')[0]}</span>
-                              <span>&bull;</span>
-                            </>
-                          ) : null}
-                          <span>{vid.channelTitle || activeChannel?.name}</span>
-                        </div>
-                        {vid.description && (
-                          <p className="ltv-video-card-desc">{vid.description}</p>
-                        )}
-                        <div className="ltv-player-controls" style={{ marginTop: '8px' }}>
-                          <button
-                            type="button"
-                            className="ltv-action-btn primary"
-                            onClick={() => handlePlayVideo(vid)}
-                          >
-                            Play Video
-                          </button>
-                        </div>
-                    </div>
-                  </div>
-              );
-              })
-            )}
-          </div>
-          )}
-
-          {shownTab === 'archive' && (
-            <div className="ltv-archive-grid">
-              {archiveLoading ? (
-                <div className="ltv-loading-spinner">
-                  <span className="ltv-spinner-circle" /> Loading archived broadcasts...
-                </div>
-              ) : archiveError ? (
-                <div className="ltv-empty-msg">Archive error: {archiveError}</div>
-              ) : archive.length === 0 ? (
-                <div className="ltv-empty-msg">No archived broadcasts.</div>
-              ) : (
-                archive.map((item) => {
-                  const isSelected =
-                    selectedBroadcastId === item.id && playbackMode === 'archive';
-                  return (
-                    <div
-                      key={item.id}
-                      className={`ltv-archive-card${isSelected ? ' is-selected' : ''}`}
-                    >
-                      <div>
-                        <h4>{item.title}</h4>
-                        <div className="ltv-archive-meta">
-                          <span>{item.date.split('T')[0]}</span>
-                          <span>&bull;</span>
-                          <span>{item.duration}</span>
-                          <span>&bull;</span>
-                          <span>{item.segment}</span>
-                        </div>
-                        <p>{item.summary}</p>
-                        {item.topics && (
-                          <div className="ltv-topics-wrap">
-                            {item.topics.map((t, idx) => (
-                              <span key={idx} className="ltv-topic-tag">
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <div className="ltv-player-controls" style={{ marginTop: '8px' }}>
-                        <button
-                          type="button"
-                          className="ltv-action-btn primary"
-                          onClick={() => handlePlayArchive(item)}
-                        >
-                          Play Segment
-                        </button>
-                        {item.deskId && (
-                          <button
-                            type="button"
-                            className="ltv-action-btn"
-                            onClick={() => handleOpenDesk(item.deskId)}
-                          >
-                            Desk
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          )}
-
-          {/* F360/F366: the user's finished fact-check sessions are the "My sessions" tab. The section stays
-              mounted (hidden) while another tab shows, as it was always mounted below the page, so it loads and
-              reloads as before and an open delete question is not lost on a tab change. */}
-          <div hidden={!factCheckOffered || shownTab !== 'sessions'}>
-            <PastSessions userId={factCheck.view?.flag?.userId} enabled={factCheckOffered} sessionStatus={factCheck.view?.session?.status} channels={pastChannels} />
-          </div>
-        </div>
-        </div>
+        {renderLowerTabs({
+          tabs, shownTab, setActiveTab, scheduleLoading, scheduleError, schedule, channelsLoading, activeChannel, videosLoading, videosError, videos, activeVideo, playbackMode, handlePlayVideo, handleOpenDesk, archiveLoading, archiveError, archive, selectedBroadcastId, handlePlayArchive, factCheckOffered, factCheck, pastChannels,
+        })}
       </div>
       </div>
       </div>
