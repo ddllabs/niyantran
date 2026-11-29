@@ -549,10 +549,10 @@ Deno.test('a reply without the topic field is not unusable: its claims are saved
 
 Deno.test('a topic over 200 characters is clipped by code points, an empty or blank one is NULL, control characters go, a non-string is NULL', async () => {
   const cases: [unknown, string | null][] = [
-    ['क'.repeat(250), 'क'.repeat(200)],
+    ['Event 2019 ' + 'क'.repeat(250), 'Event 2019 ' + 'क'.repeat(189)],
     ['', null],
     ['   \n ', null],
-    ['Line one\u0007\nline two', 'Line one line two'],
+    ['Line one\u0007\nBalakot two', 'Line one Balakot two'],
     [5, null],
     [null, null],
   ];
@@ -567,10 +567,13 @@ Deno.test('a topic over 200 characters is clipped by code points, an empty or bl
 
 Deno.test('a held claim resolved by a turn takes the turn topic, or keeps its own when the turn has none', async () => {
   for (
-    const [turnTopic, expected] of [['New topic', 'New topic'], ['', 'Old topic'], [undefined, 'Old topic']] as const
+    const [turnTopic, expected] of [['New Balakot topic', 'New Balakot topic'], ['', 'Old Balakot topic'], [
+      undefined,
+      'Old Balakot topic',
+    ]] as const
   ) {
     const h = harness();
-    const held = h.store.add({ claim_en: 'He built the dam.', status: 'needs_context', topic: 'Old topic' });
+    const held = h.store.add({ claim_en: 'He built the dam.', status: 'needs_context', topic: 'Old Balakot topic' });
     respond(h, [modelClaim({ claim_en: 'Rajesh Kumar built the Tehri dam.', resolves_id: held.id })], [], turnTopic);
     await run(h);
     assertEquals(h.store.rows[0].topic, expected, String(turnTopic));
@@ -597,12 +600,12 @@ Deno.test('the server topic replaces an older "current topic" entry, and the led
     { name: 'Current Topic', kind: 'topic', note: 'old subject' },
     ...Array.from({ length: 29 }, (_, i) => ({ name: `P${i}`, kind: 'person', note: 'n' })),
   ];
-  respond(h, [], [{ name: 'current topic', kind: 'topic', note: 'what the model wrote' }], 'New subject');
+  respond(h, [], [{ name: 'current topic', kind: 'topic', note: 'what the model wrote' }], 'New Balakot subject');
   const { json } = await run(h, { ledger: { entries } });
   const topics = json.ledger.entries.filter((e: { name: string }) => e.name.toLowerCase() === 'current topic');
-  assertEquals(topics, [{ name: 'current topic', kind: 'topic', note: 'New subject' }]);
+  assertEquals(topics, [{ name: 'current topic', kind: 'topic', note: 'New Balakot subject' }]);
   assertEquals(json.ledger.entries.length <= 30, true);
-  assertEquals(json.ledger.entries.at(-1).note, 'New subject');
+  assertEquals(json.ledger.entries.at(-1).note, 'New Balakot subject');
 });
 
 // ---- the already-extracted list --------------------------------------------------------------------
@@ -772,9 +775,9 @@ Deno.test('a range turn whose stored pieces carry no position starts with an emp
 
 Deno.test('a range turn stores its topic on its shared claims', async () => {
   const h = harness();
-  respond(h, [rangeClaim()], [], 'RBI repo rate decision');
+  respond(h, [rangeClaim()], [], 'Decision on the RBI repo rate');
   await run(h, rangeTurn);
-  assertEquals(h.store.rows.map((r) => [r.shared, r.topic]), [[true, 'RBI repo rate decision']]);
+  assertEquals(h.store.rows.map((r) => [r.shared, r.topic]), [[true, 'Decision on the RBI repo rate']]);
 });
 
 // ---- review fixes ----------------------------------------------------------------------------------
@@ -803,4 +806,144 @@ Deno.test('the extract answer never contains the stored topic in its claims', as
   assertEquals(h.store.rows[0].topic, 'SECRET-TOPIC-VALUE about the 2019 event');
   assertEquals(JSON.stringify(json.claims).includes('SECRET-TOPIC-VALUE'), false);
   assertEquals('topic' in json.claims[0], false);
+});
+
+// ---- a topic must name something ---------------------------------------------------------------------
+
+const VAGUE = 'Speaker recalling tactical timing and reports received during an airstrike or military operation.';
+const NAMED = 'Narendra Modi discussing the 2019 Balakot air strike in a News Nation interview.';
+
+Deno.test('a vague topic is stored as NULL, never reaches the ledger, and the model\'s own "current topic" entry is dropped', async () => {
+  const h = harness();
+  respond(
+    h,
+    [modelClaim()],
+    [
+      { name: 'Current Topic', kind: 'topic', note: VAGUE },
+      { name: 'Home Minister', kind: 'person', note: 'speaker' },
+    ],
+    VAGUE,
+  );
+  const { json } = await run(h);
+  assertEquals(h.store.rows.map((r) => r.topic), [null]);
+  assertEquals(json.ledger.entries, [{ name: 'Home Minister', kind: 'person', note: 'speaker' }]);
+});
+
+Deno.test('with no topic, a model "current topic" entry is dropped even when the reply has no topic field', async () => {
+  const h = harness();
+  respond(h, [], [{ name: 'current topic', kind: 'topic', note: VAGUE }]);
+  const { json } = await run(h);
+  assertEquals(json.ledger.entries, []);
+});
+
+Deno.test('with a named topic on a range turn, the model\'s "current topic" entry survives (the server adds none there)', async () => {
+  const h = harness();
+  respond(h, [rangeClaim()], [{ name: 'current topic', kind: 'topic', note: 'the model wording' }], NAMED);
+  const { json } = await run(h, rangeTurn);
+  assertEquals(json.ledger.entries, [{ name: 'current topic', kind: 'topic', note: 'the model wording' }]);
+});
+
+Deno.test('on a text turn the server line is the "current topic" entry that ends up in the ledger', async () => {
+  const h = harness();
+  respond(h, [modelClaim()], [{ name: 'current topic', kind: 'topic', note: 'older wording' }], NAMED);
+  const { json } = await run(h);
+  assertEquals(h.store.rows.map((r) => r.topic), [NAMED]);
+  assertEquals(json.ledger.entries, [{ name: 'current topic', kind: 'topic', note: NAMED }]);
+});
+
+Deno.test('the model entry is dropped however its name is spaced or cased when the turn has no topic', async () => {
+  const h = harness();
+  respond(h, [], [
+    { name: 'Current  Topic', kind: 'topic', note: VAGUE },
+    { name: 'current\ntopic', kind: 'topic', note: VAGUE },
+    { name: '  CURRENT TOPIC\u0007 ', kind: 'topic', note: VAGUE },
+    { name: 'Other', kind: 'person', note: 'kept' },
+  ], VAGUE);
+  const { json } = await run(h);
+  assertEquals(json.ledger.entries, [{ name: 'Other', kind: 'person', note: 'kept' }]);
+});
+
+Deno.test('a browser ledger that already holds a named "current topic" keeps it across a turn whose topic is vague', async () => {
+  const h = harness();
+  const entry = { name: 'current topic', kind: 'topic', note: NAMED };
+  respond(h, [modelClaim()], [{ name: 'current topic', kind: 'topic', note: VAGUE }], VAGUE);
+  const { json } = await run(h, { ledger: { entries: [entry] } });
+  assertEquals(json.ledger.entries, [entry]);
+});
+
+const generic = 'The scheduled time for the operation was approximately 2:55.';
+
+Deno.test('with no topic a claim that leans on a generic reference is saved needs_context, not pending', async () => {
+  const h = harness();
+  respond(h, [modelClaim({ claim_en: generic })], [], VAGUE);
+  const { json } = await run(h);
+  assertEquals(json.claims.map((c: { status: string }) => c.status), ['needs_context']);
+  assertEquals(h.store.rows.map((r) => r.status), ['needs_context']);
+});
+
+Deno.test('with a named topic the same generic sentence stays pending', async () => {
+  const h = harness();
+  respond(h, [modelClaim({ claim_en: generic })], [], NAMED);
+  const { json } = await run(h);
+  assertEquals(json.claims.map((c: { status: string }) => c.status), ['pending']);
+});
+
+Deno.test('a demonstrative reference is held whatever the topic', async () => {
+  for (const topic of [NAMED, VAGUE, undefined]) {
+    const h = harness();
+    respond(
+      h,
+      [modelClaim({ claim_en: 'Disruptions originated from that location in Pakistan.' })],
+      [],
+      topic,
+    );
+    const { json } = await run(h);
+    assertEquals(json.claims.map((c: { status: string }) => c.status), ['needs_context'], String(topic));
+  }
+});
+
+Deno.test('a claim that was already needs_context, or not checkable, is not changed by the reference rule', async () => {
+  const h = harness();
+  respond(h, [
+    modelClaim({ claim_en: 'The operation was bold.', kind: 'opinion' }),
+    modelClaim({ claim_en: 'The operation began at dawn.', needs_context: true }),
+  ]);
+  const { json } = await run(h);
+  assertEquals(json.claims.map((c: { status: string }) => c.status), ['not_checkable', 'needs_context']);
+});
+
+Deno.test('a held claim whose resolution still leans on a reference stays held and is not returned', async () => {
+  const h = harness();
+  const held = h.store.add({ claim_en: 'He ordered it.', status: 'needs_context' });
+  respond(h, [modelClaim({ claim_en: 'He ordered the operation.', resolves_id: held.id })], [], VAGUE);
+  const { json } = await run(h);
+  assertEquals(json.claims, []);
+  assertEquals(h.store.rows[0].status, 'needs_context');
+  assertEquals(h.store.rows[0].claim_en, 'He ordered it.');
+  // with a named topic the same resolution is accepted
+  const ok = harness();
+  const held2 = ok.store.add({ claim_en: 'He ordered it.', status: 'needs_context' });
+  respond(ok, [modelClaim({ claim_en: 'He ordered the operation.', resolves_id: held2.id })], [], NAMED);
+  const second = await run(ok);
+  assertEquals(second.json.claims.map((c: { status: string }) => c.status), ['pending']);
+});
+
+Deno.test('a range turn whose claim is held by the reference rule is stored shared and needs_context', async () => {
+  const h = harness();
+  respond(h, [rangeClaim({ claim_en: 'Movement for the military operation began at 1:30.' })], [], VAGUE);
+  await run(h, rangeTurn);
+  assertEquals(h.store.rows.map((r) => [r.shared, r.status]), [[true, 'needs_context']]);
+});
+
+Deno.test('a retried turn whose first run held a claim by the rule gets that row back with its status', async () => {
+  const h = harness();
+  respond(h, [modelClaim({ claim_en: generic })], [], VAGUE);
+  const first = await run(h);
+  const retry = await run(h);
+  assertEquals(first.json.claims.map((c: { status: string }) => c.status), ['needs_context']);
+  assertEquals(retry.json.claims.map((c: { id: string; status: string }) => [c.id, c.status]), [[
+    first.json.claims[0].id,
+    'needs_context',
+  ]]);
+  assertEquals(h.store.rows.length, 1);
 });

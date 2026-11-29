@@ -1,6 +1,15 @@
 import { ApiError, sessionNotFound, sqlError } from './apiError.ts';
 import { log } from '../_shared/logging.ts';
-import { attribution, clip, clipEnd, isPlaceholderClaimant, mapStatus, normaliseClaim } from './claimText.ts';
+import {
+  attribution,
+  clip,
+  clipEnd,
+  isPlaceholderClaimant,
+  leansOnReference,
+  mapStatus,
+  normaliseClaim,
+  topicNamesSomething,
+} from './claimText.ts';
 import { type Ledger, ledgerFromInput, mergeLedger } from './ledger.ts';
 import { chatJson } from './modelCall.ts';
 import { EXTRACTION_MODEL } from './models.ts';
@@ -281,9 +290,12 @@ export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
   // Unusable output saves nothing and is not an error the browser should retry: no claims this turn, the
   // ledger as it was sent. (A provider failure or timeout was thrown above as a 502.)
   if (!isObject(content) || !Array.isArray(content.claims)) return { claims: [], ledger };
-  const updates = Array.isArray(content.ledger_updates) ? content.ledger_updates : [];
+  const modelUpdates = Array.isArray(content.ledger_updates) ? content.ledger_updates : [];
   // A reply without the topic (or with an empty one) is still usable: its claims are saved with no topic.
-  const turnTopic = typeof content.topic === 'string' ? clip(content.topic, TOPIC_CHARS) || null : null;
+  // A topic that names nothing ("a military operation") cannot stand in for a name, so it counts as no topic:
+  // it is not stored, not written to the ledger and not sent to the checker.
+  const clipped = typeof content.topic === 'string' ? clip(content.topic, TOPIC_CHARS) || null : null;
+  const turnTopic = topicNamesSomething(clipped) ? clipped : null;
 
   // Every saved claim of the session, whatever its status, counts for de-duplication.
   // A duplicate of a claim saved from THIS SAME turn (same spoken_at) is a retry whose first response was
@@ -302,7 +314,9 @@ export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
       const q = normaliseWords(claim.quote);
       if (!q || !` ${turnWords} `.includes(` ${q} `)) continue;
     }
-    const status = mapStatus(claim);
+    // A claim that leans on a reference only the speech explains is held, whatever the model said.
+    const mapped = mapStatus(claim);
+    const status = mapped === 'pending' && leansOnReference(claim.claim_en, turnTopic) ? 'needs_context' : mapped;
     const key = normaliseClaim(claim.claim_en);
     const target = claim.resolves_id ? heldById.get(claim.resolves_id) : undefined;
     if (target && !used.has(target.id)) {
@@ -374,6 +388,13 @@ export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
     });
   }
   log('factcheck.extract', { session_id: sessionId, claims: claims.length, held: held.length });
+  // With no topic this turn, the model's own "current topic" entry is dropped, so a vague line cannot become the
+  // next turn's topic.
+  const updates = turnTopic
+    ? modelUpdates
+    : modelUpdates.filter((u) =>
+      !(isObject(u) && typeof u.name === 'string' && clip(u.name, 100).toLowerCase() === TOPIC_ENTRY)
+    );
   const merged = mergeLedger(ledger, updates);
   // On a text turn the browser carries the ledger, so the server writes the topic into it itself: the next
   // turn sees it whether or not the model recorded it. (A range turn's topic lives on the saved claims.)

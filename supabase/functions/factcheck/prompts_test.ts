@@ -32,11 +32,11 @@ Deno.test('the extraction prompt carries the plan wording: the D7 exception, the
   );
   assertStringIncludes(
     EXTRACT_SYSTEM,
-    '3. topic: ONE English line of at most 25 words saying what this part of the programme is about, specific enough to search for: the event, scheme, case or subject, its date or year when the speech, the title in <seed> or the ledger establishes it, and who is speaking. Carry the topic of earlier turns forward (the ledger holds it as kind topic, name "current topic") until the subject really changes. You may name a well-known event that the speech and the title plainly identify even when its name is not spoken; never guess: when the subject is not clear, return an empty string. Record the topic in ledger_updates too, as {name: "current topic", kind: "topic", note: the same line}.',
+    '3. topic: ONE English line of at most 25 words saying what this part of the programme is about, specific enough to search for: the event, scheme, case or subject, its date or year when the speech, the title in <seed> or the ledger establishes it, and who is speaking. Carry the topic of earlier turns forward (the ledger holds it as kind topic, name "current topic") until the subject really changes. You may name a well-known event that the speech and the title plainly identify even when its name is not spoken; never guess: when the subject is not clear, return an empty string. A description that names nothing ("a military operation", "an incident", "a speech by a leader") is not a topic: return an empty string instead. Record the topic in ledger_updates too, as {name: "current topic", kind: "topic", note: the same line}.',
   );
   assertStringIncludes(
     EXTRACT_SYSTEM,
-    'SELF-CONTAINED CHECK. Before returning, re-read every claim_en with checkable true as if you had never seen the transcript. If it still leans on a reference only the transcript explains ("that location", "this place", "the operation", "the strike", "this scheme", "that year", "there", "the site shown"), replace the reference with the name from the topic, the ledger or earlier turns. If you cannot name it, set needs_context true.',
+    'SELF-CONTAINED CHECK. Before returning, re-read every claim_en with checkable true as if you had never seen the transcript. If it still leans on a reference only the transcript explains ("that location", "this place", "the operation", "the strike", "this scheme", "that year", "there", "the site shown"), replace the reference with the name from the topic, the ledger or earlier turns. A generic description ("the operation", "the military operation", "the incident", "the speaker") is not a name. If you cannot name it, set needs_context true.',
   );
   assertStringIncludes(
     EXTRACT_SYSTEM,
