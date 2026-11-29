@@ -348,6 +348,8 @@ export interface UserFileIngestDb {
   recordCallLog(log: Record<string, unknown>): Promise<void>;
   /** F415: renews the job's lease and credit hold while a step runs; refused once another worker holds the job. */
   heartbeat?(jobId: string, workerId: string): Promise<void>;
+  /** F434: pauses the job at a slice's end: records the step, releases the lease, and marks it so resuming adds no attempt. */
+  checkpoint?(jobId: string, workerId: string, patch: UserFileAdvancePatch): Promise<void>;
   getOcrPages?(fileId: string): Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?(fileId: string, pages: UserFileOcrPageCheckpoint[]): Promise<void>;
   updateFileIndexStatus?(fileId: string, status: UserFileIndexStatus, error?: string | null): Promise<void>;
