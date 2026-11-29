@@ -215,3 +215,25 @@ describe('sessionExportText with transcript lines (F427)', () => {
     expect(at(winter)).toMatch(/Time: 07:00:00 (EST|GMT-5)/);
   });
 });
+
+describe('sessionExportText: stretch heard', () => {
+  const lines = Array.from({ length: 21 }, (_, i) => ({ seq: i + 1, text: 'a', videoS: i === 0 ? 17.6 : i === 20 ? 221.2 : 17.6 + i * 10 }));
+  const stretch = 'Stretch heard (approximate): 0:17 to 3:51';
+  it('prints under the minutes line', () => {
+    const t = sessionExportText({ title: 'DD News', date: '2026-11-19', minutes: 5, items: [], timeZone: 'UTC', lines, kind: 'recorded' }).split('\n');
+    expect(t.slice(0, 5)).toEqual(['Fact-check: DD News', 'Date: 2026-11-19', 'Minutes used: 5', stretch, 'Claims: 0']);
+  });
+  it('prints under the date when there is no minutes line', () => {
+    const t = sessionExportText({ title: 'DD News', date: '2026-11-19', items: [], timeZone: 'UTC', lines, kind: 'recorded' }).split('\n');
+    expect(t.slice(0, 4)).toEqual(['Fact-check: DD News', 'Date: 2026-11-19', stretch, 'Claims: 0']);
+  });
+  it('prints nothing for a session without timed lines', () => {
+    const t = sessionExportText({ date: '2026-11-19', minutes: 5, items: [], timeZone: 'UTC', lines: [{ seq: 1, text: 'a' }], kind: 'recorded' });
+    expect(t).not.toContain('Stretch heard');
+    expect(sessionExportText({ items: [] })).not.toContain('Stretch heard');
+  });
+  it('a live session prints clock times and the zone', () => {
+    const t = sessionExportText({ minutes: 1, items: [], timeZone: 'Asia/Kolkata', lines: [{ seq: 1, text: 'a', atMs: Date.UTC(2026, 10, 29, 9, 2, 5) }], kind: 'live' });
+    expect(t).toContain('Stretch heard (approximate): 14:32:05 to 14:32:15 IST\n');
+  });
+});

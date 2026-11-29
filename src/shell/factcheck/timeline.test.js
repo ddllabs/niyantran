@@ -1,7 +1,7 @@
 // F427 (T3): the pure time formatters, claim-to-line lookup and SubRip builder. Time zones are always passed in.
 import { describe, expect, it } from 'vitest';
 import {
-  buildSrt, claimLineIndex, claimTime, excerptFor, formatClockTime, formatVideoTime, isSessionTime, lineTime, quoteRange, srtFileName, zoneLabel,
+  buildSrt, claimLineIndex, claimTime, excerptFor, formatClockTime, formatVideoTime, isSessionTime, lineTime, quoteRange, srtFileName, stretchHeard, zoneLabel,
 } from './timeline.js';
 
 const IST = 'Asia/Kolkata';
@@ -321,5 +321,57 @@ describe('srtFileName', () => {
   });
   it('cleans a hostile title', () => {
     expect(srtFileName({ title: '../a\n.srt', date: '2026-11-29' })).toMatch(/^transcript-[^/\\.]+-2026-11-29\.srt$/);
+  });
+});
+
+describe('stretchHeard', () => {
+  const at = (...secs) => secs.map((videoS, i) => ({ seq: i + 1, text: 't', videoS }));
+  it('worked example: one range from the first line to the last plus 10 s', () => {
+    const lines = at(17.6, 28.8, 40.1, 50.0, 61.3, 72.2, 83.9, 94.4, 105.0, 116.1, 127.7, 138.2, 149.9, 160.3, 171.5, 182.8, 193.0, 204.4, 211.0, 221.2);
+    expect(stretchHeard(lines, { kind: 'recorded' })).toBe('0:17 to 3:51');
+  });
+  it('worked example: a forward skip of more than 60 s gives two ranges', () => {
+    expect(stretchHeard(at(6.2, 14.4, 25.5, 34.8, 45.0, 57.2, 69.1, 313.5, 323.2), { kind: 'recorded' })).toBe('0:06 to 1:19, 5:13 to 5:33');
+  });
+  it('a gap of 36 s does not split', () => {
+    expect(stretchHeard(at(10, 46), { kind: 'recorded' })).toBe('0:10 to 0:56');
+  });
+  it('a rewind of more than 5 s starts a new range and overlapping ranges are merged', () => {
+    expect(stretchHeard(at(100, 110, 120, 90, 100, 105), { kind: 'recorded' })).toBe('1:30 to 2:10');
+  });
+  it('a rewind of more than 5 s whose ranges do not overlap stays two ranges, sorted by start', () => {
+    expect(stretchHeard(at(300, 310, 20, 30), { kind: 'recorded' })).toBe('0:20 to 0:40, 5:00 to 5:20');
+  });
+  it('a rewind of 3 s does not split', () => {
+    expect(stretchHeard(at(100, 110, 107), { kind: 'recorded' })).toBe('1:40 to 2:00');
+  });
+  it('ignores lines with no video time (no fall back to session time)', () => {
+    const lines = [{ seq: 1, text: 'a', startMs: 500000 }, { seq: 2, text: 'b', videoS: 30 }, { seq: 3, text: 'c', videoS: null }, { seq: 4, text: 'd', videoS: 40 }];
+    expect(stretchHeard(lines, { kind: 'recorded' })).toBe('0:30 to 0:50');
+  });
+  it("is '' for a recorded session with no timed line, no lines, or no argument", () => {
+    expect(stretchHeard([{ seq: 1, text: 'a', startMs: 1000 }], { kind: 'recorded' })).toBe('');
+    expect(stretchHeard([], { kind: 'recorded' })).toBe('');
+    expect(stretchHeard()).toBe('');
+  });
+  it('a gap of exactly 60 s does not split, 61 s does', () => {
+    expect(stretchHeard(at(10, 70), { kind: 'recorded' })).toBe('0:10 to 1:20');
+    expect(stretchHeard(at(10, 71), { kind: 'recorded' })).toBe('0:10 to 0:20, 1:11 to 1:21');
+  });
+  it('a rewind of exactly 5 s and of 6 s print the same stretch (a split that overlaps is merged back)', () => {
+    expect(stretchHeard(at(100, 95), { kind: 'recorded' })).toBe('1:35 to 1:50');
+    expect(stretchHeard(at(100, 94), { kind: 'recorded' })).toBe('1:34 to 1:50');
+  });
+  it('live: lines out of order still give an earliest-to-latest range, zone from the earliest', () => {
+    const lines = [{ seq: 2, text: 'b', atMs: T0 + 600000 }, { seq: 1, text: 'a', atMs: T0 }, { seq: 3, text: 'c', atMs: T0 + 300000 }];
+    expect(stretchHeard(lines, { kind: 'live', timeZone: IST })).toBe('14:32:05 to 14:42:15 IST');
+  });
+  it('live: one range of clock times with the zone', () => {
+    const lines = [{ seq: 1, text: 'a', atMs: T0 }, { seq: 2, text: 'b', atMs: T0 + 600000 }];
+    expect(stretchHeard(lines, { kind: 'live', timeZone: IST })).toBe('14:32:05 to 14:42:15 IST');
+  });
+  it("live: lines without atMs are ignored, and '' when none has one", () => {
+    expect(stretchHeard([{ seq: 1, text: 'a', videoS: 5 }], { kind: 'live', timeZone: IST })).toBe('');
+    expect(stretchHeard([{ seq: 1, text: 'a' }, { seq: 2, text: 'b', atMs: T0 }], { kind: 'live', timeZone: IST })).toBe('14:32:05 to 14:32:15 IST');
   });
 });

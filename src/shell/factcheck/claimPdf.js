@@ -11,7 +11,7 @@ import { PDFDocument, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
 import { FILTER_KEYS } from './claimFilter.js';
 import { VERDICTS, claimBadge, formatClock, safeSourceUrl } from './factCheckText.js';
 import { AUTOMATED_LINE, claimContext } from './claimExport.js';
-import { isSessionTime, lineTime, zoneLabel } from './timeline.js';
+import { isSessionTime, lineTime, stretchHeard, zoneLabel } from './timeline.js';
 import { cleanLine, dateStamp, transcriptFileName } from './transcriptTools.js';
 
 const PAGE = { w: 595.28, h: 841.89 };
@@ -317,6 +317,8 @@ export async function sessionPdfBytes({
   const day = dateStamp(date, timeZone);
   if (day) await block(`Date: ${day}`);
   if (typeof minutes === 'number' && Number.isFinite(minutes)) await block(`Minutes checked: ${minutes}`);
+  const heard = stretchHeard(transcript, { kind, timeZone });
+  if (heard) await block(`Stretch heard (approximate): ${heard}`);
   const counts = Object.fromEntries(FILTER_KEYS.map((k) => [k, 0]));
   let other = 0;
   for (const { claim, shown } of items) {

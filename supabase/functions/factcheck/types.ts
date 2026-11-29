@@ -50,6 +50,10 @@ export interface ClaimRow {
   supersedes?: string | null;
   /** True for a claim extracted from stored pieces of a shareable session. */
   shared?: boolean;
+  /** Where in the video the claim was made, in seconds; null or absent when unknown. */
+  position_s?: number | null;
+  /** What the programme was about when the claim was made (one line, at most 200 characters); null for older claims and unclear turns. */
+  topic: string | null;
 }
 
 export interface ClaimInsert {
@@ -67,6 +71,7 @@ export interface ClaimInsert {
   reported_by: string | null;
   kind: ClaimKind;
   status: ClaimStatus;
+  topic?: string | null;
 }
 
 export interface HeldPatch {
@@ -75,6 +80,7 @@ export interface HeldPatch {
   reported_by: string | null;
   kind: ClaimKind;
   status: ClaimStatus;
+  topic: string | null;
 }
 
 export interface CheckResult {
@@ -90,7 +96,7 @@ export interface CheckResult {
 /** The claim table, every call scoped to a user and a session. */
 export interface ClaimStore {
   session(userId: string, sessionId: string): Promise<SessionRow | null>;
-  /** The session's claims, newest first. */
+  /** The session's claims, newest first: by spoken_at, then id, so the order is total. */
   claims(userId: string, sessionId: string, limit: number): Promise<ClaimRow[]>;
   insertClaims(rows: ClaimInsert[]): Promise<ClaimRow[]>;
   /** Updates a claim only while it is still needs_context. Null when it no longer is. */

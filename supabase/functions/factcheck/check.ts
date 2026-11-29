@@ -153,12 +153,17 @@ export async function verdictFor(
         reportedBy: p.claim.reported_by,
         channel: channelName(p.session.channel_id),
         kind: p.session.video_kind,
+        topic: p.claim.topic ?? null,
       }),
       maxTokens: 700,
       // The call is logged as an error row ("unusable: <code>") when the reply cannot be saved, not as a success.
       unusable: (payload, reply) => replyFailure(reply, parseSources(payload).length),
       // No provider block: perplexity/sonar returns 404 under require_parameters (live probe 2026-11-16),
-      // and data_collection: 'deny' for it was not probed. The claim text sent is already public speech.
+      // and data_collection: 'deny' for it was not probed, so no data-collection setting applies to this model. It
+      // has always received the claim, the claimant, who reported it and the channel name. It now also receives one
+      // line a model wrote (the topic), which can draw on the video title, the ledger and the transcript (on a
+      // private session the browser supplies the first two), and under D7 the claim itself can carry the
+      // subject's name from that line.
     });
     const parsed = text === null ? undefined : parseVerdict(text);
     const sources = parseSources(payload);

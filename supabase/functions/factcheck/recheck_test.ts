@@ -557,3 +557,30 @@ Deno.test('F351: a re-check whose first reply is unreadable asks again, makes tw
   assertEquals(calls(h, 'factcheck_recheck_charge').length, 1);
   assertEquals(h.logRows.map((r) => r.error_message ?? null), ['unusable: no_label', null]);
 });
+
+Deno.test('recheck sends the topic stored on the new row, as a check does', async () => {
+  const h = setup();
+  newRow(h).topic = 'Modi on the 2019 Balakot air strike';
+  const res = await handleFactcheck(req(), h.deps);
+  assertEquals(res.status, 200);
+  const user = (h.fetches[0].body as { messages: { content: string }[] }).messages[1].content;
+  assertEquals(
+    user.includes('\nTopic of the programme: Modi on the 2019 Balakot air strike\n</context>'),
+    true,
+  );
+});
+
+Deno.test('recheck of a claim with no topic sends one context line', async () => {
+  const h = setup();
+  await handleFactcheck(req(), h.deps);
+  const user = (h.fetches[0].body as { messages: { content: string }[] }).messages[1].content;
+  assertEquals(user.includes('Topic of the programme'), false);
+});
+
+Deno.test('the recheck answer never contains the stored topic', async () => {
+  const h = setup();
+  newRow(h).topic = 'SECRET-TOPIC-VALUE about the 2019 event';
+  const res = await handleFactcheck(req(), h.deps);
+  assertEquals(res.status, 200);
+  assertEquals(JSON.stringify(await res.json()).includes('SECRET-TOPIC-VALUE'), false);
+});

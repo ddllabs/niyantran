@@ -122,9 +122,11 @@ export function chatPayload(content: unknown, extra: Record<string, unknown> = {
 export const checkReply = (label: string, reason: string, extra: Record<string, unknown> = {}) =>
   chatPayload(`LABEL: ${label}\nREASON: ${reason}`, extra);
 
-export const extraction = (claims: unknown[] = [], ledger_updates: unknown[] = []) => ({
+/** A model reply; `topic` is left out unless given, as an older reply would lack it. */
+export const extraction = (claims: unknown[] = [], ledger_updates: unknown[] = [], topic?: unknown) => ({
   claims,
   ledger_updates,
+  ...(topic === undefined ? {} : { topic }),
 });
 
 export const modelClaim = (o: Record<string, unknown> = {}) => ({
@@ -176,6 +178,7 @@ export class MemStore implements ClaimStore {
       sources: [],
       checked_at: null,
       spoken_at: '2026-11-16T09:00:00.000Z',
+      topic: null,
       ...o,
     };
     this.rows.push(row);
@@ -190,7 +193,10 @@ export class MemStore implements ClaimStore {
   async claims(userId: string, sessionId: string, limit: number) {
     this.ops.push('claims');
     this.scopes.push({ op: 'claims', userId, sessionId });
-    return this.rows.filter((r) => r.session_id === sessionId && r.user_id === userId).slice(-limit).reverse();
+    // The real store's order: spoken_at descending, then id descending.
+    return this.rows.filter((r) => r.session_id === sessionId && r.user_id === userId)
+      .sort((a, b) => Date.parse(b.spoken_at) - Date.parse(a.spoken_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+      .slice(0, limit);
   }
   // deno-lint-ignore require-await
   async insertClaims(rows: ClaimInsert[]) {
@@ -199,7 +205,15 @@ export class MemStore implements ClaimStore {
     const out: ClaimRow[] = [];
     for (const r of rows) {
       this.insertedCount++;
-      const row: ClaimRow = { ...r, id: this.id(), verdict: null, reason: null, sources: [], checked_at: null };
+      const row: ClaimRow = {
+        ...r,
+        id: this.id(),
+        verdict: null,
+        reason: null,
+        sources: [],
+        checked_at: null,
+        topic: r.topic ?? null,
+      };
       this.rows.push(row);
       out.push(row);
     }
