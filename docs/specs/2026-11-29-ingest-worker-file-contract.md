@@ -1,7 +1,7 @@
-# Private-file indexing works end to end: the worker fits main's schema (F438), holds cover a PDF's pages (F439), and only readable files are uploaded (F440)
+# Private-file indexing works end to end: the worker fits main's schema (F451), holds cover a PDF's pages (F452), and only readable files are uploaded (F453)
 
 > **Status: Living (2026-11-29).** Found by the staged indexing test on NTER on 2026-11-29, which the developer
-> asked for with "turn indexing on". F439 and F440 added the same day at the developer's request ("Fix the open issues
+> asked for with "turn indexing on". F452 and F453 added the same day at the developer's request ("Fix the open issues
 > first"; "If something can't be indexed, OCR'd, and embedded, there is no point in allowing the upload"). Not yet
 > merged or applied.
 
@@ -55,7 +55,7 @@ mismatches:
 - **Access.** RLS is on with no policy, and only `service_role` has grants.
 - **Retention.** Pages are kept after indexing, so a re-index does not pay for OCR again.
 
-### F439: the hold covers a PDF's real pages (migration `20261129230000_file_manager_page_holds.sql`)
+### F452: the hold covers a PDF's real pages (migration `20261129230000_file_manager_page_holds.sql`)
 
 - **Before:** for a PDF whose page count is unknown, enqueue holds `ceil(size / 60000)` pages at 40 credits a page. The
   120-page test PDF (98 KB) was held at 80 credits against about 4,600 of OCR; settle charges in full.
@@ -68,7 +68,7 @@ mismatches:
   slice) and calls it before the first OCR call. The claimed job's `page_count` is `total_pages`, so OCR stops at the
   last page. A count that cannot be made, or a database without the function (`PGRST202`), leaves the job as before.
 
-### F440: only files the worker can read are uploaded (migration `20261129220000_file_manager_indexable_uploads.sql`)
+### F453: only files the worker can read are uploaded (migration `20261129220000_file_manager_indexable_uploads.sql`)
 
 - **Before:** no limit anywhere: the bucket's `allowed_mime_types` is empty, `user_file_prepare_upload` took any name
   and stored the type the browser declared, and the website accepted any file. NTER holds one `.html` file.
@@ -104,20 +104,20 @@ mismatches:
   - each job is charged once, at the reported cost;
   - a question about a file is answered with a citation.
 
-- **F439 / F440 fixtures:** `file_manager_page_holds.sql` (120 pages raise the hold to 4,800 credits; a smaller count
+- **F452 / F453 fixtures:** `file_manager_page_holds.sql` (120 pages raise the hold to 4,800 credits; a smaller count
   leaves it; a balance of 500 fails the job before OCR with the hold released and the balance untouched, and a later
   settle charges nothing; fencing and grants) and `file_manager_indexable_uploads.sql` (the eight types are accepted
   with canonical types; png, html, no extension, zip, pptx and doc are refused and nothing is stored; still
   `SECURITY DEFINER`). Each fails without its migration. All file-manager and `user_files_*` fixtures pass through
   `20261129230000`.
-- **F439 Deno tests:** the step counts and reserves before the first OCR call and reads exactly the counted pages; a
+- **F452 Deno tests:** the step counts and reserves before the first OCR call and reads exactly the counted pages; a
   refused reservation reads and settles nothing; a known or resumed count is not counted again; the adapter's
   `reservePages` and `total_pages`; `pdfPages_test.ts` (7 pages with and without object streams, null for non-PDF and for
-  a failed fetch). The four behaviour tests fail against the F438 code. All 2,072 Deno tests pass.
+  a failed fetch). The four behaviour tests fail against the F451 code. All 2,072 Deno tests pass.
 
 ## Exclusions
 
 - **The estimate shown before indexing.** The website's pop-up and enqueue's first hold still guess from the size; the
-  worker corrects the hold before any cost (F439). Showing the real page count in the pop-up is a later improvement.
+  worker corrects the hold before any cost (F452). Showing the real page count in the pop-up is a later improvement.
 - **Applying and deploying.** Applying to NTER and deploying `ingest-worker` need the developer's go-ahead. The deploy
   is done from the developer's machine.

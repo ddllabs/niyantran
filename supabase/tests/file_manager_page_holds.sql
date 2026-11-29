@@ -1,4 +1,4 @@
--- F439: a PDF's indexing hold is raised to its real page count before any OCR is paid for.
+-- F452: a PDF's indexing hold is raised to its real page count before any OCR is paid for.
 -- Disposable fixture.
 -- run.sh's chain: file_manager_indexable_uploads' chain, then 20261129230000_file_manager_page_holds, all migrations as
 -- a non-superuser. Spec: docs/specs/2026-11-29-ingest-worker-file-contract.md.

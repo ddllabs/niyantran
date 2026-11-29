@@ -34,7 +34,7 @@ Deno.test('checkpoint reports any other error', async () => {
   await assertRejects(() => supabaseUserFileDb(client).checkpoint!('7', 'w1', { step: 'ocr', status: 'running' }), Error, 'fenced_out');
 });
 
-// F438: the adapter fits main's schema. A fake PostgREST client that records every table call and answers reads.
+// F451: the adapter fits main's schema. A fake PostgREST client that records every table call and answers reads.
 function tableClient(tables: Record<string, Record<string, unknown>[]>, rpcData: Record<string, unknown> = {}) {
   const calls: { op: string; table?: string; name?: string; payload?: unknown; opts?: unknown }[] = [];
   const query = (table: string) => {
@@ -117,7 +117,7 @@ Deno.test('OCR pages are read back in order and only new pages are saved', async
   assertEquals(upserts[0].opts, { onConflict: 'file_id,page_number' });
 });
 
-// F439
+// F452
 Deno.test('reservePages calls user_file_reserve_pages, and carries on when the function is missing', async () => {
   const { client, calls } = tableClient({}, { user_file_reserve_pages: { ok: true, credits_hold: 4800 } });
   assertEquals((await supabaseUserFileDb(client).reservePages!('9', 'w1', 120)).ok, true);

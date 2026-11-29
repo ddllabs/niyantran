@@ -1,4 +1,4 @@
--- F440: the file manager stores only files the indexing worker can read.
+-- F453: the file manager stores only files the indexing worker can read.
 -- Disposable fixture.
 -- run.sh's chain: file_manager_ocr_pages' chain, then 20261129220000_file_manager_indexable_uploads, all migrations as
 -- a non-superuser. Spec: docs/specs/2026-11-29-ingest-worker-file-contract.md.

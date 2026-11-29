@@ -1,4 +1,4 @@
--- F439: a PDF's indexing hold is set from its real page count before any OCR is paid for.
+-- F452: a PDF's indexing hold is set from its real page count before any OCR is paid for.
 --
 -- Before: user_file_enqueue_indexing holds 40 credits a page, and for a PDF whose page count is not known yet it guesses
 -- the pages from the size (ceil(size / 60000)). A text PDF is small, so the guess is far too low: in the staged test on
@@ -16,7 +16,7 @@
 -- alter table public.user_file_jobs drop column total_pages. The worker treats the missing function (PGRST202) as
 -- before: it reads without raising the hold.
 --
--- APPLY on NTER: by the route used for F410 to F438 (the connector's SQL as postgres, one transaction), with the history
+-- APPLY on NTER: by the route used for F410 to F451 (the connector's SQL as postgres, one transaction), with the history
 -- row inserted by hand under 20261129230000 (never `supabase db push`, F283).
 
 alter table public.user_file_jobs add column if not exists total_pages integer;
@@ -119,11 +119,11 @@ do $$
 begin
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'user_file_jobs'
                  and column_name = 'total_pages') then
-    raise exception 'F439 self-check: user_file_jobs.total_pages is missing';
+    raise exception 'F452 self-check: user_file_jobs.total_pages is missing';
   end if;
   if has_function_privilege('authenticated', 'public.user_file_reserve_pages(bigint, text, integer)', 'execute')
      or has_function_privilege('anon', 'public.user_file_reserve_pages(bigint, text, integer)', 'execute')
      or not has_function_privilege('service_role', 'public.user_file_reserve_pages(bigint, text, integer)', 'execute') then
-    raise exception 'F439 self-check: user_file_reserve_pages must be service_role only';
+    raise exception 'F452 self-check: user_file_reserve_pages must be service_role only';
   end if;
 end $$;

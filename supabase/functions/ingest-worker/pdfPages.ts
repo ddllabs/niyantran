@@ -1,4 +1,4 @@
-// F439: a PDF's page count, read from the file itself, so the worker can hold credits for every page before OCR.
+// F452: a PDF's page count, read from the file itself, so the worker can hold credits for every page before OCR.
 import { PDFDocument } from 'npm:pdf-lib@1.17.1';
 
 /** The number of pages in PDF bytes, or null when they cannot be parsed. */

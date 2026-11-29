@@ -49,7 +49,7 @@ export interface UserFilesWorkerDeps {
   embed?: (texts: string[]) => Promise<EmbedResult>;
   /** F415: how often a running file job renews its lease and hold (default USER_FILE_HEARTBEAT_MS). */
   heartbeatMs?: number;
-  /** F439: a PDF's page count from its signed URL, so its hold is raised before OCR. */
+  /** F452: a PDF's page count from its signed URL, so its hold is raised before OCR. */
   countPdfPages?: (signedUrl: string) => Promise<number | null>;
 }
 

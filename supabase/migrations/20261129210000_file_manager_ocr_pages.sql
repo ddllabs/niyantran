@@ -1,4 +1,4 @@
--- F438: a private file's OCR pages are kept between worker slices.
+-- F451: a private file's OCR pages are kept between worker slices.
 --
 -- Before: ingest-worker reads a PDF one page at a time and pauses after about 100 seconds (F434 resumes it at once).
 -- The pages it had read were kept only in the worker's memory, and each slice is a separate run, so a resumed job
@@ -32,14 +32,14 @@ grant select, insert, update, delete on table public.user_file_ocr_pages to serv
 do $$
 begin
   if not (select relrowsecurity from pg_class where oid = 'public.user_file_ocr_pages'::regclass) then
-    raise exception 'F438 self-check: row level security must be on for user_file_ocr_pages';
+    raise exception 'F451 self-check: row level security must be on for user_file_ocr_pages';
   end if;
   if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_file_ocr_pages') then
-    raise exception 'F438 self-check: user_file_ocr_pages must have no policy';
+    raise exception 'F451 self-check: user_file_ocr_pages must have no policy';
   end if;
   if has_table_privilege('authenticated', 'public.user_file_ocr_pages', 'select')
      or has_table_privilege('anon', 'public.user_file_ocr_pages', 'select')
      or not has_table_privilege('service_role', 'public.user_file_ocr_pages', 'insert') then
-    raise exception 'F438 self-check: user_file_ocr_pages must be service_role only';
+    raise exception 'F451 self-check: user_file_ocr_pages must be service_role only';
   end if;
 end $$;

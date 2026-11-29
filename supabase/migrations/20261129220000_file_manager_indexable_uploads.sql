@@ -1,4 +1,4 @@
--- F440: the file manager stores only files the indexing worker can read.
+-- F453: the file manager stores only files the indexing worker can read.
 --
 -- Before: user_file_prepare_upload took any name and stored the MIME type the browser declared; the user-files bucket
 -- has no allowed_mime_types. Any file could be uploaded, though only PDF, Word (.docx), Excel (.xlsx, .xls, .xlsm),
@@ -15,7 +15,7 @@
 -- DOWN (only to undo a fault this change caused): re-run the function from 20261126150000_file_manager_schema.sql, then
 -- alter function public.user_file_prepare_upload(text, bigint, text, uuid) security definer.
 --
--- APPLY on NTER: by the route used for F410 to F438 (the connector's SQL as postgres, one transaction), with the history
+-- APPLY on NTER: by the route used for F410 to F451 (the connector's SQL as postgres, one transaction), with the history
 -- row inserted by hand under 20261129220000 (never `supabase db push`, F283).
 
 CREATE OR REPLACE FUNCTION public.user_file_prepare_upload(p_name text, p_size_bytes bigint, p_mime_type text, p_folder_id uuid DEFAULT NULL::uuid)
@@ -43,7 +43,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_file_name: file name must be 1-255 characters without slashes' USING ERRCODE = '22023';
   END IF;
 
-  -- F440: only files the indexing worker can read are stored (the developer's decision: what AI cannot read is not
+  -- F453: only files the indexing worker can read are stored (the developer's decision: what AI cannot read is not
   -- uploaded). The type is taken from the name's extension, and the stored MIME type is the canonical one for it, not
   -- what the browser declared.
   v_ext := lower(substring(v_clean_name from '\.([^./]+)$'));
@@ -114,13 +114,13 @@ $function$;
 do $$
 begin
   if not (select prosecdef from pg_proc where oid = 'public.user_file_prepare_upload(text, bigint, text, uuid)'::regprocedure) then
-    raise exception 'F440 self-check: user_file_prepare_upload must stay security definer';
+    raise exception 'F453 self-check: user_file_prepare_upload must stay security definer';
   end if;
   if (select prosrc from pg_proc where oid = 'public.user_file_prepare_upload(text, bigint, text, uuid)'::regprocedure) !~ 'unsupported_file_type' then
-    raise exception 'F440 self-check: user_file_prepare_upload must refuse unsupported file types';
+    raise exception 'F453 self-check: user_file_prepare_upload must refuse unsupported file types';
   end if;
   if has_function_privilege('anon', 'public.user_file_prepare_upload(text, bigint, text, uuid)', 'execute')
      or not has_function_privilege('authenticated', 'public.user_file_prepare_upload(text, bigint, text, uuid)', 'execute') then
-    raise exception 'F440 self-check: the grants on user_file_prepare_upload changed';
+    raise exception 'F453 self-check: the grants on user_file_prepare_upload changed';
   end if;
 end $$;

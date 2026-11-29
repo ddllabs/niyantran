@@ -213,10 +213,10 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
   }
 
   return {
-    // F438: user_file_claim returns the job rows only (SETOF user_file_jobs); the step needs the file's name, storage
+    // F451: user_file_claim returns the job rows only (SETOF user_file_jobs); the step needs the file's name, storage
     // path, hash and size, so they are read from user_files here and added to each job. Not page_count: while a job
     // runs, user_files.page_count holds the pages read so far (each pause records it), and the step stops reading at
-    // job.page_count, so a resumed job would end at its first pause. The job's total_pages (F439) is used instead, else
+    // job.page_count, so a resumed job would end at its first pause. The job's total_pages (F452) is used instead, else
     // null, and OCR runs to the document's end.
     async claim(workerId: string, limit: number, leaseSeconds: number) {
       const jobs = (await rpc<UserFileClaimedJob[] | null>('user_file_claim', {
@@ -240,7 +240,7 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
           mime_type: f.mime_type as string,
           file_sha256: f.sha256 as string,
           file_size_bytes: f.size_bytes as number,
-          // F439: the PDF's real page count once the worker has counted it (user_file_reserve_pages), else unknown.
+          // F452: the PDF's real page count once the worker has counted it (user_file_reserve_pages), else unknown.
           page_count: (j as unknown as { total_pages?: number | null }).total_pages ?? null,
         };
       });
@@ -258,7 +258,7 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     },
     async commitChunks(userId: string, fileId: string, chunks: UserFileChunkCommitRow[]) {
       if (!chunks.length) return { inserted: 0, deleted: 0 };
-      // F438: only the columns public.user_file_chunks has (page_number, char_from, char_to, extract_hash and metadata
+      // F451: only the columns public.user_file_chunks has (page_number, char_from, char_to, extract_hash and metadata
       // are not among them, and PostgREST refuses a row with an unknown column).
       const rows = chunks.map((c) => {
         const extra = c as unknown as { page_start?: number | null; page_end?: number | null };
@@ -285,7 +285,7 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     async heartbeat(jobId: string, workerId: string) {
       await rpc('user_file_heartbeat', { p_job_id: jobId, p_worker_id: workerId });
     },
-    // F439: raise the job's hold to its real page count before OCR. Before the migration is applied the function does not
+    // F452: raise the job's hold to its real page count before OCR. Before the migration is applied the function does not
     // exist (PGRST202): carry on with enqueue's hold, as before.
     async reservePages(jobId: string, workerId: string, pages: number) {
       const { data, error } = await client.rpc('user_file_reserve_pages', { p_job_id: jobId, p_worker_id: workerId, p_pages: pages });
@@ -307,13 +307,13 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
       }
       fail('user_file_checkpoint', error);
     },
-    // F438: p_actual_cost_paise has no default in user_file_settle_credits, so a call without it is refused; the USD
+    // F451: p_actual_cost_paise has no default in user_file_settle_credits, so a call without it is refused; the USD
     // cost takes precedence there whenever it is given.
     async settleCredits(params: UserFileSettleCreditsParams) {
       return await rpc<UserFileSettleCreditsResult>('user_file_settle_credits',
         { p_actual_cost_paise: 0, ...params } as unknown as Record<string, unknown>);
     },
-    // F438: a slice's OCR pages are kept in user_file_ocr_pages, so the next slice resumes after them instead of
+    // F451: a slice's OCR pages are kept in user_file_ocr_pages, so the next slice resumes after them instead of
     // starting the file again (each slice is a separate worker run).
     // The step passes the whole list after every page, so only pages not yet written in this run are sent.
     async getOcrPages(fileId: string) {
@@ -488,7 +488,7 @@ export function buildWorkerDeps(client: SupabaseClient, env: Env): RunDeps {
       openRouterApiKey: openrouterKey,
       // F415: a private file is charged at the embedding cost OpenRouter reports.
       embed: (inputs) => embedTexts({ fetch: markNetworkErrors(fetch), apiKey: openrouterKey, reportedCost: true }, inputs),
-      // F439: a PDF's pages are counted before OCR so its hold covers them.
+      // F452: a PDF's pages are counted before OCR so its hold covers them.
       countPdfPages: (signedUrl) => countPdfPagesAt(fetch, signedUrl),
     },
     secrets: [mistralKey, openrouterKey, env('INGEST_WORKER_SECRET') ?? ''].filter(Boolean),

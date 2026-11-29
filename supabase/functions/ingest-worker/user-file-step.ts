@@ -50,7 +50,7 @@ export interface UserFileStepDeps {
   getOcrPages?: (fileId: string) => Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?: (fileId: string, pages: UserFileOcrPageCheckpoint[]) => Promise<void>;
   fetch?: typeof fetch;
-  /** F439: the page count of the PDF at a signed URL (null when it cannot be read). */
+  /** F452: the page count of the PDF at a signed URL (null when it cannot be read). */
   countPdfPages?: (signedUrl: string) => Promise<number | null>;
   mistralApiKey?: string;
   openRouterApiKey?: string;
@@ -524,7 +524,7 @@ export async function executeUserFileJob(
       };
     }
 
-    // F439: before the first page is paid for, count the PDF's pages and raise the hold to them. If the balance does not
+    // F452: before the first page is paid for, count the PDF's pages and raise the hold to them. If the balance does not
     // cover them the database fails the job and releases its hold, and nothing is read or charged. A count that cannot
     // be made, or a database without the function, leaves the job as before (the hold from enqueue's estimate).
     if (

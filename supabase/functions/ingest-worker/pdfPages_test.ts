@@ -2,7 +2,7 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { PDFDocument } from 'npm:pdf-lib@1.17.1';
 import { countPdfPages, countPdfPagesAt } from './pdfPages.ts';
 
-// F439: the page count comes from the PDF itself, including one saved with object streams (as most modern PDFs are).
+// F452: the page count comes from the PDF itself, including one saved with object streams (as most modern PDFs are).
 Deno.test('countPdfPages reads the page count of a PDF, with or without object streams', async () => {
   const doc = await PDFDocument.create();
   for (let i = 0; i < 7; i++) doc.addPage();

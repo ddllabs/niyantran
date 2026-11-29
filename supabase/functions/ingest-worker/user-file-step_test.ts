@@ -478,7 +478,7 @@ Deno.test('executeUserFileJob: a slice pause uses checkpoint, not advance, when 
   assertEquals(state.advances.filter((a) => (a.patch as { status?: string }).status === 'running').length, 0);
 });
 
-// F439: a PDF's pages are counted and the hold raised to them before the first OCR call.
+// F452: a PDF's pages are counted and the hold raised to them before the first OCR call.
 Deno.test('executeUserFileJob: counts a PDF\'s pages and reserves them before OCR, then reads exactly that many', async () => {
   clearInMemoryOcrPages();
   const { db, state } = createFakeDb();

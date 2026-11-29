@@ -1,4 +1,4 @@
--- F438: a private file's OCR pages are kept between worker slices, for the worker only.
+-- F451: a private file's OCR pages are kept between worker slices, for the worker only.
 -- Disposable fixture.
 -- run.sh's chain: file_manager_resume_slices' chain, then 20261129210000_file_manager_ocr_pages, all migrations as a
 -- non-superuser. Spec: docs/specs/2026-11-29-ingest-worker-file-contract.md.
