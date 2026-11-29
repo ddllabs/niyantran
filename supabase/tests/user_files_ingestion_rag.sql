@@ -55,6 +55,11 @@ BEGIN
   -- 1. Upload file and record shared corpus count
   v_prep := public.user_file_prepare_upload('Niyantran_Financial_Report.pdf', 3145728::bigint, 'application/pdf');
   v_file_id := (v_prep->>'file_id')::uuid;
+  -- F414: the object the client uploads before completing; completion reads its real size from storage.
+  INSERT INTO storage.objects (bucket_id, name, owner, metadata)
+  SELECT 'user-files', f.storage_path, f.user_id, jsonb_build_object('size', f.size_bytes)
+  FROM public.user_files f WHERE f.id = v_file_id
+  ON CONFLICT (bucket_id, name) DO NOTHING;
   PERFORM public.user_file_complete_upload(v_file_id, repeat('b', 64));
 
   IF to_regclass('public.document_chunks') IS NOT NULL THEN
@@ -69,12 +74,13 @@ BEGIN
   INSERT INTO public.user_file_jobs (file_id, user_id, status, step)
   VALUES (v_file_id, v_user_a, 'queued', 'ocr')
   RETURNING id INTO v_job_id;
-  RESET ROLE;
-  SET LOCAL ROLE authenticated;
 
+  -- F414: index_status is set by the definer functions (here, standing in for user_file_enqueue_indexing).
   UPDATE public.user_files
   SET index_status = 'indexing_queued'
   WHERE id = v_file_id;
+  RESET ROLE;
+  SET LOCAL ROLE authenticated;
 
   PERFORM pg_temp.assert_true(
     EXISTS (SELECT 1 FROM public.user_file_jobs WHERE id = v_job_id AND status = 'queued'),

@@ -15,6 +15,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   prepareUpload,
+  completeUpload,
+  cleanupPendingUpload,
+  normalizeFileManagerError,
   createFolder,
   indexForAi,
   listFilesAndFolders,
@@ -55,11 +58,14 @@ describe('Feature F341 — Authentication Security Invariants & Defense-in-Depth
   });
 
   // ─── Invariant 1 & 8: Unauthenticated Callers Fail Closed ───────────────────
+  // F414: the server's refusal is what stops an unauthenticated caller; the client no longer has a direct insert to
+  // fall back to (it used to answer "Authentication required" from that fallback).
   it('Invariant 1 & 8: Rejects upload preparation when unauthenticated', async () => {
-    vi.spyOn(supabase.auth, 'getUser').mockResolvedValue({
-      data: { user: null },
-      error: new Error('Auth session missing!'),
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({
+      data: null,
+      error: { message: 'unauthorized: session missing', code: '42501' },
     });
+    const from = vi.spyOn(supabase, 'from');
 
     await expect(
       prepareUpload({
@@ -67,7 +73,52 @@ describe('Feature F341 — Authentication Security Invariants & Defense-in-Depth
         mime_type: 'application/pdf',
         size_bytes: 1024,
       })
-    ).rejects.toThrow(/authentication required/i);
+    ).rejects.toThrow(/session missing/i);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  // F414: a refused reservation used to fall through to a direct insert with the stated size, which bypassed the quota.
+  it('F414: a refused upload preparation is passed on and never inserted directly', async () => {
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({
+      data: null,
+      error: { message: 'quota_exceeded: upload of 900 bytes exceeds account storage quota', code: '54000' },
+    });
+    const from = vi.spyOn(supabase, 'from');
+
+    const err = await prepareUpload({ name: 'big.pdf', mime_type: 'application/pdf', size_bytes: 900 }).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.code).toBe('54000');
+    expect(normalizeFileManagerError(err)).toBe('You have reached your storage limit.');
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  // F414: a refused completion used to fall through to a direct "uploaded" update.
+  it('F414: a refused upload completion is passed on and never marked uploaded directly', async () => {
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({
+      data: null,
+      error: { message: 'object_missing: no stored object for this upload', code: 'P0002' },
+    });
+    const from = vi.spyOn(supabase, 'from');
+
+    const err = await completeUpload({ file_id: 'file-1', sha256: 'a'.repeat(64) }).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(normalizeFileManagerError(err)).toBe('The file did not finish uploading. Please try again.');
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  // F414: cleaning up a refused upload removes the stored object as well as the pending row.
+  it('F414: cleanupPendingUpload removes the pending row and the stored object', async () => {
+    const eq2 = vi.fn().mockResolvedValue({ error: null });
+    const eq1 = vi.fn(() => ({ eq: eq2 }));
+    const del = vi.fn(() => ({ eq: eq1 }));
+    vi.spyOn(supabase, 'from').mockReturnValue({ delete: del });
+    const remove = vi.fn().mockResolvedValue({ data: [], error: null });
+    vi.spyOn(supabase.storage, 'from').mockReturnValue({ remove });
+
+    await cleanupPendingUpload('file-1', 'u/file-1/a.pdf');
+    expect(eq1).toHaveBeenCalledWith('id', 'file-1');
+    expect(eq2).toHaveBeenCalledWith('upload_status', 'pending_upload');
+    expect(remove).toHaveBeenCalledWith(['u/file-1/a.pdf']);
   });
 
   it('Invariant 1 & 8: Rejects folder creation when unauthenticated', async () => {

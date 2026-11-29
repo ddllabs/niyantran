@@ -90,6 +90,11 @@ BEGIN
   -- Upload 10 MB file (10485760 bytes)
   v_prep := public.user_file_prepare_upload('active_10mb.pdf', 10485760::bigint, 'application/pdf');
   v_file_id := (v_prep->>'file_id')::uuid;
+  -- F414: the object the client uploads before completing; completion reads its real size from storage.
+  INSERT INTO storage.objects (bucket_id, name, owner, metadata)
+  SELECT 'user-files', f.storage_path, f.user_id, jsonb_build_object('size', f.size_bytes)
+  FROM public.user_files f WHERE f.id = v_file_id
+  ON CONFLICT (bucket_id, name) DO NOTHING;
   PERFORM public.user_file_complete_upload(v_file_id, repeat('a', 64));
 
   -- Verify active file consumes 10 MB
