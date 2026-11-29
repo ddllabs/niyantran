@@ -193,3 +193,23 @@ Deno.test('embedTexts: a signal that is not aborted leaves a normal call unchang
   assertEquals(r.vectors.length, 1);
   assert(passed === ctl.signal);
 });
+
+// F415: private-file indexing is charged at the cost OpenRouter reports; other callers keep the fixed price.
+Deno.test('with reportedCost, each request is priced at usage.cost, falling back to the fixed price when absent', async () => {
+  const withCost = (inputs: string[], tokens: number, cost: unknown) => {
+    const r = ok(inputs, { tokens });
+    (r.body as { usage: Record<string, unknown> }).usage.cost = cost;
+    return r;
+  };
+  const many = Array.from({ length: 100 }, (_, i) => `t${i}`);
+  const { fetchFn } = scripted([withCost(many.slice(0, 96), 1000, 0.0123), withCost(many.slice(96), 50, undefined)]);
+  const r = await embedTexts({ fetch: fetchFn, apiKey: 'k', sleep: noSleep, reportedCost: true }, many);
+  assertEquals(r.requests, 2);
+  assertEquals(r.costUsd, 0.0123 + 50 * EMBED_PRICE_USD_PER_TOKEN);
+  assertEquals(r.costFallbacks, 1);
+
+  const plain = scripted([withCost(['x'], 1000, 0.5)]);
+  const p = await embedTexts({ fetch: plain.fetchFn, apiKey: 'k', sleep: noSleep }, ['x']);
+  assertEquals(p.costUsd, 1000 * EMBED_PRICE_USD_PER_TOKEN, 'without reportedCost the fixed price applies');
+  assertEquals(p.costFallbacks, 0);
+});
