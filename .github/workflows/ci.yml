@@ -51,13 +51,17 @@ jobs:
           deno lint --config supabase/functions/deno.json scripts/bulk-runner
           deno fmt --check --config supabase/functions/deno.json scripts/bulk-runner
 
-  sql:
-    name: SQL fixtures (disposable Postgres)
+  # F456: the fixtures run in two shards in parallel (run.sh's SQL_SHARD); the job named "SQL fixtures (disposable
+  # Postgres)", which branch protection and Vercel require, passes only when both shards pass and together they
+  # cover every fixture once. One unsharded run took 19.5 to 30-plus minutes on 2026-11-29.
+  sql-shard:
+    name: SQL fixtures shard ${{ matrix.shard }} of 2
     runs-on: ubuntu-latest
-    # 17 to 19.5 minutes on 2026-11-07, and cancelled twice at the old 20 (F302). 19.5 to 30-plus minutes on
-    # the same commit on 2026-11-29, cancelled at the old 30 (F456). run.sh prints each fixture's seconds;
-    # split the job before this is reached.
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v5
       # The image first runs a socket-only init server; TCP readiness means the
@@ -75,8 +79,32 @@ jobs:
           done
       # A fixture with no chain() entry must fail the run, not end it with exit 0 (F303).
       - name: An unknown fixture fails
+        if: matrix.shard == 1
         run: |
           if ./supabase/tests/run.sh no_such_fixture; then
             echo "run.sh passed an unknown fixture"; exit 1
           fi
       - run: npm run test:sql
+        env:
+          SQL_SHARD: ${{ matrix.shard }}/2
+
+  sql:
+    name: SQL fixtures (disposable Postgres)
+    needs: sql-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: The two shards cover every fixture exactly once
+        run: |
+          SQL_LIST_ONLY=1 ./supabase/tests/run.sh | sort > all.txt
+          { SQL_LIST_ONLY=1 SQL_SHARD=1/2 ./supabase/tests/run.sh; SQL_LIST_ONLY=1 SQL_SHARD=2/2 ./supabase/tests/run.sh; } \
+            | grep -v '^shard ' | sort > shards.txt
+          diff all.txt shards.txt
+          [ -z "$(uniq -d shards.txt)" ]
+          echo "$(wc -l < all.txt) fixtures, each in one shard"
+      - name: Both shards passed
+        run: |
+          echo "shards: ${{ needs.sql-shard.result }}"
+          [ "${{ needs.sql-shard.result }}" = success ]

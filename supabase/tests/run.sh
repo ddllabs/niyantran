@@ -6,6 +6,7 @@
 #
 #   ./supabase/tests/run.sh              # every fixture
 #   ./supabase/tests/run.sh profile_authority conversation_ownership
+#   SQL_SHARD=1/2 ./supabase/tests/run.sh   # every other fixture, from the first (CI runs two shards; F456)
 #
 # Requires Docker with two containers already running:
 #   niyantran-recovery-db     postgres:17-alpine       (no pgvector)
@@ -84,10 +85,10 @@ chain() {
     # F411's chain (file_manager_schema) is what each fixture proves, so the vacuity check drops 20261126150000 and the
     # tables go missing. The same fixture must also pass on main's final state (grants F412 and credit fixes F413
     # applied, as on NTER, F429's write grants, F414's upload integrity, F415's holds, F414's storage policies, F434's
-    # slice resume, F451's OCR page store, F453's upload types and F452's page holds): user_files_full_chain_check
+    # slice resume, F451's OCR page store, F453's upload types, F452's page holds and F436's upload sweep): user_files_full_chain_check
     # rebuilds that chain (USER_FILES_FULL=1) and runs it again.
     user_files_isolation|user_files_lifecycle|user_files_retrieval|user_files_storage_lifecycle|user_files_reliability|user_files_priority3_storage_api|user_files_ingestion_rag|user_files_quota_complete)
-      if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_page_holds; else chain file_manager_schema; fi
+      if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_upload_sweep; else chain file_manager_schema; fi
       # These fixtures need public.user_profiles (and the admin helpers), which main's file-manager chain does not
       # create: insert backend/sql/auth_schema.sql right after bootstrap_auth.sql. user_files_quota_complete also
       # needs the plan chain (signup persona, plan entitlements, INR plans) that gives entitlement_from() its
@@ -282,6 +283,11 @@ chain() {
     file_manager_page_holds)
       chain file_manager_indexable_uploads
       FILES+=("$(as_non_superuser 20261129230000_file_manager_page_holds.sql)") ;;
+    # F436: file_manager_page_holds' chain, then the upload sweep, as a non-superuser. The vacuity check drops it, and
+    # user_file_sweep_candidates does not exist.
+    file_manager_upload_sweep)
+      chain file_manager_page_holds
+      FILES+=("$(as_non_superuser 20261130100000_file_manager_upload_sweep.sql)") ;;
     # The law publication policy on documents evaluated once per query (same rows), the second of
     # the pair: document_chunks_partitions' chain (which ends with the partitions), then the
     # migration, as a non-superuser. The vacuity check drops the last.
@@ -1726,7 +1732,23 @@ if [ ${#FIXTURES[@]} -eq 0 ]; then
     n="$(basename "$f" .sql)"
     case "$n" in bootstrap_*|credit_paise_seed|credit_paise_atomic) ;; *) FIXTURES+=("$n") ;; esac
   done
+  # F456: SQL_SHARD=i/n keeps every n-th fixture of the sorted list, starting at the i-th, so n CI jobs share the
+  # fixtures and together run each exactly once; a new fixture lands in a shard without any list to update.
+  if [ -n "${SQL_SHARD:-}" ]; then
+    shard_i="${SQL_SHARD%/*}" shard_n="${SQL_SHARD#*/}"
+    if ! [[ "$shard_i" =~ ^[1-9][0-9]*$ && "$shard_n" =~ ^[1-9][0-9]*$ ]] || [ "$shard_i" -gt "$shard_n" ]; then
+      echo "SQL_SHARD must be i/n with 1 <= i <= n, not '$SQL_SHARD'" >&2; exit 2
+    fi
+    ALL=("${FIXTURES[@]}") FIXTURES=()
+    for k in "${!ALL[@]}"; do
+      [ $(( k % shard_n + 1 )) -eq "$shard_i" ] && FIXTURES+=("${ALL[$k]}")
+    done
+    echo "shard $shard_i of $shard_n: ${#FIXTURES[@]} of ${#ALL[@]} fixtures"
+  fi
 fi
+
+# SQL_LIST_ONLY=1 prints the fixtures this run would take, one per line, and stops (CI checks the shards with it).
+if [ "${SQL_LIST_ONLY:-}" = 1 ]; then printf '%s\n' "${FIXTURES[@]}"; exit 0; fi
 
 fail=0
 # Seconds per fixture, its extra checks and vacuity included, so the CI job's
