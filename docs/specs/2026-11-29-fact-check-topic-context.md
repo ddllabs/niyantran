@@ -1,8 +1,11 @@
 # Live TV fact-check: tell the checker what the programme is about (F445)
 
-> **Status: Living (2026-11-29).** Proposed by the supervisor after the developer asked for a complete fix
-> ("complete authority to go with the fix and to plan it and spec it out … then tell me before you proceed"). Not
-> built. Reviewed once by an independent reviewer; its findings are folded in. Tracker: F445 in
+> **Status: Living (2026-11-30).** Proposed by the supervisor after the developer asked for a complete fix
+> ("complete authority to go with the fix and to plan it and spec it out … then tell me before you proceed").
+> **Built and reviewed on branch `task/f445-factcheck-topic-context`; not pushed, not merged, not deployed, no
+> migration applied.** Both gates on the built code have run (see "Gates on the built code"): the first was
+> accepted by the developer as measured; the second awaits the developer's decision on its topics line. Reviewed
+> once by an independent reviewer before the build; its findings are folded in. Tracker: F445 in
 > [open-work](../plans/open-work.md). Plan: [F445 plan](../plans/2026-11-29-f445-fact-check-topic-context.md).
 > Evidence: [two runs on one video](../research/2026-11-29-fact-check-two-runs-one-video.md). Binding neighbours: the
 > [fact-check spec](2026-11-15-live-tv-fact-check.md) (L6, L10, L15, L16, D3, D4, D7, L22),
@@ -214,6 +217,59 @@ Limits of the gate:
 - "off-event" is a keyword screen, wrong on 2 of the 4 checks it flagged in arm T;
 - the gate does not judge whether a verdict is right.
 
+## Gates on the built code (executed 2026-11-30)
+
+Both drive the function's own `extract` and `check` actions with the test kit's fake store and the real providers.
+The rules were fixed in the plan before any run; the full record, with the amendment made between the two runs of
+the first gate, is in the [plan](../plans/2026-11-29-f445-fact-check-topic-context.md). Raw output stays outside
+the repository.
+
+**First gate: the reported case again (US$1.57 of a US$2 cap). It misses its off-event line; the developer
+accepted it as measured on 2026-11-30 and the rule was not changed.**
+
+| Pass | Topic on turns | Checked, held | Off-event by the blind reader | Unsteady | Median, slowest |
+|---|---|---|---|---|---|
+| Text turns, both sessions | 38 of 38 | 28, 2 | 6 of 84 (7.1%; 4% allowed) | 4 of 28 (6 allowed) | 3.6 s, 4.9 s |
+| Range turns (the shared-session path), session 1 | 10 of 11 | 11, 1 | about 6 of 33 | 3 of 11 (2 allowed) | 3.6 s, 5.3 s |
+| Range turns, today's `main`, for comparison | none | 4, 10 | 12 of 12 | 2 of 4 | 1.8 s, 2.9 s |
+
+- The six off-event text checks: two on the Karachi blackout claim (the web's only pages are from June 2020), four
+  on two claims about a place the speaker never names ("a facility visited by Pakistani people").
+- The blind reader's count is stricter than the keyword screen of the pre-build gate. On that screen today's code
+  scored 28 of 78 on the same clip.
+- A first run of this gate failed on range turns: with no title the topic came out vague and generic claims were
+  checked. The developer chose to close that hole (a topic that names nothing is no topic; a claim that leans on a
+  reference is held), and the table is the run after it.
+
+**Second gate: five other sessions (US$1.19 of a US$5 cap). Extraction and checks meet their lines. The topics
+line fails as written and is met on a second reading; the developer decides.**
+
+| Line | Rule | Measured |
+|---|---|---|
+| Unusable extraction replies | none | 0 of 90 turns |
+| Checkable claims a run | within 30% of `main` | 5.2 against 4.4 |
+| Unusable check replies | no higher with the topic | 0 of 52 with, 0 of 52 without |
+| Source lists where the verdict differs between the arms | the topic's list wins more often than it loses | 5 claims: topic 4, without 0, tie 1 |
+| Topics that are wrong | none | reader shown one turn: 2 of 90; shown the earlier speech too: 0 (the same 2 borderline) |
+| Topics that are unsupported | at most 1 | reader shown one turn: 18 of 90; shown the earlier speech too: 0 |
+
+- The topics rule showed the reader one turn at a time. A topic carries what was said earlier (D1), so all 18
+  "unsupported" marks are names and dates said earlier in the same session. Read with the earlier speech, all 90
+  are acceptable.
+- One real weakness shows: **a topic can lag**. In one of two runs of the live bulletin the topic stayed on the
+  women's reservation bill after the panelist moved to seat counts under delimitation. The claims of that run,
+  checked with the lagging topic, were still Supported from pages about the delimitation bill (12 of 12 checks on
+  the six seat-count claims).
+- With the topic 1 of 26 claims did not get one verdict; without it 5 of 26. Without the topic, seat-count claims
+  were checked against the 2026 Kerala Assembly election and the 2019 and 2024 general elections.
+- Supported: 44 of 52 checks with the topic, 30 of 52 without. Of six claims that become Supported only with the
+  topic, two rest only on the government's own statements (F446).
+- **Window comparison (reported only):** nine turns of context against three: 10 claims held against 11, 51
+  checkable against 52, none resolved to the wrong thing in either, about 5% more prompt tokens. No clear gain on
+  sessions of 4 to 15 turns; nothing is changed and no item is opened. It says nothing about a half-hour programme.
+- Limits: five sessions of one account, all Hindi political speech, 26 claims checked; nobody judged whether a
+  verdict is right.
+
 ## What this does not fix
 
 - **The speaker's own account.** Nearly every claim in this clip is the speaker's own account of a secret operation.
@@ -225,8 +281,16 @@ Limits of the gate:
 - **The search step still varies** (F352, closed as a known limit). 4 of 25 claims were unsteady after the fix.
 - **Transcripts still differ** between runs, because audio is cut at different points.
 - **Verdict correctness** was not measured.
-- **Shared sessions** get the topic by a path that no gate has run with real speech yet (no shareable session exists
-  on NTER). The plan's first gate adds a range-style run.
+- **Shared sessions** get the topic by the range-turn path. The first gate ran it on one session's speech; no
+  shared session exists on NTER, so it has not run for a user. With no title, a subject the speech never names
+  stays unnamed and its claims are held.
+- **A topic can lag behind the subject** (second gate: one run of two on a live panel). It did not move the checks
+  in that case; a longer programme that changes subject has not been measured.
+- **The model sometimes supplies a name or year from its own knowledge** ("2016" for the surgical strike, "Amit
+  Shah" for "the Home Minister"; one each in 52 and 51 claims). D7 allows only the event's name. Both were right;
+  no rule catches it.
+- **A place the speaker never names** is written as "a facility…" and checked (first gate): the reference rules
+  catch "that facility" and "the facility", not "a facility".
 
 ## Acceptance evidence
 

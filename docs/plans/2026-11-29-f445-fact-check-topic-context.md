@@ -1,8 +1,10 @@
 # F445 plan: tell the fact-checker what the programme is about
 
-> **Status: Living (2026-11-29).** Implements the
-> [F445 spec](../specs/2026-11-29-fact-check-topic-context.md). Tracker: F445 in [open-work](open-work.md). Not
-> started. Branch: `task/f445-factcheck-topic-context`, cut from `main` `3e8e2b30`. Reviewed once by an independent
+> **Status: Living (2026-11-30).** Implements the
+> [F445 spec](../specs/2026-11-29-fact-check-topic-context.md). Tracker: F445 in [open-work](open-work.md). T1 to
+> T4 built, reviewed and committed on the branch; G1 accepted by the developer as measured; G2 run and awaiting
+> the developer's decision on its topics line; T6 and T7 open. Nothing is pushed, merged, applied or deployed.
+> Branch: `task/f445-factcheck-topic-context`, cut from `main` `3e8e2b30`. Reviewed once by an independent
 > reviewer; its findings are folded in.
 >
 > **Approved by the developer on 2026-11-29** ("Approved for all, but don't start building yet"): the build, D7
@@ -338,6 +340,72 @@ the reader's marks in `gate2/g1b/`). It still fails its off-event line. Work sto
 - **Against the first gate.** That gate's 2 of 75 was the keyword screen's count; the screen counts a 2020 page
   with "Balakot" in its title as on the event. By the reader's stricter reading the level on this clip is about 7%
   for text turns. Today's code scored 28 of 78 on the same screen.
+
+**G2, on five other sessions (2026-11-30, executed; US$1.19 of the US$5 cap, US$0.09 of it one extra check outside
+the rule; raw output and the readers' marks in `gate2/g2/`). The extraction and check lines are met. The topics
+line fails as it was written and is met when the reader is shown the earlier speech. Work stopped for the
+developer.**
+
+| Line | Rule | Measured | Result |
+|---|---|---|---|
+| Extraction: unusable replies | none | 0 of 90 turns | met |
+| Extraction: checkable claims a run | within 30% of `main` | 5.2 against `main`'s 4.4 (18% more) | met |
+| Checks: unusable replies | no higher with the topic | 0 of 52 with, 0 of 52 without | met |
+| Checks: source lists where the verdict differs | the topic's list wins more often than it loses | 5 claims differ: topic 4, without 0, tie 1 | met |
+| Topics: wrong | none | reader shown one turn: 2 of 90. Reader shown the earlier speech too: 0, with the same 2 called borderline | not met as written |
+| Topics: unsupported | at most 1 | reader shown one turn: 18 of 90. Reader shown the earlier speech too: 0 | not met as written |
+
+- **The topics line as written.** The rule showed the reader one turn, the title and the channel. A topic is meant
+  to carry what was said earlier (D1), so a reader who sees one turn cannot tell a carried name from an invented
+  one. All 18 "unsupported" marks are of that kind: ten carry "6-7 May", said in that session's first turn; three
+  name the panelist Deepika, addressed by name in the first turn; four name Sanjay Raut and the Congress, named in
+  the first turn; one says "North and South India", said two turns earlier. The rule's fault is the supervisor's. The
+  line is recorded as failed as written; it was not reworded.
+- **The second reading.** A second blind reader (Opus, fresh, told nothing of the first) read all 90 with the
+  session's earlier speech beside each turn: 90 acceptable, none wrong, none unsupported, none vague.
+- **What is real in it: a topic can lag.** In the second run of the live DD News session the topic stayed "Debate
+  on women's reservation bill and political reactions involving Sanjay Raut and Congress" to the end of the session,
+  after the panelist had moved to seat counts under delimitation. The first reader marked two of those turns wrong; the
+  second called the same two borderline ("a stricter reader could call them wrong"). In the first run, on the same
+  turns, the topic moved with her at once.
+- **Did the lag move the checks?** Extra, outside the rule: that run's eight claims were checked twice with the
+  lagging topic. 14 of 16 Supported; the six seat-count claims 12 of 12, with source lists about the delimitation
+  bill. Not in this case.
+- **Checks.** With the topic 1 of 26 claims did not get one verdict; without it 5 of 26. The five claims whose
+  verdict differs: Kerala, Andhra Pradesh and Telangana seat counts (without the topic the lists are about the
+  2026 Kerala Assembly election and the 2019 and 2024 general elections, and the verdicts Contradicted or Partly
+  true); the date of Operation Sindoor (Supported with, Contradicted without; the lists tie); its targets (a narrow
+  edge to the topic). Median 3.2 s with the topic and 1.9 s without, slowest 5.1 s, US$0.0053 a check in both.
+- **Extraction.** Session `1175838b` has a title that names only "Remarks in Lok Sabha"; the topic says "a Lok
+  Sabha debate on a bill" until the speech says "women reservation", and no claim is checked in either run (six
+  held over the two runs; `main` made one checkable). A call costs US$0.0022 against US$0.0017 (1,743 prompt tokens against 1,244).
+- **Reported, not a rule.** Supported: 44 of 52 checks with the topic, 30 of 52 without. Six claims are Supported
+  in both checks with the topic and in neither without; the reader finds independent evidence in the lists of
+  four and only the government's own statements for two (the Prime Minister's claims about Operation Sindoor's
+  targets). These go to the owner with F446.
+- **Limits.** Five sessions of one account: three recorded videos of parliamentary speeches and one live bulletin,
+  all Hindi political speech; 26 claims checked. Nobody judged whether a verdict is right.
+
+**Window comparison (reported; the branch's extraction with three turns and with nine; two runs a session).**
+
+| | Three turns (as shipped) | Nine turns |
+|---|---|---|
+| Claims held as needing context | 11 | 10 |
+| Checkable claims | 52 | 51 |
+| Reader: resolved to the wrong thing | 0 | 0 |
+| Reader: a name or date the speech does not give | 1 ("2016" for the surgical strike) | 1 ("Amit Shah" for "the Home Minister") |
+| Reader: subject left unnamed | 2 ("A military operation occurred on the night of 6 May…", both runs) | 0 |
+| Prompt tokens a call, cost a call | 1,743, US$0.00217 | 1,824, US$0.00225 |
+| Failed calls | 0 of 90 | 1 of 90 |
+
+- No clear gain from the wider window on these sessions, so no tracker item is opened. They are 4 to 15 turns
+  long: this says nothing about a half-hour programme.
+- The reader marked 26 claims as saying something its packet did not show. For 25 the claim had first been held
+  and was completed from the next turn, which the packet left out (checked against the recorded calls); two of
+  those also add the name or date in the table. The other one finishes a sentence that was cut off ("the
+  government clarified from day one…" became "…that delimitation will not harm certain states").
+- The two table rows about names are worth knowing: the model sometimes supplies a year or a minister's name from
+  its own knowledge. D7 allows only the event's name. Both were right; neither was caught by a rule.
 
 
 
