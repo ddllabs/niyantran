@@ -121,6 +121,36 @@ Unchanged, at the developer's direction (2026-11-29): file storage counts agains
 team or organization workspace yet), and the quota is measured as it is. F414's remaining item, the storage policy that
 lets a signed-in user upload into their own folder without a matching database row, stays open.
 
+## Developer decisions, 2026-11-29
+
+These answer the questions below, all as recommended.
+
+1. **Hold.** It lasts the life of the job: queued, running, until settled or cancelled.
+   - It expires only 10 minutes after the worker's last check-in.
+   - `user_file_claim` starts a job only while the billing flag is on and its hold is live.
+   - A lapsed hold is re-reserved if the user's balance covers it; otherwise the job fails with nothing charged.
+   - The worker checks in about once a minute during long steps.
+2. **Charging.**
+   - Embeddings: the cost OpenRouter reports, with the fixed price as a logged fallback.
+   - OCR: Mistral's per-page price.
+   - Indexing is charged at cost. A margin is decided after the staged test.
+3. **Chunking.** 1,000 characters with 200 overlap, the same as the corpus.
+4. **Reading attached files.** An unindexed attached file's chip says it is not readable yet and offers Index for AI
+   with its estimated credits. Until indexed, the chat says plainly that it cannot read it. Direct reading of small
+   files is deferred.
+5. **The empty screen.**
+   - Restored on phones and desktop: the drop zone, the empty-chat line and the suggestion pills.
+   - The current site logo (`/brand/logo-128.webp`) sits above the empty-chat line, because the developer recalls it
+     there. The code's history shows no logo in the empty chat before PR #250.
+   - Removed: the sample caption, the focus pills, the PERSONALISED pill, the fixed role line and the lawyer cards.
+   - Work mode opens the evidence viewer again. The drafting editor is unhooked, kept in the code, and tracked
+     separately.
+   - The phone model picker stays. "← Desk" shows on phones only.
+6. **Chatting with files.** Dragging file rows onto the chat, and "New chat with selected files", both through the
+   existing attach path.
+7. **Order.** The screen restore, then F415 part 1, then F431, then the staged indexing test, then the decision to
+   turn indexing on.
+
 ## Open questions for the developer
 
 1. **Hold:** should the hold last for the whole life of the job, with only a short grace period after a dead worker,
