@@ -123,9 +123,15 @@ export default function App() {
     if (!isSignedIn()) return Boolean(readPersonaId());
     return ensurePersonaFromSession();
   });
+  // Bumped when App's own verified publish stores a session user: the gate reads sessionStorage
+  // during render, so a change that leaves every other state as it was would never re-render.
+  const [, setSessionVersion] = useState(0);
   useEffect(() => startSiteHead(), []);
   useEffect(() => {
     let mounted = true;
+    // supabase-js can announce the identity more than once at start-up; only the latest publish
+    // may decide, so a superseded answer never ends the loading screen or changes state.
+    let generation = 0;
     const cap = setTimeout(() => setBooting(false), BOOT_CAP_MS);
     const unsubscribe = subscribeLocalIdentity((id) => {
       if (id) {
@@ -137,11 +143,13 @@ export default function App() {
         // publish the session user. Leave the Auth callback first: calling Auth
         // methods from inside it can deadlock the client.
         if (!sessionUser()) {
+          const mine = ++generation;
           setTimeout(() => {
             publishVerifiedSessionUser().then((user) => {
-              if (!mounted) return;
+              if (!mounted || mine !== generation) return;
               setBooting(false);
               if (!user) return;
+              setSessionVersion((v) => v + 1);
               setAuthed(true);
               setChoosingPersona(needsPersona());
               setPersonaReady(ensurePersonaFromSession());
@@ -149,6 +157,7 @@ export default function App() {
           }, 0);
         }
       } else {
+        generation += 1;
         setBooting(false);
         setAuthed(false);
       }
