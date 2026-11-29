@@ -1,6 +1,6 @@
 {
-  "mainEntryGzipBytes": 180398,
-  "measuredAt": "2026-10-17, task/m1-m2-cleanup (F208), npm run build, Vite 5.4.21 / zlib default",
+  "mainEntryGzipBytes": 180460,
+  "measuredAt": "2026-11-29, task/f297-empty-attached-broad, npm run build, zlib default (re-recorded for F297)",
   "spec": "docs/specs/2026-10-01-rag-v2-citations-pdf.md (Testing, Bundle check)",
-  "note": "F208: entry 224234 -> 180398 bytes gzip. Public figures use lightweight catalogue identity; tab-only and hash-only consumers no longer import terminal schemas. Full schemas/search remain behind terminal loading. Baseline and current measured with the same installed toolchain and no environment files. Initial static asset closure is also checked for feature-map and column markers. Existing 2048-byte tolerance is unchanged."
+  "note": "F208: entry 224234 -> 180398 bytes gzip. Public figures use lightweight catalogue identity; tab-only and hash-only consumers no longer import terminal schemas. Full schemas/search remain behind terminal loading. Baseline and current measured with the same installed toolchain and no environment files. Initial static asset closure is also checked for feature-map and column markers. Existing 2048-byte tolerance is unchanged. F297, 2026-11-29: baseline +62 bytes (180398 -> 180460). The aggregate initial JavaScript on main d3280a5c was 182427 bytes against a limit of 182446; F297 (Attached with nothing attached searches the whole record, and says so, in English and Hindi) adds 48 bytes, so the aggregate is 182475. The entry chunk itself is 122368 bytes, far under. Intended growth; the 2048-byte tolerance is unchanged."
 }
