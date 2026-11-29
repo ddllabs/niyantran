@@ -321,6 +321,8 @@ export default function TerminalShell({ onLogout }) {
       const r = deskRouteFor();
       if (!r) return;
       if (parseLiveTvHash()) return; // Live TV is no desk either
+      // F437: nor is the file manager; the desk underneath stays as it was, so Back returns to it.
+      if (typeof location !== 'undefined' && location.hash === '#/files') return;
       setTab(r.tab);
       setFeatureName(r.feature);
       setSelected(null);
@@ -433,9 +435,9 @@ export default function TerminalShell({ onLogout }) {
           <span>TERMINAL</span>
         </div>
         {/* F195: inside a desk the desks are the left rail; the header keeps them everywhere else. */}
-        {moduleNavigation && !account ? null : <DeskLandingTabs tab={liveTvOpen ? null : tab} lang={lang} tabs={deskTabs} onDesk={onDesk}/>}
+        {moduleNavigation && !account ? null : <DeskLandingTabs tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} onDesk={onDesk}/>}
         <div className="shell-header-utilities">
-        <DeskDirectory tab={liveTvOpen ? null : tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}/>
+        <DeskDirectory tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}/>
         <LazyView><DeskCatalogueSearch key={`${user?.id || user?.email || ""}:${userTick}`} tabs={deskTabs} recordTabs={searchTabs} lockedIds={[...lockedIds]}
           identity={`${user?.id || user?.email || ''}:${userTick}`} lang={lang}
           onOpen={hit => {
@@ -497,7 +499,9 @@ export default function TerminalShell({ onLogout }) {
               setFilesOpen((f) => {
                 const next = !f;
                 if (typeof location !== 'undefined') {
-                  location.hash = next ? '#/files' : '#/';
+                  // F437: closing returns to the desk the file manager was opened from.
+                  if (next) location.hash = '#/files';
+                  else writeDeskHash(tab, featureName);
                 }
                 return next;
               });
@@ -604,14 +608,16 @@ export default function TerminalShell({ onLogout }) {
         onClose={onLiveTvBack}
         onNavigateDesk={(deskTab, feature) => onOpen({ tab: deskTab, feature: feature || '' })}
       /></LazyView> : null}
+      {/* F437: the file manager takes the work area under the site's header (fileManager.css places it), as Live TV
+          and the credits page do, so the header and the phone's bars stay in reach. It used to cover the whole
+          window (fixed, z-index 9999). */}
       {filesOpen ? (
         <LazyView>
-          <div className="files-workbench-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--bg-primary, #0c0d0e)' }}>
+          <div className="files-workbench-overlay">
             <FileManagerShell onClose={() => {
               setFilesOpen(false);
-              if (typeof location !== 'undefined' && location.hash === '#/files') {
-                location.hash = '#/';
-              }
+              // F437: Back returns to the desk the file manager was opened from (it used to go to Home).
+              if (typeof location !== 'undefined' && location.hash === '#/files') writeDeskHash(tab, featureName);
             }} />
           </div>
         </LazyView>

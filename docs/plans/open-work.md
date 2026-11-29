@@ -113,6 +113,8 @@
 
 - [ ] **F436 — Abandoned uploads leave objects in the file-manager bucket.** *Split from F414 on 2026-11-29 (read on NTER, not changed).* Since F414 an object can be stored only under the user's own pending file row, but a pending upload that never completes keeps its row and its object, and both count against nobody's quota. Needs a sweep: pending rows older than a set age, and their objects, removed through the Storage API (not by deleting `storage.objects` rows). NTER also holds 2 objects from 2026-11-16, uploaded before F414, with no file row (one folder, 112,583 and 64,020 bytes); deleting them needs the developer's go-ahead.
 
+- [ ] **F437 — The file manager covers the whole site, with no clear way back.** *Reported 2026-11-29 by the developer ("I couldn't find a way back to the main page"). Built on `task/f437-file-manager-shell`, not merged. [Spec](../specs/2026-11-29-file-manager-shell-consistency.md).* The file manager drew over the whole window (fixed, z-index 9999), hiding the site header and the phone's bars; the way back was a small × and Escape did nothing; the indexing pop-up and the other file-manager dialogs had no panel (`.fm-modal` was unstyled); the upload queue's styles named classes its markup does not use. The fix places the file manager under the site header as Live TV is, adds a labelled Back (and Escape) that returns to the desk it was opened from, styles the dialogs and the queue with the site's tokens, and points "Top Up" at `#/account/billing`. Left for later: the phone preview header crowds the file name to one letter; `src/ai/FileManagerPickerModal.jsx` uses an undefined spinner class; the indexing pop-up's fixed amber, green and red colours.
+
 - [ ] **F421 — The `nter-mobile/` app is not on `main` (the contributor's F343 to F346).** *Deferred by the developer, 2026-11-28.* A separate React + Vite app (Capacitor, app id `pro.nter.app`) with its own CI, `AGENTS.md` and lockfile. It stays on `origin/file-manager` (`a4a09d84`), with its reports, until it is current work. Then decide whether it lives in this repository, and if so how its CI runs from the root workflow. The client and planning PDFs at its top level need a decision before they are committed anywhere.
 
 - [ ] **F282 — `supplied_text.sql` fixture fails on chains that include the Law migration.** *Remaining: fix the fixture or retire it; the failure is reproduced and explained. 2026-11-10 (F299)* Seen 2026-11-02 while running SQL fixtures for Phase B and C (F278): the fixture passes on its own chain but fails when its file is applied in a chain that includes the Law publication migration. It predates this work and does not affect CI's chains. Reproduce, then fix the fixture or its chain; until then do not reuse it in a longer chain as evidence.
@@ -213,7 +215,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F437 is next) and goes in the
+- A new finding gets the next free `F` number (F440 is next) and goes in the
   right section.
 
 ## Frontend follow-up

@@ -10,8 +10,9 @@
  * - Responsive layouts for Desktop, Tablet, and Mobile.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Folder,
   FolderPlus,
   Sparkles,
@@ -39,6 +40,21 @@ import FilePreviewModal from './FilePreviewModal.jsx';
 import IndexConfirmationModal from './IndexConfirmationModal.jsx';
 import MoveItemsModal from './MoveItemsModal.jsx';
 import UploadQueuePanel from './UploadQueuePanel.jsx';
+
+// F437: what is open inside the file manager and answers Escape itself (dialogs, the jobs drawer, a row's menu).
+const OPEN_LAYER_SELECTOR = '.fm-modal-backdrop, .fm-drawer-overlay, .fm-context-menu';
+
+/**
+ * F437: whether an Escape keydown should take the user back out of the file manager: nothing inside is open to close
+ * first, and the key was not pressed in a field (where Escape belongs to the field).
+ */
+export function escapeLeavesFileManager(event, root) {
+  if (!event || event.key !== 'Escape' || event.defaultPrevented) return false;
+  const target = event.target;
+  const tag = String(target?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return false;
+  return !root?.querySelector?.(OPEN_LAYER_SELECTOR);
+}
 
 export default function FileManagerShell({ onClose } = {}) {
   const {
@@ -121,6 +137,24 @@ export default function FileManagerShell({ onClose } = {}) {
   } = useFileManager();
 
   const fileInputRef = useRef(null);
+  const shellRef = useRef(null);
+
+  // F437: Escape leaves the file manager when nothing inside it is open, as Back does. The listener is added once, at
+  // mount, so it runs before the listeners a dialog or menu adds when it opens: it sees that layer still open and
+  // leaves the key to it.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onKeyDown = (e) => {
+      if (onCloseRef.current && escapeLeavesFileManager(e, shellRef.current)) onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const [isDragOver, setIsDragOver] = useState(false);
   const [folderNameInput, setFolderNameInput] = useState('');
   const [renameInput, setRenameInput] = useState('');
@@ -206,6 +240,7 @@ export default function FileManagerShell({ onClose } = {}) {
 
   return (
     <div
+      ref={shellRef}
       className="fm-shell"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
@@ -237,9 +272,23 @@ export default function FileManagerShell({ onClose } = {}) {
         }}
       />
 
-      {/* ─── 1. Header (Left: Icon, Title, Desc; Right: Global Search & Close) ─── */}
+      {/* ─── 1. Header (Left: Back, Icon, Title, Desc; Right: Global Search) ─── */}
       <header className="fm-header">
         <div className="fm-header-left">
+          {/* F437: the way back, first in the bar where a back control is looked for (it was a small × on the right). */}
+          {onClose && (
+            <button
+              type="button"
+              className="fm-btn-back"
+              onClick={onClose}
+              title="Back to the terminal (Esc)"
+              aria-label="Back to the terminal"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Back</span>
+            </button>
+          )}
+
           <div className="fm-header-icon-box">
             <Folder size={20} className="fm-header-icon" />
           </div>
@@ -273,18 +322,6 @@ export default function FileManagerShell({ onClose } = {}) {
               </button>
             )}
           </div>
-
-          {onClose && (
-            <button
-              type="button"
-              className="fm-btn fm-btn-close"
-              onClick={onClose}
-              title="Close File Manager"
-              aria-label="Close File Manager"
-            >
-              <X size={16} />
-            </button>
-          )}
         </div>
       </header>
 

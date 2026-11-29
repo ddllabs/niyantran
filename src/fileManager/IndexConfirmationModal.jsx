@@ -146,7 +146,7 @@ export default function IndexConfirmationModal({
                 width: 28,
                 height: 28,
                 borderRadius: '50%',
-                background: 'rgba(1, 46, 161, 0.1)',
+                background: 'var(--accent-soft, #e8eef8)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -306,7 +306,7 @@ export default function IndexConfirmationModal({
                   <span>Insufficient credits in wallet.</span>
                 </div>
                 <a
-                  href="#/billing"
+                  href="#/account/billing"
                   className="fm-btn fm-btn-secondary"
                   style={{ padding: '3px 8px', fontSize: 11, textDecoration: 'none' }}
                 >
