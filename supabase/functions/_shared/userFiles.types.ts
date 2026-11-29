@@ -346,6 +346,8 @@ export interface UserFileIngestDb {
   ): Promise<{ inserted: number; deleted: number }>;
   settleCredits(params: UserFileSettleCreditsParams): Promise<UserFileSettleCreditsResult>;
   recordCallLog(log: Record<string, unknown>): Promise<void>;
+  /** F415: renews the job's lease and credit hold while a step runs; refused once another worker holds the job. */
+  heartbeat?(jobId: string, workerId: string): Promise<void>;
   getOcrPages?(fileId: string): Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?(fileId: string, pages: UserFileOcrPageCheckpoint[]): Promise<void>;
   updateFileIndexStatus?(fileId: string, status: UserFileIndexStatus, error?: string | null): Promise<void>;

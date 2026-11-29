@@ -253,6 +253,9 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
       fail('user_file_chunks insert', insError);
       return { inserted: rows.length, deleted: 0 };
     },
+    async heartbeat(jobId: string, workerId: string) {
+      await rpc('user_file_heartbeat', { p_job_id: jobId, p_worker_id: workerId });
+    },
     async settleCredits(params: UserFileSettleCreditsParams) {
       return await rpc<UserFileSettleCreditsResult>('user_file_settle_credits', params as unknown as Record<string, unknown>);
     },
@@ -406,6 +409,8 @@ export function buildWorkerDeps(client: SupabaseClient, env: Env): RunDeps {
       step: (job, stepDeps) => executeUserFileJob(job, stepDeps),
       mistralApiKey: mistralKey,
       openRouterApiKey: openrouterKey,
+      // F415: a private file is charged at the embedding cost OpenRouter reports.
+      embed: (inputs) => embedTexts({ fetch: markNetworkErrors(fetch), apiKey: openrouterKey, reportedCost: true }, inputs),
     },
     secrets: [mistralKey, openrouterKey, env('INGEST_WORKER_SECRET') ?? ''].filter(Boolean),
   };

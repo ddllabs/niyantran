@@ -676,3 +676,16 @@ it('does not announce the switch to Attached only under the suggestions; the Foc
  expect(source).toContain('setScopeNotice(result.notice)');
  expect(source).toContain('{scopeNotice ? <p className="ai-foot" role="status">{scopeNotice}</p> : null}');
 });
+// F430: the empty chat as it was before the file-manager merge, with the site logo; none of the storyboard
+// elements (sample caption, fixed persona line and prompts, focus pills that scoped nothing, drafting editor).
+it('F430: an empty chat shows the site logo and the empty line, and none of the storyboard elements',()=>{
+ fake.research={...fake.research,ready:true,loading:false,locked:false,store:{chats:[],activeId:'',loaded:true}};
+ const html=renderToStaticMarkup(<AiPanel lang="en"/>);
+ expect(html).toContain('Chat is empty. Attach a row or file, then press Send.');
+ expect(html).toContain('<span class="ai-v2-empty-logo" aria-hidden="true">');
+ expect(html).toContain('Drag a row from the table');
+ expect(html).toContain('placeholder="Ask a question about your files..."');
+ expect(html).toContain('Work mode — open the evidence behind the answer');
+ for (const gone of ['SAMPLE WORKSPACE','PERSONALISED','Ask the live record','Order archives','FOCUS THIS CHAT',
+   'FIND AUTHORITY','TRACK MATTER','nter-artistic-pi','document drafting','ai-v2-drafting-wrap']) expect(html).not.toContain(gone);
+});
