@@ -301,7 +301,7 @@ describe('Feature F341 — Full Multi-Tenant E2E User Journey & Release Gate', (
     try {
       indexRes = await indexForAi(storedFile.id);
     } finally {
-      setIndexingBillingDeployedForTesting(false);
+      setIndexingBillingDeployedForTesting(true);
     }
     expect(indexRes.success).toBe(true);
     expect(indexRes.status).toBe('indexing_queued');

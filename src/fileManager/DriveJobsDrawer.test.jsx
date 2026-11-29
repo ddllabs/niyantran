@@ -27,7 +27,7 @@ describe('DriveJobsDrawer JobActions', () => {
 
 describe('cancelIndexJob server refusal', () => {
   afterEach(() => {
-    setIndexingBillingDeployedForTesting(false);
+    setIndexingBillingDeployedForTesting(true);
     vi.restoreAllMocks();
   });
 

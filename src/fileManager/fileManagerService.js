@@ -493,13 +493,11 @@ export async function cleanupPendingUpload(fileId, storagePath) {
 export const deletePendingReservation = cleanupPendingUpload;
 
 /**
- * Feature flag controlling AI indexing availability.
- * In Release A, backend authoritative credit reservation and settlement RPCs
- * (migration 20261118000001_file_indexing_billing.sql) are pending deployment.
- * To prevent unbilled compute or un-held credit execution, indexing is explicitly
- * disabled until Release B is deployed.
+ * The website's switch for AI indexing. The server has its own (the file_indexing_billing row in app_flags), checked by
+ * enqueue, retry and the worker's claim; both must be on. F419: turned on 2026-11-29 after the staged indexing test on
+ * NTER. Turning it off hides indexing here; turning the server flag off stops it everywhere.
  */
-export let IS_INDEXING_BILLING_DEPLOYED = false;
+export let IS_INDEXING_BILLING_DEPLOYED = true;
 
 export function setIndexingBillingDeployedForTesting(val) {
   IS_INDEXING_BILLING_DEPLOYED = Boolean(val);

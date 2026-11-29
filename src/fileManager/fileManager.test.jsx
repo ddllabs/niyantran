@@ -5,7 +5,7 @@
  * artifact persistence, and UI component rendering.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   formatBytes,
@@ -173,11 +173,17 @@ describe('fileManagerService — Upload Lifecycle & Quota (Capability 3 & 5)', (
 });
 
 describe('fileManagerService — Explicit AI Indexing & Billing Safety (Capability 7 & 10)', () => {
-  it('1. rejects unbilled indexing when server billing is pending (Release A default)', async () => {
-    expect(IS_INDEXING_BILLING_DEPLOYED).toBe(false);
-    await expect(indexForAi('test-file-uuid')).rejects.toThrow(
-      /AI indexing is temporarily unavailable pending server billing deployment/
-    );
+  // F419: indexing is on by default since the staged test on NTER (2026-11-29); the switch still refuses when off.
+  it('1. indexing is on by default, and the switch still refuses unbilled indexing when turned off', async () => {
+    expect(IS_INDEXING_BILLING_DEPLOYED).toBe(true);
+    setIndexingBillingDeployedForTesting(false);
+    try {
+      await expect(indexForAi('test-file-uuid')).rejects.toThrow(
+        /AI indexing is temporarily unavailable pending server billing deployment/
+      );
+    } finally {
+      setIndexingBillingDeployedForTesting(true);
+    }
   });
 
   it('2. handles missing billing RPC without falling back to client table insert', async () => {
@@ -193,7 +199,7 @@ describe('fileManagerService — Explicit AI Indexing & Billing Safety (Capabili
       await expect(indexForAi('test-file-uuid')).rejects.toThrow(/does not exist/);
       expect(insertSpy).not.toHaveBeenCalled();
     } finally {
-      setIndexingBillingDeployedForTesting(false);
+      setIndexingBillingDeployedForTesting(true);
     }
   });
 
@@ -207,7 +213,7 @@ describe('fileManagerService — Explicit AI Indexing & Billing Safety (Capabili
 
       await expect(indexForAi('test-file-uuid')).rejects.toThrow(/credits_exhausted/);
     } finally {
-      setIndexingBillingDeployedForTesting(false);
+      setIndexingBillingDeployedForTesting(true);
     }
   });
 
@@ -221,7 +227,7 @@ describe('fileManagerService — Explicit AI Indexing & Billing Safety (Capabili
 
       await expect(indexForAi('test-file-uuid')).rejects.toThrow(/duplicate_job/);
     } finally {
-      setIndexingBillingDeployedForTesting(false);
+      setIndexingBillingDeployedForTesting(true);
     }
   });
 
@@ -241,11 +247,13 @@ describe('fileManagerService — Explicit AI Indexing & Billing Safety (Capabili
       expect(res.job_id).toBe('job-123');
       expect(res.status).toBe('indexing_queued');
     } finally {
-      setIndexingBillingDeployedForTesting(false);
+      setIndexingBillingDeployedForTesting(true);
     }
   });
 
   it('6. upload and preview still work completely normally when indexing is disabled', async () => {
+    setIndexingBillingDeployedForTesting(false);
+    onTestFinished(() => setIndexingBillingDeployedForTesting(true));
     expect(IS_INDEXING_BILLING_DEPLOYED).toBe(false);
     vi.spyOn(supabase, 'rpc').mockResolvedValueOnce({
       data: {
@@ -267,6 +275,8 @@ describe('fileManagerService — Explicit AI Indexing & Billing Safety (Capabili
   });
 
   it('7. retry and cancellation fail safely without direct table insert bypass', async () => {
+    setIndexingBillingDeployedForTesting(false);
+    onTestFinished(() => setIndexingBillingDeployedForTesting(true));
     expect(IS_INDEXING_BILLING_DEPLOYED).toBe(false);
     await expect(retryIndexJob('job-1', 'file-1')).rejects.toThrow(/temporarily unavailable/);
     await expect(cancelIndexJob('job-1', 'file-1')).rejects.toThrow(/temporarily unavailable/);
@@ -1526,6 +1536,7 @@ describe('IndexConfirmationModal & AI Credits Calculation (Phase 10)', () => {
       size_bytes: 300000, // ~5 pages
       page_count: 5,
     };
+    setIndexingBillingDeployedForTesting(false);
     const html = renderToStaticMarkup(
       <IndexConfirmationModal
         file={pdfFile}
@@ -1553,7 +1564,7 @@ describe('IndexConfirmationModal & AI Credits Calculation (Phase 10)', () => {
         onConfirm={vi.fn()}
       />
     );
-    setIndexingBillingDeployedForTesting(false);
+    setIndexingBillingDeployedForTesting(true);
     expect(enabledHtml).toContain('Confirm &amp; Index');
   });
 
