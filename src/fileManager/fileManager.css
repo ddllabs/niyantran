@@ -29,13 +29,16 @@
 }
 
 /* F437: the components mark their spinners with Tailwind's class name, which no stylesheet here defines, so they stood
-   still. The site's own `spin` keyframes (index.css) turn them. */
-.fm-shell .animate-spin {
+   still. The site's own `spin` keyframes (index.css) turn them. `.fm-spin` is the same for a spinner outside the
+   file manager's page: the AI panel's file picker (src/ai/FileManagerPickerModal.jsx). */
+.fm-shell .animate-spin,
+.fm-spin {
   animation: spin 0.9s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fm-shell .animate-spin {
+  .fm-shell .animate-spin,
+  .fm-spin {
     animation: none;
   }
 }
@@ -1357,6 +1360,72 @@
   background: var(--panel, #ffffff);
 }
 
+/* F437: the indexing pop-up's notice, cost and short-of-credit blocks, in the site's status tokens (index.css) rather
+   than fixed amber, green and red, so they read in the dark theme too. The notice takes the warning pair the site's
+   own banners use (.banner.warn). Green is --live. Red is the --sb-alert-red primitive, mixed toward --fg for text:
+   --crit is red only in the light theme (in the dark one it is a dark background), so it cannot colour text there. */
+.fm-index-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius, 8px);
+  background: var(--warn-bg);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.fm-index-notice-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.fm-index-cost {
+  padding: 12px 14px;
+  border-radius: var(--radius, 8px);
+  border: 1px solid transparent;
+  margin-bottom: 16px;
+}
+
+.fm-index-cost.is-ok {
+  background: color-mix(in srgb, var(--live) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--live) 35%, transparent);
+}
+
+.fm-index-cost.is-ok .fm-index-cost-icon {
+  color: color-mix(in srgb, var(--live) 75%, var(--fg));
+}
+
+.fm-index-cost.is-short {
+  background: color-mix(in srgb, var(--sb-alert-red) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--sb-alert-red) 35%, transparent);
+}
+
+.fm-index-cost.is-short .fm-index-cost-icon {
+  color: color-mix(in srgb, var(--sb-alert-red) 60%, var(--fg));
+}
+
+.fm-index-short {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--sb-alert-red) 25%, transparent);
+}
+
+.fm-index-short-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--sb-alert-red) 60%, var(--fg));
+}
+
 .fm-modal-box {
   background: var(--panel, #ffffff);
   border: 1px solid var(--line, #e4ddd4);
@@ -1391,6 +1460,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* F437: the preview's header. On a desktop it is one row, as before: the name group takes what the buttons leave and
+   ends the name with an ellipsis. The phone layout is with the other phone rules (section 7). */
+.fm-preview-head-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.fm-preview-head-name > svg {
+  flex-shrink: 0;
+}
+
+.fm-preview-head-size {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.fm-preview-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .fm-modal-body {
@@ -2149,6 +2245,28 @@
   }
   .fm-preview-frame {
     height: 60dvh !important;
+  }
+
+  /* F437: at 390 px the buttons left the file name one letter. The header wraps: the name (ellipsised) and the close
+     button share the first row, Ask AI and Download split the second. */
+  .fm-preview-head {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .fm-preview-head-actions {
+    display: contents;
+  }
+  .fm-preview-head-name {
+    flex: 1 1 calc(100% - 56px);
+  }
+  .fm-preview-head-close {
+    order: 1;
+    flex: none;
+  }
+  .fm-preview-head-btn {
+    order: 2;
+    flex: 1 1 0;
+    justify-content: center;
   }
   .fm-preview-grid-wrap {
     max-height: 52dvh !important;

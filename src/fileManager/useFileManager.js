@@ -32,8 +32,9 @@ import {
   normalizeFileManagerError,
   logFileManagerError,
   getUniqueFileName,
+  unsupportedUploadMessage,
 } from './fileManagerService.js';
-import { MAX_FILE_SIZE_BYTES, isPdfMimeType } from '../types/fileManager.ts';
+import { MAX_FILE_SIZE_BYTES, isIndexableMimeType, isPdfMimeType } from '../types/fileManager.ts';
 import { openAiResearch } from '../lib/aiDrop.js';
 
 export const KNOWLEDGE_BASE_NOTICE = 'Knowledge Base creation is configured in Niyantran Knowledge Bases.';
@@ -112,12 +113,12 @@ export function useFileManager(initialFolderId = null) {
     }).catch(() => {});
   }, []);
 
-  const showNotice = useCallback((msg) => {
+  const showNotice = useCallback((msg, durationMs = 4500) => {
     if (noticeTimeoutRef.current) clearTimeout(noticeTimeoutRef.current);
     setNoticeMessage(msg);
     noticeTimeoutRef.current = setTimeout(() => {
       setNoticeMessage(null);
-    }, 4500);
+    }, durationMs);
   }, []);
 
   const handleNewBase = useCallback(() => {
@@ -384,7 +385,17 @@ export function useFileManager(initialFolderId = null) {
   }, []);
 
   const uploadFiles = useCallback(async (fileList) => {
-    const rawFiles = Array.from(fileList || []);
+    const pickedFiles = Array.from(fileList || []);
+    if (pickedFiles.length === 0) return;
+
+    // F440: only files AI can read are uploaded (the file input and drag-and-drop both come here). The check is by
+    // extension, as the server's is: the type a browser reports is often empty or generic. The rest are named in one
+    // notice; files already stored keep working whatever their type.
+    const rawFiles = pickedFiles.filter((file) => isIndexableMimeType('', file.name || ''));
+    const leftOut = pickedFiles.filter((file) => !rawFiles.includes(file));
+    if (leftOut.length > 0) {
+      showNotice(unsupportedUploadMessage(leftOut.map((file) => file.name || 'Untitled')), 9000);
+    }
     if (rawFiles.length === 0) return;
 
     const currentFolderId = currentFolder?.id || null;
@@ -478,7 +489,7 @@ export function useFileManager(initialFolderId = null) {
 
     // Refresh listing & storage quota after batch finishes
     await refresh(true);
-  }, [currentFolder, files, quota, executeSingleUpload, refresh]);
+  }, [currentFolder, files, quota, executeSingleUpload, refresh, showNotice]);
 
   const cancelUpload = useCallback((id) => {
     const controller = uploadControllersRef.current[id];

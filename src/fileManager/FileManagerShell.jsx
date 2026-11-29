@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import './fileManager.css';
 import { FM_FILES_DND } from './fileManagerService.js';
+import { INDEXABLE_FILE_ACCEPT } from '../types/fileManager.ts';
 import { useFileManager } from './useFileManager.js';
 import StorageUsageGauge from './StorageUsageGauge.jsx';
 import DriveBreadcrumbs from './DriveBreadcrumbs.jsx';
@@ -258,11 +259,12 @@ export default function FileManagerShell({ onClose } = {}) {
         </div>
       )}
 
-      {/* Hidden File Input */}
+      {/* Hidden File Input. F437: it offers only the types AI can read; uploadFiles checks again, as drops skip it. */}
       <input
         ref={fileInputRef}
         type="file"
         multiple
+        accept={INDEXABLE_FILE_ACCEPT}
         style={{ display: 'none' }}
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
