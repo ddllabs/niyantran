@@ -2,8 +2,10 @@
 
 > **Status: Living (2026-11-30).** Implements the
 > [F445 spec](../specs/2026-11-29-fact-check-topic-context.md). Tracker: F445 in [open-work](open-work.md). T1 to
-> T4 built, reviewed and committed on the branch; G1 and G2 accepted by the developer as measured; T7 (release)
-> open, each step on the developer's go. Nothing is merged, applied or deployed.
+> T4 built, reviewed and committed; G1 and G2 accepted by the developer as measured. **T7 steps 1 to 4 done on
+> 2026-11-30** on the developer's go ("the fastest but the most secure way"): merged in PR #280 (`13cc0938`), the
+> migration applied to NTER at 20:09 UTC on 2026-11-29 and read back, `factcheck` v13 deployed at 20:10 UTC and
+> seen to boot. Step 5 (a session by a person) and the signed-in check of the exports are owed (F375).
 > Branch: `task/f445-factcheck-topic-context`, cut from `main` `3e8e2b30`. Reviewed once by an independent
 > reviewer; its findings are folded in.
 >
