@@ -83,10 +83,11 @@ chain() {
     # F341/F418: the contributor's private-file-manager fixtures, re-pointed at main's file-manager chain
     # F411's chain (file_manager_schema) is what each fixture proves, so the vacuity check drops 20261126150000 and the
     # tables go missing. The same fixture must also pass on main's final state (grants F412 and credit fixes F413
-    # applied, as on NTER, F429's write grants, F414's upload integrity, F415's holds, F414's storage policies and
-    # F434's slice resume): user_files_full_chain_check rebuilds that chain (USER_FILES_FULL=1) and runs it again.
+    # applied, as on NTER, F429's write grants, F414's upload integrity, F415's holds, F414's storage policies, F434's
+    # slice resume, F451's OCR page store, F453's upload types and F452's page holds): user_files_full_chain_check
+    # rebuilds that chain (USER_FILES_FULL=1) and runs it again.
     user_files_isolation|user_files_lifecycle|user_files_retrieval|user_files_storage_lifecycle|user_files_reliability|user_files_priority3_storage_api|user_files_ingestion_rag|user_files_quota_complete)
-      if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_resume_slices; else chain file_manager_schema; fi
+      if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_page_holds; else chain file_manager_schema; fi
       # These fixtures need public.user_profiles (and the admin helpers), which main's file-manager chain does not
       # create: insert backend/sql/auth_schema.sql right after bootstrap_auth.sql. user_files_quota_complete also
       # needs the plan chain (signup persona, plan entitlements, INR plans) that gives entitlement_from() its
@@ -266,6 +267,21 @@ chain() {
     file_manager_resume_slices)
       chain file_manager_storage_pending_row
       FILES+=("$(as_non_superuser 20261129200000_file_manager_resume_slices.sql)") ;;
+    # F451: file_manager_resume_slices' chain, then the OCR page store, as a non-superuser. The vacuity check drops it,
+    # and public.user_file_ocr_pages is missing (check 1 fails).
+    file_manager_ocr_pages)
+      chain file_manager_resume_slices
+      FILES+=("$(as_non_superuser 20261129210000_file_manager_ocr_pages.sql)") ;;
+    # F453: file_manager_ocr_pages' chain, then the indexable-uploads rule, as a non-superuser. The vacuity check drops
+    # it, and photo.png is accepted (check 2 fails).
+    file_manager_indexable_uploads)
+      chain file_manager_ocr_pages
+      FILES+=("$(as_non_superuser 20261129220000_file_manager_indexable_uploads.sql)") ;;
+    # F452: file_manager_indexable_uploads' chain, then the page holds, as a non-superuser. The vacuity check drops it,
+    # and user_file_reserve_pages is missing (check 1 fails).
+    file_manager_page_holds)
+      chain file_manager_indexable_uploads
+      FILES+=("$(as_non_superuser 20261129230000_file_manager_page_holds.sql)") ;;
     # The law publication policy on documents evaluated once per query (same rows), the second of
     # the pair: document_chunks_partitions' chain (which ends with the partitions), then the
     # migration, as a non-superuser. The vacuity check drops the last.
@@ -545,7 +561,7 @@ user_files_full_chain_check() {
     psql_in "$db" < "$f" >/dev/null 2>&1 || { echo "  FULL CHAIN: bootstrap broke at $(basename "$f")"; return 1; }
   done
   if fixture_sql "$name" | psql_in "$db" >/dev/null 2>"$WORK/full_err.txt"; then
-    echo "  full chain (through 20261129200000) ok"
+    echo "  full chain (through 20261129230000) ok"
   else
     echo "  FULL CHAIN FAIL"; head -4 "$WORK/full_err.txt" | sed 's/^/    /'; rc=1
   fi
