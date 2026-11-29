@@ -13,6 +13,7 @@ import { latestVerdictClaim } from './factcheck/claimFilter.js';
 import { leaveFullscreenThen } from './factcheck/leaveFullscreen.js';
 import { ChannelCard } from './liveTv/ChannelCard.jsx';
 import { ChannelBar } from './liveTv/ChannelBar.jsx';
+import { ChannelBarSkeleton } from './liveTv/ChannelBarSkeleton.jsx';
 import { browserStorage, readFollowing, writeFollowing, toggleFollowing, FOLLOW_KEY, FOLLOW_FULL, FOLLOW_MAX } from './liveTv/following.js';
 import { TABS } from '../desks/tabs.js';
 import { nowPlayingLine } from './liveTv/channelView.js';
@@ -796,8 +797,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
       <div className={`ltv-grid${panelLayout ? ' has-panel' : ''}`}>
       <div className={`ltv-barwrap${lists.length || barPending ? ' has-bar' : ''}`}>
       {barPending ? (
-        // Fixed to the bar's height while the channels load, so the bar replaces it without moving anything.
-        <div className="ltv-barskel" aria-hidden="true" />
+        // The real bar's structure (blanked), so it is the bar's size at every width and nothing moves when it arrives.
+        <ChannelBarSkeleton />
       ) : lists.length ? (
         <ChannelBar
           channels={shownChannels}
@@ -1012,12 +1013,15 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
           <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
-            {preChannel ? null : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
+            {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
               {linkId ? 'YT' : activeChannel ? activeChannel.short || activeChannel.name.slice(0, 3) : ''}
             </span>}
             <div className="ltv-program-info">
-              <h3 tabIndex={-1} ref={titleRef}>{programTitle}</h3>
-              {preChannel ? <><span className="ltv-np-line-skel" aria-hidden="true" /><span className="ltv-np-line-skel ltv-np-line-skel--short" aria-hidden="true" /></> : <>
+              <h3 tabIndex={-1} ref={titleRef}>{preChannel ? '\u00a0' : programTitle}</h3>
+              {preChannel ? <>
+                <div className="ltv-np-badges" aria-hidden="true"><span className="ltv-recent-badge"><span className="ltv-recent-dot" /> CURATED FEED</span></div>
+                <p className="ltv-np-line" aria-hidden="true">{'\u00a0'}</p>
+              </> : <>
               <div className="ltv-np-badges">
               {playbackMode === 'live' ? (
                 streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? (
@@ -1114,7 +1118,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               )}
               </>}
             </div>
-            {preChannel ? null : <div className="ltv-player-controls">
+            {preChannel ? (
+              // The buttons a channel that plays in the page shows, as blank buttons of their own size (not focusable).
+              <div className="ltv-player-controls" aria-hidden="true">
+                {['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed'].map((label) => <button type="button" key={label} className="ltv-action-btn" disabled tabIndex={-1}>{label}</button>)}
+              </div>
+            ) : <div className="ltv-player-controls">
               {playbackMode === 'archive' && (
                 <button
                   type="button"

@@ -17,15 +17,17 @@
 .terminal:not(.with-livetv-page) > .ltv-page--loading { display: none; }
 
 /* Placeholders held while things load, so what replaces them does not move the page. */
-/* The channel bar's place: as tall as the bar (60px; the older card has its own height and replaces it only when
-   the channels are in and no lists came). */
-.ltv-barskel {
-  box-sizing: border-box;
-  height: var(--ltv-bar-h, 60px);
-  border-radius: 12px;
-  background: var(--panel, rgba(127, 127, 127, 0.08));
-  border: 1px solid var(--line, rgba(127, 127, 127, 0.2));
-}
+/* The channel bar's place: the real bar drawn blank (liveTv/ChannelBarSkeleton.jsx), so it has the bar's own size at
+   every width. Text, chips, tabs and buttons are blanked to quiet blocks; nothing in it is clickable. */
+.ltv-barskel { pointer-events: none; user-select: none; }
+.ltv-barskel *, .ltv-nowplaying[data-pending] button, .ltv-nowplaying[data-pending] .ltv-recent-badge, .ltv-nowplaying[data-pending] .ltv-np-line { color: transparent !important; }
+.ltv-barskel ::placeholder { color: transparent; }
+.ltv-barskel .ltv-toptab, .ltv-barskel .ltv-channel-chip, .ltv-barskel .ltv-action-btn, .ltv-barskel .ltv-find-input, .ltv-barskel .ltv-arrow,
+.ltv-nowplaying[data-pending] .ltv-action-btn { background: var(--panel-muted, rgba(127, 127, 127, 0.14)); border-color: transparent; box-shadow: none; }
+.ltv-barskel .ltv-chip-tag, .ltv-nowplaying[data-pending] .ltv-np-tile { background: var(--panel-muted, rgba(127, 127, 127, 0.18)) !important; }
+.ltv-barskel .ltv-category-count { visibility: hidden; }
+.ltv-nowplaying[data-pending] .ltv-recent-badge { background: var(--panel-muted, rgba(127, 127, 127, 0.18)); border-color: transparent; }
+.ltv-nowplaying[data-pending] .ltv-recent-dot { visibility: hidden; }
 /* The video's place inside .ltv-video-container (which holds the 16:9): a quiet dark box, dark in both themes as the video is. */
 /* A slow light sweep says it is loading; none for people who ask for less motion. */
 .ltv-video-skeleton {
@@ -36,12 +38,6 @@
 }
 @keyframes ltvSkelSweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 /* (stopped for reduced motion in the prefers-reduced-motion block below) */
-/* The now-playing row while the channels load: the same row (the channel name keeps the focus it is given on opening),
-   with two quiet lines in place of the badges and the line, and no tile and no buttons. */
-.ltv-nowplaying[data-pending] .ltv-program-info { display: flex; flex-direction: column; gap: 8px; min-height: 56px; }
-.ltv-nowplaying[data-pending] h3:empty { min-height: 20px; }
-.ltv-np-line-skel { display: block; height: 12px; width: min(260px, 60%); border-radius: 6px; background: var(--panel-muted, rgba(127, 127, 127, 0.18)); }
-.ltv-np-line-skel--short { width: min(160px, 40%); }
 .ltv-videos-skel { min-height: 96px; border-radius: 10px; background: var(--panel-muted, rgba(127, 127, 127, 0.12)); }
 /* The paste-a-link row's place until it is known whether the fact-check panel (which carries the field) is offered. */
 .ltv-linkbar--pending { min-height: 34px; } /* 40px on phones: see the phone block below */
