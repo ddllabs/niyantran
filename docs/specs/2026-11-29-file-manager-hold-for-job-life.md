@@ -1,7 +1,9 @@
 # File manager: a job's credit hold lasts the life of the job, and charges use the reported cost (F415 part 1)
 
 > **Status: Living (2026-11-29).** Approved by the developer on 2026-11-29 (decisions 1 and 2 in
-> `docs/plans/2026-11-29-file-manager-indexing-chat-and-ai-panel.md`). Not yet merged or applied to NTER.
+> `docs/plans/2026-11-29-file-manager-indexing-chat-and-ai-panel.md`). Merged in PR #267
+> (`ae6bad1c`) and applied to NTER on 2026-11-29 (history row `20261129180000`); `ingest-worker` v22 carried it, and v23 (F434)
+> does now. The heartbeat and the reported-cost charge have not run on NTER yet: no file job has run there.
 
 ## Current state (read in the repository on 2026-11-29)
 

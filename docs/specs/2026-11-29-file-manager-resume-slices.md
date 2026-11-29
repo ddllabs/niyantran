@@ -1,7 +1,8 @@
 # File manager: a long file indexes over many worker slices (F434)
 
-> **Status: Living (2026-11-29).** Approved by the developer on 2026-11-29 ("go ahead with these fixes"). Not yet merged
-> or applied to NTER.
+> **Status: Living (2026-11-29).** Approved by the developer on 2026-11-29 ("go ahead with these fixes"). Merged in PR
+> #273 (`6e3884d5`) and applied to NTER on 2026-11-29 (history row `20261129200000`);
+> `ingest-worker` v23 was deployed from that commit the same day. The checkpoint path has not run on NTER yet.
 
 ## Current state (read in the repository on 2026-11-29)
 
