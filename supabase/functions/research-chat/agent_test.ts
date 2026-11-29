@@ -2892,3 +2892,31 @@ Deno.test('renderChunk: the lookalike set is the catalogue cleaner\'s, and an or
     assertEquals(renderChunk('h', { ...chunk('a'), title }), `h | ${title} | Bills\nEvidence a`);
   }
 });
+
+// F454: "Attached only" with nothing but a private file attached. The turn's document scope is empty (private files are
+// not documents), and that used to mark document search unavailable, so the opening search was skipped and every search
+// answered NO_INDEXED_SOURCE: the file was never read. Private files are a scope of their own.
+Deno.test('F454: an attached private file alone is searched, by the opening search and by the model', async () => {
+  const scopes: (string[] | undefined)[] = [];
+  const f = fake([[docCall(), finish('tool_calls')], ready(), answer()], {
+    searchDocuments: (_args, ids) => {
+      scopes.push(ids);
+      return Promise.resolve([chunk('a')]);
+    },
+  });
+  const result = await runAgent(f.deps, {
+    ...input, scopedDocumentIds: [], privateFileIds: ['file-1'], focus: 'attached', presearch: 'gate 7 leak',
+  });
+  assertEquals(scopes.length, 2); // the opening search and the model's own
+  assertEquals(result.searches, 2);
+  assert(!JSON.stringify(f.requests).includes('NO_INDEXED_SOURCE'));
+});
+
+Deno.test('F454: with no private file and no document, "Attached only" still searches nothing', async () => {
+  let searched = 0;
+  const f = fake([[docCall(), finish('tool_calls')], ready(), answer()], {
+    searchDocuments: () => { searched++; return Promise.resolve([chunk('a')]); },
+  });
+  await runAgent(f.deps, { ...input, scopedDocumentIds: [], focus: 'attached', presearch: 'gate 7 leak' });
+  assertEquals(searched, 0);
+});

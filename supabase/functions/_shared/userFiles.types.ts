@@ -350,6 +350,8 @@ export interface UserFileIngestDb {
   heartbeat?(jobId: string, workerId: string): Promise<void>;
   /** F434: pauses the job at a slice's end: records the step, releases the lease, and marks it so resuming adds no attempt. */
   checkpoint?(jobId: string, workerId: string, patch: UserFileAdvancePatch): Promise<void>;
+  /** F452: raises the job's hold to its real page count before OCR; ok false means the balance does not cover it (the job is failed, nothing charged). */
+  reservePages?(jobId: string, workerId: string, pages: number): Promise<{ ok: boolean; skipped?: boolean; credits_needed?: number }>;
   getOcrPages?(fileId: string): Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?(fileId: string, pages: UserFileOcrPageCheckpoint[]): Promise<void>;
   updateFileIndexStatus?(fileId: string, status: UserFileIndexStatus, error?: string | null): Promise<void>;
@@ -371,6 +373,8 @@ export interface UserFileStepDeps {
   getOcrPages?: (fileId: string) => Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?: (fileId: string, pages: UserFileOcrPageCheckpoint[]) => Promise<void>;
   fetch?: typeof fetch;
+  /** F452: a PDF's page count from its signed URL (null when it cannot be read). */
+  countPdfPages?: (signedUrl: string) => Promise<number | null>;
   mistralApiKey?: string;
   openRouterApiKey?: string;
   log?: (event: string, fields?: Record<string, unknown>) => void;
