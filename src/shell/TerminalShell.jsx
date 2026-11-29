@@ -387,10 +387,21 @@ export default function TerminalShell({ onLogout }) {
   const hasRail = deskHasRail({ restricted, tab, guideMode, featureName });
   const panel = useSidePanel({ hasRail, selected, featureName, tab, landing: guideMode || tab === 'home' });
   pickRef.current = { selected, panel };
+
+  // Ensure that when the user initially lands in TerminalShell on #/ (not #/files and not #/account),
+  // the AI Chat panel opens by default once, without blocking subsequent manual close.
+  const openAi = panel.act;
+  const aiAutoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (aiAutoOpenedRef.current) return;
+    if (!filesOpen && !account) {
+      aiAutoOpenedRef.current = true;
+      openAi({ type: 'ai-open' });
+    }
+  }, [filesOpen, account, openAi]);
   // An answer chosen on the credits page opens its conversation (F149): this shows the AI panel, wherever it was
   // (collapsed, on another tab, never opened); the research thread inside it selects the chat. From the
   // credits page it first goes back to the desk that was open, where the panel lives (F184).
-  const openAi = panel.act;
   useEffect(() => {
     const onOpenConversation = () => {
       if (parseAccountHash()) {

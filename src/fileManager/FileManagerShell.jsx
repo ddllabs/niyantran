@@ -45,6 +45,8 @@ export default function FileManagerShell({ onClose } = {}) {
     pathSegments,
     viewMode,
     sort,
+    uploadDesk,
+    setUploadDesk,
 
     // Data & User state
     folders,
@@ -404,15 +406,35 @@ export default function FileManagerShell({ onClose } = {}) {
               </button>
 
               {/* Upload Here Action (Primary Accent) */}
-              <button
-                type="button"
-                className="fm-btn fm-btn-primary fm-btn-upload-here"
-                onClick={() => fileInputRef.current?.click()}
-                title="Upload files from device (up to 50 MB each)"
-              >
-                <Upload size={14} />
-                <span>Upload Here</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <select
+                  className="fm-select fm-desk-select"
+                  value={uploadDesk}
+                  onChange={(e) => setUploadDesk(e.target.value)}
+                  title="Select destination Desk for uploaded files"
+                  aria-label="Select destination Desk"
+                >
+                  <option value="">General / All Desks</option>
+                  <option value="national">National</option>
+                  <option value="global">Global</option>
+                  <option value="state">State</option>
+                  <option value="law">Law</option>
+                  <option value="economics">Economics</option>
+                  <option value="carbon">Carbon</option>
+                  <option value="sports">Sports</option>
+                  <option value="entertainment">Entertainment</option>
+                </select>
+
+                <button
+                  type="button"
+                  className="fm-btn fm-btn-primary fm-btn-upload-here"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Upload files from device (up to 50 MB each)"
+                >
+                  <Upload size={14} />
+                  <span>Upload Here</span>
+                </button>
+              </div>
             </>
           ) : (
             <button

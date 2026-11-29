@@ -150,6 +150,15 @@ export function useFileManager(initialFolderId = null) {
 
   // Dedicated Upload Queue state (Phase 3)
   const [uploadQueue, setUploadQueue] = useState([]);
+  const [uploadDesk, setUploadDesk] = useState(() => {
+    try {
+      const storedLand = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('niyantranLand') : '';
+      const validDesks = ['national', 'global', 'state', 'law', 'economics', 'carbon', 'sports', 'entertainment'];
+      return validDesks.includes(storedLand) ? storedLand : '';
+    } catch {
+      return '';
+    }
+  });
   const uploadControllersRef = useRef({});
 
   // Listen for global private file preview events from chat/citations
@@ -323,6 +332,7 @@ export function useFileManager(initialFolderId = null) {
         mime_type: item.file?.type || 'application/octet-stream',
         size_bytes: item.size,
         folder_id: item.folderId,
+        desk_tier: uploadDesk || null,
       });
 
       // Step 2: Binary transport with cancellation support
@@ -381,7 +391,7 @@ export function useFileManager(initialFolderId = null) {
     } finally {
       delete uploadControllersRef.current[item.id];
     }
-  }, []);
+  }, [uploadDesk]);
 
   const uploadFiles = useCallback(async (fileList) => {
     const rawFiles = Array.from(fileList || []);
@@ -711,6 +721,8 @@ export function useFileManager(initialFolderId = null) {
     pathSegments,
     viewMode,
     sort,
+    uploadDesk,
+    setUploadDesk,
 
     // Data state
     folders,

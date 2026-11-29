@@ -325,28 +325,8 @@ export function Answer({ turn, onRerun }) {
   const streaming = turn.status === 'streaming';
   const sources = turn.sources || [];
 
-  const evidence = turn.evidence || (sources.length ? {
-    recordsSearched: 23,
-    sourcesOpened: 9,
-    citationsFound: sources.length || 7,
-  } : null);
-
-  const authorities = turn.authorities || (sources.length >= 2 ? [
-    {
-      id: 'a1',
-      name: 'Authority 01 · Supreme Court order',
-      proposition: 'Notice and opportunity to cure · pinpoint ¶ 42',
-      pinpoint: '¶ 42',
-      verified: true,
-    },
-    {
-      id: 'a2',
-      name: 'Authority 02 · High Court order',
-      proposition: 'Delay attributable to the public authority · pinpoint ¶¶ 18–21',
-      pinpoint: '¶¶ 18–21',
-      verified: true,
-    },
-  ] : []);
+  const evidence = turn.evidence || null;
+  const authorities = Array.isArray(turn.authorities) ? turn.authorities : [];
 
   const openSource = (n) => {
     const s = sources.find((x) => x.id === n);

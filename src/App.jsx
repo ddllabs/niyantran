@@ -134,7 +134,16 @@ export default function App() {
 
   if (admin) return <ChunkBoundary><Suspense fallback={loading}><AdminApp /></Suspense></ChunkBoundary>;
 
-  // A-10: pricing / login / signup hash must still resolve when already signed in.
+  // A-10: pricing / login / signup hash must still resolve when already signed in,
+  // EXCEPT when an already-authenticated user visits #/login or #/signup (redirect immediately to #/).
+  const rawHash = typeof window !== 'undefined' ? String(location.hash || '').replace(/^#/, '').replace(/^\/+/, '').toLowerCase() : '';
+  const isAuthPath = rawHash.startsWith('login') || rawHash.startsWith('signup') || rawHash.startsWith('signin');
+  if (authed && isSignedIn() && isAuthPath && !rawHash.includes('pricing') && !rawHash.includes('forgot') && !rawHash.includes('reset') && !rawHash.includes('type=recovery') && !rawHash.includes('error_code=')) {
+    if (typeof window !== 'undefined') {
+      window.location.hash = '#/';
+    }
+  }
+
   if (legal || !authed || !isSignedIn() || mktOverlay) {
     return (
       <MarketingSite
@@ -145,6 +154,8 @@ export default function App() {
           setPersonaReady(ensurePersonaFromSession());
           const h = location.hash.toLowerCase();
           if (h.includes('login') || h.includes('signup') || h.includes('pricing') || h.includes('forgot') || h.includes('reset')) {
+            location.hash = '#/';
+          } else {
             location.hash = '#/';
           }
         }}

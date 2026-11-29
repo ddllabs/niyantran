@@ -623,7 +623,7 @@ export async function listFiles({ filter = 'all', search = '' } = {}) {
   }).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 }
 
-export async function uploadFile(file, onProgress) {
+export async function uploadFile(file, onProgress, options = {}) {
   if (!file) throw new Error('No file provided for upload.');
   const MAX_SIZE = 52_428_800; // 50 MB
   if (file.size > MAX_SIZE) {
@@ -639,6 +639,7 @@ export async function uploadFile(file, onProgress) {
   const all = await getSampleFiles();
   const isPdf = (file.type || '').toLowerCase() === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   const fileId = `sample-file-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const deskTier = options?.deskTier || null;
 
   const newFile = {
     id: fileId,
@@ -657,7 +658,9 @@ export async function uploadFile(file, onProgress) {
     deleted_at: null,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-    preview_text: `Preview for ${file.name}\nSize: ${file.size} bytes\nType: ${file.type || 'Unknown'}\nUploaded in sample mode.`,
+    desk_tier: deskTier,
+    artifact_meta: { desk_tier: deskTier },
+    preview_text: `Preview for ${file.name}\nSize: ${file.size} bytes\nType: ${file.type || 'Unknown'}\nDesk Tier: ${deskTier || 'None'}\nUploaded in sample mode.`,
   };
 
   const next = [newFile, ...all];

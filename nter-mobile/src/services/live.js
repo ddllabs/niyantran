@@ -336,10 +336,10 @@ export async function listFiles({ filter = 'all', search = '' } = {}) {
   return data || [];
 }
 
-export async function uploadFile(file, onProgress) {
+export async function uploadFile(file, onProgress, options = {}) {
   const { data: u } = await supabase.auth.getUser();
   if (!u?.user?.id) {
-    return sample.uploadFile(file, onProgress);
+    return sample.uploadFile(file, onProgress, options);
   }
 
   const MAX_SIZE = 52_428_800; // 50 MB
@@ -353,6 +353,7 @@ export async function uploadFile(file, onProgress) {
   const fileId = crypto.randomUUID();
   const safeName = encodeURIComponent(file.name.replace(/[/\\?%*:|"<>]/g, '_'));
   const storagePath = `${u.user.id}/${fileId}/${safeName}`;
+  const deskTier = options?.deskTier || null;
 
   let sha256Hex = '';
   try {
@@ -391,6 +392,7 @@ export async function uploadFile(file, onProgress) {
       sha256: sha256Hex,
       upload_status: 'uploaded',
       index_status: isPdf ? 'indexing_queued' : 'unsupported',
+      artifact_meta: { desk_tier: deskTier },
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
@@ -403,7 +405,7 @@ export async function uploadFile(file, onProgress) {
   }
 
   onProgress?.({ loaded: file.size, total: file.size, percent: 100 });
-  return record;
+  return { ...record, desk_tier: deskTier };
 }
 
 export async function deleteFile(fileId) {

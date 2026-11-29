@@ -249,7 +249,38 @@
   border-bottom-color: #b91c1c;
 }
 
-/* Compact Storage Gauge in Tabs Bar */
+/* Compact Desk Select in Toolbar */
+.fm-desk-select {
+  height: 32px;
+  font-size: 12px;
+  padding: 0 8px;
+  background: var(--panel, #ffffff);
+  border: 1px solid var(--line, #e4ddd4);
+  border-radius: var(--radius, 6px);
+  color: var(--text, #3d3a36);
+  cursor: pointer;
+}
+
+.fm-desk-select:focus {
+  border-color: var(--accent, #012ea1);
+  outline: none;
+}
+
+/* Desk Badge on File Items */
+.fm-desk-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(1, 46, 161, 0.08);
+  color: var(--accent, #012ea1);
+  margin-left: 6px;
+  letter-spacing: 0.02em;
+  text-transform: capitalize;
+  flex-shrink: 0;
+}
 .fm-tabs-quota {
   display: flex;
   align-items: center;

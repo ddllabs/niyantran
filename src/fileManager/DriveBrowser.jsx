@@ -570,6 +570,16 @@ export default function DriveBrowser({
                     >
                       {getFileIcon(file.mime_type, file.name)}
                       <span title={file.name}>{file.name}</span>
+                      {(() => {
+                        const deskTier = file.artifact_meta?.desk_tier || file.desk_tier;
+                        if (!deskTier) return null;
+                        const label = deskTier.charAt(0).toUpperCase() + deskTier.slice(1);
+                        return (
+                          <span className="fm-desk-badge" title={`Assigned to Desk: ${label}`}>
+                            {label}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </td>
                   <td style={{ color: 'var(--muted)', fontSize: 13 }}>{docsCount}</td>

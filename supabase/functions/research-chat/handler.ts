@@ -184,6 +184,7 @@ export interface UserDb {
   resolveDocumentIds(scope: { keys: string[]; ids: string[] }): Promise<string[]>;
   /** One caller-visible lookup supplies both ready IDs and coverage policy. */
   resolveDocumentScope(scope: { keys: string[]; ids: string[]; signal?: AbortSignal }): Promise<DocumentScopeResolution>;
+  resolvePrivateFileScope?(scope: { userId: string; fileIds: string[]; deskTier?: string; signal?: AbortSignal }): Promise<string[]>;
   /** The stored row, so a client-supplied selection can be trusted before it is cited. */
   findDeskRow(tier: string, feature: string, rowKey: string): Promise<DeskRow | null>;
   /** The keys among `keys` that name a document with indexed_at set: what decides whether a
@@ -999,11 +1000,19 @@ async function runTurnBody(
   //    to the reader. Every lookup here is best-effort; none can fail the turn.
   const documentKeys = documentKeysOf(mappedRequest);
   const documentIds = documentIdsOf(request);
-  const privateFileIds = privateFileIdsOf(request);
-  const [resolution, webOverride] = await Promise.all([
+  const rawPrivateFileIds = privateFileIdsOf(request);
+  const [resolution, webOverride, privateFileIds] = await Promise.all([
     deps.db.resolveDocumentScope({ keys: documentKeys, ids: documentIds, signal }),
     // A failed read falls back to off, not automatic: "off" may be the reader's privacy choice.
     deps.db.webSearchOverride(conversation.id, request.web_search).catch(() => request.web_search ?? false),
+    deps.db.resolvePrivateFileScope
+      ? deps.db.resolvePrivateFileScope({
+          userId: user.id,
+          fileIds: rawPrivateFileIds,
+          deskTier: request.desk_context?.tier,
+          signal,
+        })
+      : Promise.resolve(rawPrivateFileIds),
   ]);
   const { scope: webScope, rows: webRows } = webScopeOf(mappedRequest, verifiedSelection, attachmentRows, resolution, modules, modulesKnown);
   const web = decideWebSearch({

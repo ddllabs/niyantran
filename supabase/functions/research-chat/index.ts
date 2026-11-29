@@ -1,4 +1,5 @@
 import { PERSONA_MAP } from '../_shared/personaMap.ts';
+import { filterAuthorizedPrivateFiles, type UserFileScopeRow } from './privateFileScope.ts';
 import { resolvePersonaPrompt } from '../_shared/personaPilot.ts';
 // Request-scoped wiring only. Imports do not read environment, start a server,
 // or contact Auth/providers. The handler owns the durable turn lifecycle.
@@ -448,6 +449,24 @@ export function createDependencies(req: Request, overrides: Partial<Runtime> = {
           ).abortSignal(signal)
         );
         if (observedCancellations.get(id) === timestamp) observedCancellations.delete(id);
+      },
+      resolvePrivateFileScope: async ({ userId, fileIds, deskTier, signal }) => {
+        signal?.throwIfAborted();
+        if (!userId) return [];
+        if (!deskTier && fileIds.length === 0) return [];
+        const rows = await query<UserFileScopeRow[] | null>((s) => {
+          let req = caller()
+            .from('user_files')
+            .select('id,user_id,artifact_meta')
+            .eq('user_id', userId);
+          if (fileIds.length > 0) req = req.in('id', fileIds);
+          return req.abortSignal(s);
+        }, signal);
+        return filterAuthorizedPrivateFiles(rows ?? [], {
+          userId,
+          requestedIds: fileIds,
+          deskTier,
+        });
       },
       resolveDocumentScope: async ({ keys, ids, signal }) => {
         signal?.throwIfAborted();

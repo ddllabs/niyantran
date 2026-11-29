@@ -226,17 +226,22 @@ export function normalizeFileManagerError(err) {
  * @returns {Promise<Array<any>>}
  */
 export async function listFiles(options = {}) {
-  return api.listFiles(options);
+  const files = await api.listFiles(options);
+  return (files || []).map((f) => ({
+    ...f,
+    desk_tier: f.artifact_meta?.desk_tier || f.desk_tier || null,
+  }));
 }
 
 /**
- * Uploads a file with optional progress callback.
+ * Uploads a file with optional progress callback and deskTier option.
  * @param {File | Blob} file
  * @param {(progress: { loaded: number, total: number, percent: number }) => void} [onProgress]
+ * @param {{ deskTier?: string }} [options]
  * @returns {Promise<any>}
  */
-export async function uploadFile(file, onProgress) {
-  return api.uploadFile(file, onProgress);
+export async function uploadFile(file, onProgress, options = {}) {
+  return api.uploadFile(file, onProgress, options);
 }
 
 /**

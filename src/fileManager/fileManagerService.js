@@ -310,7 +310,7 @@ export function formatRelativeDate(timestamp) {
  * @param {{ name: string, mime_type: string, size_bytes: number, folder_id?: string | null }} params
  * @returns {Promise<{ file_id: string, storage_path: string, signed_upload_url: string, token?: string }>}
  */
-export async function prepareUpload({ name, mime_type, size_bytes, folder_id = null }) {
+export async function prepareUpload({ name, mime_type, size_bytes, folder_id = null, desk_tier = null }) {
   if (size_bytes > MAX_FILE_SIZE_BYTES) {
     throw new Error(`File exceeds maximum allowed upload size of ${formatBytes(MAX_FILE_SIZE_BYTES)} (50 MB).`);
   }
@@ -326,6 +326,27 @@ export async function prepareUpload({ name, mime_type, size_bytes, folder_id = n
   if (!rpcError && rpcData) {
     const fileId = rpcData.file_id || rpcData.id;
     const storagePath = rpcData.storage_path;
+
+    // If deskTier is provided, update artifact_meta on the file record
+    if (desk_tier) {
+      try {
+        const { data: existingFile } = await supabase
+          .from('user_files')
+          .select('artifact_meta')
+          .eq('id', fileId)
+          .maybeSingle();
+        const existingMeta = existingFile?.artifact_meta || {};
+        await supabase
+          .from('user_files')
+          .update({
+            artifact_meta: { ...existingMeta, desk_tier },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', fileId);
+      } catch (_e) {
+        // non-blocking meta update
+      }
+    }
 
     // If RPC returned a signed upload URL directly (e.g. test mock), return it
     if (rpcData.signed_upload_url || rpcData.signed_url || rpcData.url) {
@@ -365,7 +386,7 @@ export async function prepareUpload({ name, mime_type, size_bytes, folder_id = n
   const safeName = encodeURIComponent(name.replace(/[/\\?%*:|"<>]/g, '_'));
   const storagePath = `${user.id}/${fileId}/${safeName}`;
 
-  // Insert initial row in user_files with upload_status = 'pending_upload'
+  // Insert initial row in user_files with upload_status = 'pending_upload' and desk_tier in artifact_meta
   const { error: insertError } = await supabase.from('user_files').insert({
     id: fileId,
     user_id: user.id,
@@ -376,6 +397,7 @@ export async function prepareUpload({ name, mime_type, size_bytes, folder_id = n
     size_bytes,
     upload_status: 'pending_upload',
     index_status: isIndexableFile({ mime_type, name }) ? 'not_indexed' : 'unsupported',
+    artifact_meta: desk_tier ? { desk_tier } : {},
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   });
