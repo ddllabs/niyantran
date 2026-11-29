@@ -137,6 +137,45 @@ In `src/shell/factcheck/timeline.js`: `stretchHeard(lines, { kind, timeZone }) �
 - Both exports print `Stretch heard (approximate): <text>` on the line after the minutes line, or after the date
   line when there is no minutes line. Nothing is printed for ''.
 
+### Amendment after G1 (2026-11-30): a topic must name something
+
+The developer chose this on 2026-11-30 ("Go with option 1") after G1 failed on range turns. It closes the hole G1
+found: a vague topic let a generic phrase pass as a name. It does not give shared sessions a title; on that path
+the aim is to be no worse than today's `main`, which holds such claims.
+
+**Prompt** (appended inside the two paragraphs the gate measured; G1 is run again on the result):
+
+- Item 3, after "…return an empty string.": `A description that names nothing ("a military operation", "an incident", "a speech by a leader") is not a topic: return an empty string instead.`
+- SELF-CONTAINED CHECK, before "If you cannot name it…": `A generic description ("the operation", "the military operation", "the incident", "the speaker") is not a name.`
+
+**Code** (the model reports; the code decides):
+
+- `topicNamesSomething(topic)` in `claimText.ts`: true when the topic, leaving out its first word, contains an
+  upper-case letter or a digit. A topic that fails is treated as no topic (NULL): it is not stored, not written to
+  the ledger and not sent to the checker.
+- When the turn has no topic, a `ledger_updates` entry named "current topic" from the model is dropped, so a vague
+  line cannot become the next turn's topic.
+- `leansOnReference(claimEn, topic)` in `claimText.ts`, applied to a claim that would otherwise be `pending`; when
+  true the claim is saved (or stays) `needs_context`:
+  - always: a demonstrative reference, `that|this|these|those` followed by one of `location, place, site, area,
+    facility, operation, incident, event, scheme, bill, act, law, decision, project, policy, case, matter, issue,
+    statement, meeting, attack, strike`, or `that` followed by `year, day, period`, unless the same noun already
+    appears earlier in the sentence (then the phrase points back inside the sentence);
+  - only when the turn has no topic: a generic reference, `the|this|that|these|those`, optionally `military`,
+    `cross-border`, `said`, `aforementioned` or `same`, then one of `operation, strike, airstrike, air strike,
+    attack, incident, event, scheme, bill, act, law, policy, project, decision, location, place, site, area,
+    facility`.
+- Matching ignores case. Nothing else about a claim changes.
+
+**Scope:** `supabase/functions/factcheck/` `prompts.ts`, `claimText.ts`, `extract.ts` and the tests
+`prompts_test.ts`, `claim_text_test.ts` (or the existing test file for `claimText.ts`), `extract_test.ts`.
+
+**G1 again.** The text-turn pass keeps its rule. For the range-turn pass the original rule stays as written and is
+reported against, but this amendment cannot meet its off-event line (without a title, the claims that stand alone
+are still unanchored, as on `main`); what is added, fixed here before the run, is a comparison with `main` on the
+same turns: claims sent for checking and off-event checks must be no higher than `main`'s (4 and 12). Whether that
+is enough to release is the developer's decision once the numbers are in.
+
 ## Tasks
 
 ### T1. Migration and fixture (Opus)
