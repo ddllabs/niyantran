@@ -544,6 +544,7 @@ Deno.test('the store refuses to update a shared row from the text path and a pri
     reported_by: null,
     kind: 'claim' as const,
     status: 'pending' as const,
+    topic: null,
   };
   assertEquals(await h.store.updateHeld(USER, SESSION, shared.id, patch, false), null);
   assertEquals(await h.store.updateHeld(USER, SESSION, priv.id, patch, true), null);

@@ -4,7 +4,7 @@
 import { FILTER_KEYS } from './claimFilter.js';
 import { VERDICTS, claimBadge, safeSourceUrl } from './factCheckText.js';
 import { cleanLine, dateStamp, transcriptFileName } from './transcriptTools.js';
-import { claimLineIndex, claimTime, excerptFor, isSessionTime, lineTime, zoneLabel } from './timeline.js';
+import { claimLineIndex, claimTime, excerptFor, isSessionTime, lineTime, stretchHeard, zoneLabel } from './timeline.js';
 
 export const SESSION_TIME_NOTE = '* Time from the start of the session, not the video.';
 export const AUTOMATED_LINE = 'Automated check; read the sources before quoting.';
@@ -74,6 +74,8 @@ export function sessionExportText({ title = '', date = '', minutes = null, items
   const day = dateStamp(date, timeZone);
   if (day) head.push(`Date: ${day}`);
   if (typeof minutes === 'number' && Number.isFinite(minutes)) head.push(`Minutes used: ${minutes}`);
+  const heard = stretchHeard(lines, { kind, timeZone });
+  if (heard) head.push(`Stretch heard (approximate): ${heard}`);
   const byVerdict = FILTER_KEYS.map((k) => `${VERDICTS[k].label} ${counts[k]}`).join(', ');
   head.push(items.length ? `Claims: ${items.length} (${byVerdict}${other ? `; other ${other}` : ''})` : 'Claims: 0');
   const cut = oneLine(note);

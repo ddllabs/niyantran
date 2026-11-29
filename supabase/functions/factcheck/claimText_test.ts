@@ -1,5 +1,14 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { attribution, clip, clipEnd, mapStatus, normaliseClaim, stripAttribution } from './claimText.ts';
+import {
+  attribution,
+  clip,
+  clipEnd,
+  leansOnReference,
+  mapStatus,
+  normaliseClaim,
+  stripAttribution,
+  topicNamesSomething,
+} from './claimText.ts';
 
 Deno.test('normalisation ignores case, punctuation and spacing but not content', () => {
   assertEquals(normaliseClaim('  Crime fell by 20%.  '), normaliseClaim('crime FELL by 20 %'));
@@ -117,4 +126,65 @@ Deno.test('the stripped subject is reported so the caller can fill an empty or p
   assertEquals(attribution('Amit Shah said that crime fell by 20 percent.', 'Amit Shah', null).subject, 'Amit Shah');
   assertEquals(attribution('Crime fell by 20 percent.', null, null).subject, null);
   assertEquals(attribution('Tehran stated that it will not bow down.', null, null).subject, null);
+});
+
+Deno.test('topicNamesSomething: an upper-case letter or a digit after the first word', () => {
+  const cases: [string | null, boolean][] = [
+    ['Narendra Modi discussing the 2019 Balakot air strike in a News Nation interview.', true],
+    [
+      'Speaker recalling tactical timing, execution, and reports received during an airstrike or military operation.',
+      false,
+    ],
+    ['discussion of the 2019 budget', true],
+    ['Budget', false], // the first word does not count, and there is nothing after it
+    ['discussion of the Union budget', true],
+    ['', false],
+    [null, false],
+  ];
+  for (const [topic, expected] of cases) assertEquals(topicNamesSomething(topic), expected, String(topic));
+});
+
+Deno.test('leansOnReference: claims that lean on a reference only the speech explains are held', () => {
+  const held: [string, string | null][] = [
+    ['Terrorist disruptions and illicit activities originated from that location in Pakistan.', null],
+    [
+      'Terrorist disruptions and illicit activities originated from that location in Pakistan.',
+      'The 2019 Balakot air strike',
+    ],
+    ['Movement for the military operation began at 1:30.', null],
+    ['The scheduled time for the operation was approximately 2:55.', null],
+    ['The military conducted the operation, not the speaker.', null],
+    ['The cross-border strike killed many.', null],
+    ['These attacks were planned in 2018.', 'The 2019 Balakot air strike'],
+    ['Nothing changed after that year.', 'The 2019 Balakot air strike'],
+    ['A military operation began at 1:30, and the operation ended by 3:00.', null], // no back-reference for a generic phrase
+    ['The operation in the area began at 1:30.', null],
+    ['Turnout was 67% that year.', null],
+    ['Turnout was 67% that year.', 'The 2019 general election'],
+    ['These attacks killed 40 people.', null],
+    ['That attack killed 40 people.', 'The 2019 Balakot air strike'],
+  ];
+  for (const [claim, topic] of held) assertEquals(leansOnReference(claim, topic), true, `${claim} | ${topic}`);
+});
+
+Deno.test('leansOnReference: named claims, a topic that covers the generic noun, and a noun already in the sentence are not held', () => {
+  const free: [string, string | null][] = [
+    [
+      'During the 2019 Balakot airstrike operation, one set of Indian aircraft flew towards the decoy location, leading Pakistan to believe that location was the target.',
+      null,
+    ],
+    ['Movement for the Balakot air strike began at 1:30 AM.', 'The 2019 Balakot air strike'],
+    ['The scheduled time for the operation was approximately 2:55.', 'The 2019 Balakot air strike'],
+    ["India's GDP grew 7% in 2023.", null],
+    ["India's GDP grew 7% in 2023.", 'The 2023 Union budget'],
+    ['The operations were many.', null], // a plural is not the generic phrase
+    ['The Balakot operation began at 1:30.', null],
+    ['The attack on Parliament occurred in December 2001.', null],
+    ['The operation in Balakot began at 1:30.', null],
+    ['The operation-related costs rose by 4%.', null],
+    ['Officials confirmed that attacks fell by 20% in Jammu and Kashmir in 2023.', null],
+    ['Officials confirmed that attacks fell by 20% in Jammu and Kashmir in 2023.', 'The 2023 security review'],
+    ['Elections were held in 2019, and that year turnout was 67%.', null],
+  ];
+  for (const [claim, topic] of free) assertEquals(leansOnReference(claim, topic), false, `${claim} | ${topic}`);
 });

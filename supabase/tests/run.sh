@@ -347,6 +347,12 @@ chain() {
       chain factcheck_refund_usage
       FILES+=("$(as_non_superuser 20261120090000_factcheck_session_lengths_20_30.sql)"
               "$(as_non_superuser 20261129100000_factcheck_lines.sql)") ;;
+    # F445 T1: each claim keeps the programme's topic, and a re-check copies it. The lines chain (the whole fact-check chain,
+    # the re-check migration included), then the topic migration, as a non-superuser. The vacuity check drops the last: the
+    # column is missing and the first assertion fails.
+    factcheck_claim_topic)
+      chain factcheck_lines
+      FILES+=("$(as_non_superuser 20261130090000_factcheck_claim_topic.sql)") ;;
     persona_global)
       chain persona_prompts
       FILES+=("$(as_non_superuser 20261027192031_persona_global_rollout.sql)") ;;
