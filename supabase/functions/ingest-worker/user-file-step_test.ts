@@ -477,3 +477,71 @@ Deno.test('executeUserFileJob: a slice pause uses checkpoint, not advance, when 
   assertEquals((checkpoints[0].patch as { step: string; page_count: number }).page_count, 1);
   assertEquals(state.advances.filter((a) => (a.patch as { status?: string }).status === 'running').length, 0);
 });
+
+// F439: a PDF's pages are counted and the hold raised to them before the first OCR call.
+Deno.test('executeUserFileJob: counts a PDF\'s pages and reserves them before OCR, then reads exactly that many', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  const reserved: Array<{ jobId: string; workerId: string; pages: number }> = [];
+  let ocrCalls = 0;
+  db.reservePages = (jobId, workerId, pages) => {
+    reserved.push({ jobId, workerId, pages });
+    assertEquals(ocrCalls, 0); // before any page is paid for
+    return Promise.resolve({ ok: true });
+  };
+  const deps: UserFileStepDeps = {
+    db,
+    storage: fakeStorage(),
+    countPdfPages: () => Promise.resolve(2),
+    ocr: (req) => { ocrCalls++; return fakeOcrGenerator(2)(req); },
+    embed: fakeEmbed(1536),
+    now: () => 1_000,
+    budgetMs: 100_000,
+  };
+  const outcome = await executeUserFileJob(makeJob(), deps);
+  assertEquals(reserved, [{ jobId: JOB_ID, workerId: CLAIM_TOKEN, pages: 2 }]);
+  assertEquals(outcome.status, 'completed');
+  assertEquals(outcome.pagesProcessed, 2);
+  assertEquals(ocrCalls, 2); // no call past the last page
+  assertEquals(state.settlements.length, 1);
+});
+
+Deno.test('executeUserFileJob: when the balance cannot cover the pages, nothing is read and nothing is settled', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  db.reservePages = () => Promise.resolve({ ok: false, credits_needed: 4800 });
+  let ocrCalls = 0;
+  const deps: UserFileStepDeps = {
+    db,
+    storage: fakeStorage(),
+    countPdfPages: () => Promise.resolve(120),
+    ocr: (req) => { ocrCalls++; return fakeOcrGenerator(120)(req); },
+    embed: fakeEmbed(1536),
+    now: () => 1_000,
+    budgetMs: 100_000,
+  };
+  const outcome = await executeUserFileJob(makeJob(), deps);
+  assertEquals(outcome.status, 'failed');
+  assert(outcome.error!.startsWith('credits_exhausted'));
+  assertEquals(ocrCalls, 0);
+  assertEquals(state.settlements.length, 0); // the database already failed the job and released its hold
+  assertEquals(state.advances.length, 0);
+});
+
+Deno.test('executeUserFileJob: a resumed job or a known page count is not counted again', async () => {
+  clearInMemoryOcrPages();
+  const { db } = createFakeDb();
+  let counted = 0;
+  db.reservePages = () => Promise.resolve({ ok: true });
+  const deps: UserFileStepDeps = {
+    db,
+    storage: fakeStorage(),
+    countPdfPages: () => { counted++; return Promise.resolve(2); },
+    ocr: fakeOcrGenerator(2),
+    embed: fakeEmbed(1536),
+    now: () => 1_000,
+    budgetMs: 100_000,
+  };
+  await executeUserFileJob(makeJob({ page_count: 2 }), deps);
+  assertEquals(counted, 0);
+});

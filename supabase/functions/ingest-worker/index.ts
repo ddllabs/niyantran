@@ -37,6 +37,7 @@ import {
   type UserFileSettleCreditsResult,
 } from '../_shared/userFiles.types.ts';
 import { executeUserFileJob } from './user-file-step.ts';
+import { countPdfPagesAt } from './pdfPages.ts';
 
 type Env = (name: string) => string | undefined;
 
@@ -215,7 +216,8 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     // F438: user_file_claim returns the job rows only (SETOF user_file_jobs); the step needs the file's name, storage
     // path, hash and size, so they are read from user_files here and added to each job. Not page_count: while a job
     // runs, user_files.page_count holds the pages read so far (each pause records it), and the step stops reading at
-    // job.page_count, so a resumed job would end at its first pause. Left null, OCR runs to the document's end.
+    // job.page_count, so a resumed job would end at its first pause. The job's total_pages (F439) is used instead, else
+    // null, and OCR runs to the document's end.
     async claim(workerId: string, limit: number, leaseSeconds: number) {
       const jobs = (await rpc<UserFileClaimedJob[] | null>('user_file_claim', {
         p_worker_id: workerId,
@@ -238,7 +240,8 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
           mime_type: f.mime_type as string,
           file_sha256: f.sha256 as string,
           file_size_bytes: f.size_bytes as number,
-          page_count: null,
+          // F439: the PDF's real page count once the worker has counted it (user_file_reserve_pages), else unknown.
+          page_count: (j as unknown as { total_pages?: number | null }).total_pages ?? null,
         };
       });
     },
@@ -281,6 +284,14 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     },
     async heartbeat(jobId: string, workerId: string) {
       await rpc('user_file_heartbeat', { p_job_id: jobId, p_worker_id: workerId });
+    },
+    // F439: raise the job's hold to its real page count before OCR. Before the migration is applied the function does not
+    // exist (PGRST202): carry on with enqueue's hold, as before.
+    async reservePages(jobId: string, workerId: string, pages: number) {
+      const { data, error } = await client.rpc('user_file_reserve_pages', { p_job_id: jobId, p_worker_id: workerId, p_pages: pages });
+      if (error?.code === 'PGRST202') return { ok: true, skipped: true };
+      fail('user_file_reserve_pages', error);
+      return data as { ok: boolean; credits_needed?: number };
     },
     async checkpoint(jobId: string, workerId: string, patch: UserFileAdvancePatch) {
       const { error } = await client.rpc('user_file_checkpoint', {
@@ -477,6 +488,8 @@ export function buildWorkerDeps(client: SupabaseClient, env: Env): RunDeps {
       openRouterApiKey: openrouterKey,
       // F415: a private file is charged at the embedding cost OpenRouter reports.
       embed: (inputs) => embedTexts({ fetch: markNetworkErrors(fetch), apiKey: openrouterKey, reportedCost: true }, inputs),
+      // F439: a PDF's pages are counted before OCR so its hold covers them.
+      countPdfPages: (signedUrl) => countPdfPagesAt(fetch, signedUrl),
     },
     secrets: [mistralKey, openrouterKey, env('INGEST_WORKER_SECRET') ?? ''].filter(Boolean),
   };

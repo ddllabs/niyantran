@@ -49,6 +49,8 @@ export interface UserFilesWorkerDeps {
   embed?: (texts: string[]) => Promise<EmbedResult>;
   /** F415: how often a running file job renews its lease and hold (default USER_FILE_HEARTBEAT_MS). */
   heartbeatMs?: number;
+  /** F439: a PDF's page count from its signed URL, so its hold is raised before OCR. */
+  countPdfPages?: (signedUrl: string) => Promise<number | null>;
 }
 
 /** F415: a file job checks in about once a minute; its lease is 300 seconds and its hold lapses 10 minutes later. */
@@ -247,6 +249,7 @@ async function runClaimedUserFile(
       log: (event: string, fields?: Record<string, unknown>) => deps.log(event, fields ?? {}),
       mistralApiKey: deps.userFiles!.mistralApiKey,
       openRouterApiKey: deps.userFiles!.openRouterApiKey,
+      countPdfPages: deps.userFiles!.countPdfPages,
       ocr: deps.ocr,
       embed: fileEmbed
         ? async (texts: string[]) => {

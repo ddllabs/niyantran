@@ -116,3 +116,19 @@ Deno.test('OCR pages are read back in order and only new pages are saved', async
   assertEquals((upserts[0].payload as Record<string, unknown>[]).map((r) => r.page_number), [2]);
   assertEquals(upserts[0].opts, { onConflict: 'file_id,page_number' });
 });
+
+// F439
+Deno.test('reservePages calls user_file_reserve_pages, and carries on when the function is missing', async () => {
+  const { client, calls } = tableClient({}, { user_file_reserve_pages: { ok: true, credits_hold: 4800 } });
+  assertEquals((await supabaseUserFileDb(client).reservePages!('9', 'w1', 120)).ok, true);
+  assertEquals(calls[0], { op: 'rpc', name: 'user_file_reserve_pages', payload: { p_job_id: '9', p_worker_id: 'w1', p_pages: 120 } });
+  const { client: old } = fakeClient({ user_file_reserve_pages: { error: { code: 'PGRST202', message: 'missing' } } });
+  assertEquals(await supabaseUserFileDb(old).reservePages!('9', 'w1', 120), { ok: true, skipped: true });
+});
+
+Deno.test('claim passes the job\'s counted pages (total_pages) as its page count', async () => {
+  const job = { id: 5, file_id: 'f1', user_id: 'u1', status: 'running', step: 'ocr', claimed_by: 'w1', total_pages: 120 };
+  const file = { id: 'f1', name: 'a.pdf', storage_path: 'u1/f1/a.pdf', mime_type: 'application/pdf', sha256: 'a'.repeat(64), size_bytes: 9 };
+  const { client } = tableClient({ user_files: [file] }, { user_file_claim: [job] });
+  assertEquals((await supabaseUserFileDb(client).claim('w1', 1, 300))[0].page_count, 120);
+});
