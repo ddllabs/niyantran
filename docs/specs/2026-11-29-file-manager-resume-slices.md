@@ -44,7 +44,7 @@
 
 ### `supabase/tests/file_manager_resume_slices.sql`
 
-It runs on `file_manager_hold_for_job_life`'s chain plus this migration. Checks:
+It runs on `file_manager_storage_pending_row`'s chain plus this migration. Checks:
 1. A checkpoint:
    - releases the lease;
    - marks the job;

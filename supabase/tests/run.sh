@@ -83,8 +83,8 @@ chain() {
     # F341/F418: the contributor's private-file-manager fixtures, re-pointed at main's file-manager chain
     # F411's chain (file_manager_schema) is what each fixture proves, so the vacuity check drops 20261126150000 and the
     # tables go missing. The same fixture must also pass on main's final state (grants F412 and credit fixes F413
-    # applied, as on NTER, F429's write grants, F414's upload integrity and F415's holds): user_files_full_chain_check rebuilds that
-    # chain (USER_FILES_FULL=1) and runs it again.
+    # applied, as on NTER, F429's write grants, F414's upload integrity, F415's holds, F414's storage policies and
+    # F434's slice resume): user_files_full_chain_check rebuilds that chain (USER_FILES_FULL=1) and runs it again.
     user_files_isolation|user_files_lifecycle|user_files_retrieval|user_files_storage_lifecycle|user_files_reliability|user_files_priority3_storage_api|user_files_ingestion_rag|user_files_quota_complete)
       if [ -n "${USER_FILES_FULL:-}" ]; then chain file_manager_resume_slices; else chain file_manager_schema; fi
       # These fixtures need public.user_profiles (and the admin helpers), which main's file-manager chain does not
@@ -256,10 +256,15 @@ chain() {
     file_manager_hold_for_job_life)
       chain file_manager_upload_integrity
       FILES+=("$(as_non_superuser 20261129180000_file_manager_hold_for_job_life.sql)") ;;
-    # F434: file_manager_hold_for_job_life's chain, then the slice-resume migration, as a non-superuser. The vacuity
-    # check drops it, and user_file_checkpoint is missing (check 1 fails).
-    file_manager_resume_slices)
+    # F414 (remaining part): file_manager_hold_for_job_life's chain, then the storage pending-row policies, as a
+    # non-superuser. The vacuity check drops it, and an object with no file row is stored (check 1 fails).
+    file_manager_storage_pending_row)
       chain file_manager_hold_for_job_life
+      FILES+=("$(as_non_superuser 20261129190000_file_manager_storage_pending_row.sql)") ;;
+    # F434: file_manager_storage_pending_row's chain, then the slice-resume migration, as a non-superuser. The
+    # vacuity check drops it, and user_file_checkpoint is missing (check 1 fails).
+    file_manager_resume_slices)
+      chain file_manager_storage_pending_row
       FILES+=("$(as_non_superuser 20261129200000_file_manager_resume_slices.sql)") ;;
     # The law publication policy on documents evaluated once per query (same rows), the second of
     # the pair: document_chunks_partitions' chain (which ends with the partitions), then the
@@ -530,7 +535,7 @@ chain() {
 }
 
 # The user_files_* fixtures run against main's final file-manager state as well as against the schema chain their vacuity
-# check needs (see chain()). A database built through F415, then the fixture; it must pass.
+# check needs (see chain()). A database built through F414's storage policies, then the fixture; it must pass.
 user_files_full_chain_check() {
   local name="$1" db="niyantran_${1}_full_test" rc=0
   USER_FILES_FULL=1 chain "$name"

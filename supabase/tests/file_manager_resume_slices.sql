@@ -1,6 +1,6 @@
 -- F434: a long file is indexed over several worker slices without spending its attempts or waiting out its lease.
 -- Disposable fixture.
--- run.sh's chain: file_manager_hold_for_job_life's chain, then 20261129200000_file_manager_resume_slices, all
+-- run.sh's chain: file_manager_storage_pending_row's chain, then 20261129200000_file_manager_resume_slices, all
 -- migrations as a non-superuser. Spec: docs/specs/2026-11-29-file-manager-resume-slices.md.
 -- Without the migration: user_file_checkpoint does not exist (check 1 fails first); a paused job waits for its lease
 -- and each slice counts as an attempt, so after three slices it is never claimed again.
