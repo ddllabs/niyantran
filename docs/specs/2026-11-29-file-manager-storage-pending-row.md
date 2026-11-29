@@ -1,7 +1,7 @@
 # File manager: stored objects only for a pending upload (F414, remaining part)
 
 > **Status: Living (2026-11-29).** Approved by the developer on 2026-11-29 (item 5 of the open-work list).
-> Not yet merged or applied to NTER.
+> Merged in PR #272 (`5660e137`) and applied to NTER on 2026-11-29 (history row `20261129190000`).
 
 ## Current state (read in the repository on 2026-11-29)
 
