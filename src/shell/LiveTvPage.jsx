@@ -731,6 +731,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     : null;
   // The channel bar's place is held while the channels load; the older card only shows when loading is over without lists.
   const barPending = channelsLoading && !lists.length;
+  const preChannel = channelsLoading && !activeChannel; // no channel to describe yet: the rows under the video are quiet placeholders
   const tabs = [
     // Schedule and archive have no real source today (both lists come back empty), so their tabs are listed only
     // when there is something in them. The fetches and playback path stay for when a source is connected.
@@ -1010,12 +1011,13 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
           </section>
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
-          <div className="ltv-nowplaying">
-            <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
+          <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
+            {preChannel ? null : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
               {linkId ? 'YT' : activeChannel ? activeChannel.short || activeChannel.name.slice(0, 3) : ''}
-            </span>
+            </span>}
             <div className="ltv-program-info">
               <h3 tabIndex={-1} ref={titleRef}>{programTitle}</h3>
+              {preChannel ? <><span className="ltv-np-line-skel" aria-hidden="true" /><span className="ltv-np-line-skel ltv-np-line-skel--short" aria-hidden="true" /></> : <>
               <div className="ltv-np-badges">
               {playbackMode === 'live' ? (
                 streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? (
@@ -1110,8 +1112,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                   ))}
                 </div>
               )}
+              </>}
             </div>
-            <div className="ltv-player-controls">
+            {preChannel ? null : <div className="ltv-player-controls">
               {playbackMode === 'archive' && (
                 <button
                   type="button"
@@ -1183,7 +1186,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               >
                 Reload Feed
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -1296,7 +1299,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
           {shownTab === 'videos' && (
             <div className="ltv-videos-grid">
-              {videosLoading ? (
+              {channelsLoading && !activeChannel ? (
+                // No channel yet, so nothing can be said about its videos (not even that there are none).
+                <div className="ltv-videos-skel" aria-hidden="true" />
+              ) : videosLoading ? (
                 <div className="ltv-loading-spinner">
                   <span className="ltv-spinner-circle" /> Loading channel videos...
                 </div>
