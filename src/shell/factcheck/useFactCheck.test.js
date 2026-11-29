@@ -120,18 +120,18 @@ describe('the remembered answer for the page layout', () => {
   const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
   const answer = (available) => made.options[0].onChange({ ...INITIAL_VIEW, flagKnown: true, flag: { ...INITIAL_VIEW.flag, available } });
   const fresh = () => { harness.reset(); made.controllers.length = 0; made.options.length = 0; };
-  beforeEach(() => { user.id = 'u1'; vi.stubGlobal('sessionStorage', memory()); });
+  beforeEach(() => { user.id = 'u1'; vi.stubGlobal('localStorage', memory()); });
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('is null with nothing remembered, and nothing is written before the flag is known', () => {
     expect(render(props(true)).offerHint).toBeNull();
-    expect(sessionStorage.m.size).toBe(0);
+    expect(localStorage.m.size).toBe(0);
   });
   it('writes the answer once the flag is known, and the next visit starts from it', () => {
     render(props(true));
     answer(true);
     render(props(true));
-    expect([...sessionStorage.m.values()]).toEqual(['1']);
+    expect([...localStorage.m.values()]).toEqual(['1']);
     fresh();
     expect(render(props(true)).offerHint).toBe(true);
   });
@@ -151,6 +151,6 @@ describe('the remembered answer for the page layout', () => {
     render(props(true));
     answer(true);
     render(props(true));
-    expect(sessionStorage.m.size).toBe(0);
+    expect(localStorage.m.size).toBe(0);
   });
 });

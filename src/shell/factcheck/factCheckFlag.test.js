@@ -243,4 +243,34 @@ describe('the remembered answer (first-paint layout only)', () => {
     s.setItem('ntr.livetv.factcheck-offered.u1', 'true');
     expect(readOfferMemory('u1', s)).toBeNull();
   });
+  it('uses localStorage by default, so a new tab also knows the answer, and never sessionStorage', () => {
+    const local = store();
+    const session = store();
+    vi.stubGlobal('localStorage', local);
+    vi.stubGlobal('sessionStorage', session);
+    try {
+      writeOfferMemory('u1', true);
+      expect([...local.m.values()]).toEqual(['1']);
+      expect(session.keys()).toEqual([]);
+      // A fresh read (as a new tab would do) sees the answer written by another tab.
+      expect(readOfferMemory('u1')).toBe(true);
+      session.setItem('ntr.livetv.factcheck-offered.u1', '0');
+      expect(readOfferMemory('u1')).toBe(true);
+      expect(readOfferMemory(null)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('knows nothing by default when localStorage is missing or throws', () => {
+    expect(readOfferMemory('u1')).toBeNull();
+    expect(() => writeOfferMemory('u1', true)).not.toThrow();
+    const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+    vi.stubGlobal('localStorage', throwing);
+    try {
+      expect(readOfferMemory('u1')).toBeNull();
+      expect(() => writeOfferMemory('u1', false)).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
