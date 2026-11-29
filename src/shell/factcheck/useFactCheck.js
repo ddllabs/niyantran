@@ -51,7 +51,8 @@ export function useFactCheck({ open, target, start, getPosition, seek }) {
     // After "Re-analyze this block" the video is moved to the block start again first, and the start position is
     // read only after that (prepareStart is null for an ordinary start, which then goes at once).
     confirm: (minutes, price) => {
-      const go = () => { void controller.start(withPosition(start), minutes, price); };
+      const token = controller.startToken();
+      const go = () => { void controller.start(withPosition(start), minutes, price, token); };
       const ready = controller.prepareStart ? controller.prepareStart() : null;
       if (ready) void ready.then(go); else go();
     },

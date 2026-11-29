@@ -288,6 +288,42 @@ describe('the seek again when the user presses Start', () => {
   });
 });
 
+describe('a start that waited for prepareStart after the user left', () => {
+  // The user presses Start on a re-analysis, the controller waits for the seek, and meanwhile the user
+  // cancels, closes the modal or switches channel: no share prompt may open and no session may start.
+  const leave = {
+    cancel: (t) => t.controller.cancel(),
+    close: (t) => t.controller.close(),
+    'a target change': (t) => t.controller.setTarget('ch2|video|vid2'),
+  };
+  for (const [name, act] of Object.entries(leave)) {
+    it(`does not start after ${name} during the wait`, async () => {
+      const t = setup({ moves: false });
+      await open(t);
+      t.controller.reanalyze('s1');
+      const token = t.controller.startToken?.();
+      const p = t.controller.prepareStart();
+      act(t);
+      await vi.advanceTimersByTimeAsync(PREPARE_WAIT_MS);
+      await p;
+      await t.controller.start(RECORDED, 6, 500, token);
+      expect(t.session.start).not.toHaveBeenCalled();
+    });
+  }
+
+  it('still starts when nothing happened during the wait', async () => {
+    const t = setup({ moves: false });
+    await open(t);
+    t.controller.reanalyze('s1');
+    const token = t.controller.startToken?.();
+    const p = t.controller.prepareStart();
+    await vi.advanceTimersByTimeAsync(PREPARE_WAIT_MS);
+    await p;
+    await t.controller.start(RECORDED, 6, 500, token);
+    expect(t.session.start).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('what a re-analysis may start from', () => {
   const run = async (error, extra = {}) => {
     const t = setup(extra.setup);

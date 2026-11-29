@@ -44,7 +44,6 @@
 .theme-dark .fc-idle-entry .fc-entry { color: #0b1020; }
 
 .fc-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.fc-head-run { display: flex; align-items: center; gap: 8px; }
 /* The head is one element in every state (a session ending must not remount the tabs and drop focus), and the
    top row holds the tabs wherever they show. Outside a session it reads as it always did: title, status line,
    the block's bar, then the tabs (CSS order; the DOM order is the running one). */
@@ -292,7 +291,6 @@
 @media (max-width: 1080px), (pointer: coarse) { .fc-sources-toggle { min-height: 40px; } }
 .fc-caret { font-size: 10px; line-height: 1; }
 .fc-sources[hidden] { display: none; }
-.fc-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 
 /* B3: the Summary tab. The bar is a picture of the counts; the list under it carries them as text. */
 .fc-summary { display: flex; flex-direction: column; gap: 10px; }
@@ -615,7 +613,6 @@
   #fc-linkslot .ltv-paste .ltv-paste-toggle { display: none; }
   #fc-linkslot .ltv-paste .ltv-paste-body { display: flex; }
   .fc-claim, .fc-reason, .fc-line, .fc-by { overflow-wrap: anywhere; }
-  .fc-head-run { margin-left: auto; }
 }
 
 /* F427: times, the newest line, verdict markers, seek buttons, "See in transcript", "Include full transcript". */

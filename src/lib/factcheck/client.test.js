@@ -7,7 +7,7 @@ vi.mock('../supabaseClient.js', () => ({
   functionsUrl: name => `https://example.test/functions/v1/${name}`,
 }));
 
-import { FactCheckError, createFactCheckClient, start, stop } from './client.js';
+import { FactCheckError, createFactCheckClient } from './client.js';
 
 function make(responder) {
   const calls = [];
@@ -296,14 +296,13 @@ describe('error mapping', () => {
 });
 
 describe('default client', () => {
-  it('uses accessToken and functionsUrl("factcheck")', async () => {
+  it('createFactCheckClient() with no arguments uses accessToken and functionsUrl("factcheck")', async () => {
     const fetchMock = vi.fn(async () => json(200, { minutes_used: 1 }));
     vi.stubGlobal('fetch', fetchMock);
     try {
-      await stop({ session_id: 's' });
+      await createFactCheckClient().stop({ session_id: 's' });
       expect(fetchMock.mock.calls[0][0]).toBe('https://example.test/functions/v1/factcheck');
       expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok-default');
-      expect(typeof start).toBe('function');
     } finally { vi.unstubAllGlobals(); }
   });
 });
@@ -392,8 +391,4 @@ describe('recheck', () => {
     expect(err).toMatchObject({ status: 0, reason: 'network' });
   });
 
-  it('is exported as a function of the default client', async () => {
-    const mod = await import('./client.js');
-    expect(typeof mod.recheck).toBe('function');
-  });
 });
