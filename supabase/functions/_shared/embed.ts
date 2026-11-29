@@ -26,6 +26,8 @@ export interface EmbedResult {
   promptTokens: number;
   costUsd: number;
   requests: number;
+  /** Requests priced at the fixed rate because the reply reported no cost (only with reportedCost). */
+  costFallbacks?: number;
 }
 
 export class EmbeddingError extends Error {
@@ -105,6 +107,12 @@ export interface EmbedDeps {
   sleep?: (ms: number) => Promise<void>;
   /** Overrides for tests; production uses EMBED_BATCH. */
   batch?: Partial<EmbedBatchBounds>;
+  /**
+   * F415: price each request at the cost OpenRouter reports (`usage.cost`, US dollars) instead of tokens at
+   * EMBED_PRICE_USD_PER_TOKEN. A reply without a usable cost falls back to the fixed price and is counted in
+   * `costFallbacks`. Off unless a caller asks for it (private-file indexing does).
+   */
+  reportedCost?: boolean;
 }
 
 /**
@@ -143,7 +151,7 @@ export function planBatches(inputs: string[], maxCount = EMBED_BATCH.maxCount, m
 interface ProviderResponse {
   data?: { embedding?: unknown; index?: unknown }[];
   model?: unknown;
-  usage?: { prompt_tokens?: unknown; total_tokens?: unknown };
+  usage?: { prompt_tokens?: unknown; total_tokens?: unknown; cost?: unknown };
   error?: { message?: unknown };
 }
 
@@ -151,7 +159,7 @@ async function requestBatch(
   deps: EmbedDeps,
   batch: string[],
   spent: { costUsd: number; promptTokens: number },
-): Promise<{ vectors: number[][]; model: string; promptTokens: number }> {
+): Promise<{ vectors: number[][]; model: string; promptTokens: number; reportedCostUsd: number | null }> {
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   let lastStatus = 0;
   let lastMessage = '';
@@ -201,7 +209,9 @@ async function requestBatch(
       ordered[idx] = vec as number[];
     }
     const promptTokens = Number(payload.usage?.prompt_tokens ?? 0);
-    return { vectors: ordered, model, promptTokens: Number.isFinite(promptTokens) ? promptTokens : 0 };
+    const cost = payload.usage?.cost;
+    const reportedCostUsd = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null;
+    return { vectors: ordered, model, promptTokens: Number.isFinite(promptTokens) ? promptTokens : 0, reportedCostUsd };
   }
   throw new EmbeddingError(`embeddings HTTP ${lastStatus} after ${MAX_ATTEMPTS} attempts: ${lastMessage}`, spent, lastStatus);
 }
@@ -214,13 +224,19 @@ export async function embedTexts(deps: EmbedDeps, inputs: string[]): Promise<Emb
   const spent = { costUsd: 0, promptTokens: 0 };
   const vectors: number[][] = [];
   let requests = 0;
-  if (!clamped.length) return { vectors, model: EMBED_MODEL, promptTokens: 0, costUsd: 0, requests };
+  let costFallbacks = 0;
+  if (!clamped.length) return { vectors, model: EMBED_MODEL, promptTokens: 0, costUsd: 0, requests, costFallbacks };
   for (const batch of planBatches(clamped, bounds.maxCount, bounds.maxTokens)) {
     const r = await requestBatch(deps, batch, spent);
     requests += 1;
     vectors.push(...r.vectors);
     spent.promptTokens += r.promptTokens;
-    spent.costUsd += r.promptTokens * EMBED_PRICE_USD_PER_TOKEN;
+    if (deps.reportedCost && r.reportedCostUsd !== null) {
+      spent.costUsd += r.reportedCostUsd;
+    } else {
+      if (deps.reportedCost) costFallbacks += 1;
+      spent.costUsd += r.promptTokens * EMBED_PRICE_USD_PER_TOKEN;
+    }
   }
-  return { vectors, model: EMBED_MODEL, promptTokens: spent.promptTokens, costUsd: spent.costUsd, requests };
+  return { vectors, model: EMBED_MODEL, promptTokens: spent.promptTokens, costUsd: spent.costUsd, requests, costFallbacks };
 }

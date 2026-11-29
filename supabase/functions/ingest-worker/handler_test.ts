@@ -421,3 +421,38 @@ Deno.test('with the user-file queue wired but empty or failing, corpus jobs and 
     assertFalse(idle.rec.logs.some((l) => l.event === 'worker.unexpected'));
   }
 });
+
+// F415: a claimed file job checks in while its step runs, and stops once it ends; it embeds with the file embedder
+// (reported cost), and a reply priced at the fixed rate is logged.
+Deno.test('a running file job sends heartbeats until its step ends, and uses the file embedder', async () => {
+  const run = fakeRun({ jobs: [] });
+  const beats: unknown[][] = [];
+  const fileEmbeds: string[][] = [];
+  let corpusEmbeds = 0;
+  run.deps.embed = () => (corpusEmbeds++, Promise.reject(new Error('the corpus embedder must not be used')));
+  run.deps.userFiles = {
+    // deno-lint-ignore no-explicit-any
+    db: {
+      claim: () => Promise.resolve([{ id: '77', file_id: 'f', user_id: 'u', attempt_count: 1 }]),
+      heartbeat: (...a: unknown[]) => (beats.push(a), Promise.resolve()),
+    } as any,
+    storage: { signedUrl: unused('signedUrl') },
+    heartbeatMs: 10,
+    embed: (texts) => (fileEmbeds.push(texts), Promise.resolve({ vectors: [], model: 'm', promptTokens: 1, costUsd: 0.001, requests: 1, costFallbacks: 1 })),
+    // deno-lint-ignore no-explicit-any
+    step: async (_job, stepDeps: any) => {
+      await stepDeps.embed(['a chunk']);
+      await new Promise((r) => setTimeout(r, 45));
+      return { status: 'completed', patch: { status: 'completed' }, pagesProcessed: 1, chunksCommitted: 1, costUsd: 0 };
+    },
+  };
+  await runOnce(run.deps);
+  const during = beats.length;
+  assert(during >= 2, `expected at least 2 heartbeats during the step, got ${during}`);
+  assertEquals(beats[0], ['77', run.deps.workerId ?? beats[0][1]]);
+  await new Promise((r) => setTimeout(r, 40));
+  assertEquals(beats.length, during, 'no heartbeat after the step ended');
+  assertEquals(fileEmbeds, [['a chunk']]);
+  assertEquals(corpusEmbeds, 0);
+  assert(run.rec.logs.some((l) => l.event === 'worker.user_file_embed_cost_fallback' && l.fields?.requests === 1));
+});
