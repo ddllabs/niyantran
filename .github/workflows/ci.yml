@@ -54,9 +54,10 @@ jobs:
   sql:
     name: SQL fixtures (disposable Postgres)
     runs-on: ubuntu-latest
-    # 17 to 19.5 minutes on 2026-11-07, and cancelled twice at the old 20 (F302).
-    # run.sh prints each fixture's seconds; split the job before this is reached.
-    timeout-minutes: 30
+    # 17 to 19.5 minutes on 2026-11-07, and cancelled twice at the old 20 (F302). 19.5 to 30-plus minutes on
+    # the same commit on 2026-11-29, cancelled at the old 30 (F456). run.sh prints each fixture's seconds;
+    # split the job before this is reached.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       # The image first runs a socket-only init server; TCP readiness means the

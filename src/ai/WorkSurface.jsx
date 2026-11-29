@@ -12,6 +12,7 @@ import './research.css';
 import SourceReader from './SourceReader.jsx';
 import WebSourcesList, { cleanWebPages } from './WebSourcesList.jsx';
 import { documentRoleLabel, publisherLine } from '../types/citation.js';
+import { isPrivateCitation } from './privateFileReader.js';
 
 /*
  * The page-wise viewer for `pdf_page` citations (docs/specs/2026-10-01-rag-v2-citations-pdf.md).
@@ -19,6 +20,8 @@ import { documentRoleLabel, publisherLine } from '../types/citation.js';
  * main bundle (`npm run check:bundle`).
  */
 const PageViewer = lazy(() => import('./page-viewer/PageViewer.jsx'));
+/* F457: a private file's citation (the reader's own file), loaded the same lazy way with pdf.js. */
+const PrivateFileReader = lazy(() => import('./PrivateFileReader.jsx'));
 
 const isPage = value => Number.isSafeInteger(value) && value >= 1;
 
@@ -42,6 +45,7 @@ export function resolveViewer(viewer, sources) {
   const list = (Array.isArray(sources) ? sources : []).filter(isReadableCitation).map(sanitizeCitation);
   let reader = null;
   if (source?.kind === 'row') reader = 'row';
+  else if (source?.kind === 'text' && isPrivateCitation(source)) reader = 'private';
   else if (source?.kind === 'text') reader = source.source_kind === 'pdf_page' && isPage(source.page_number) ? 'page' : 'text';
   return { source, invalid, sources: list, reader, pages: [], searches: null };
 }
@@ -134,6 +138,11 @@ export default function WorkSurface({ viewer, sources = [], onOpen, onClose, cli
         {reader === 'page' ? (
           <Suspense fallback={<p className="ai-reader-notice pv-lazy">Loading the page viewer…</p>}>
             <PageViewer key={citationKey} citation={source} revealRequest={viewer} client={client} onDocumentState={onDocumentState} />
+          </Suspense>
+        ) : null}
+        {reader === 'private' ? (
+          <Suspense fallback={<p className="ai-reader-notice pv-lazy">Loading the file viewer…</p>}>
+            <PrivateFileReader key={citationKey} citation={source} client={client} onDocumentState={onDocumentState} />
           </Suspense>
         ) : null}
         {reader === 'text' ? <SourceReader key={citationKey} citation={source} client={client} onDocumentState={onDocumentState} /> : null}

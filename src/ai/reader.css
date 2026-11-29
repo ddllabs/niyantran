@@ -43,3 +43,21 @@
   cursor: pointer;
 }
 .ai-reader-more:focus-visible { outline: 2px solid var(--accent, #012ea1); outline-offset: 2px; }
+
+/* F457: a private file's citation — the PDF page, its controls and the cited (OCR) passage. */
+.pfr { display: flex; flex-direction: column; gap: 12px; }
+.pfr-viewer { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pfr-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted, #6d675f); }
+.pfr-controls button {
+  min-width: 32px; height: 28px; padding: 0 10px; border: 1px solid var(--line, #e4ded4); border-radius: 6px;
+  background: var(--panel, #fff); color: var(--text, inherit); font: inherit; cursor: pointer;
+}
+.pfr-controls button:disabled { opacity: .45; cursor: default; }
+.pfr-controls .pfr-cited { color: var(--accent, #1d4ed8); }
+.pfr-badge { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft, rgba(29, 78, 216, .1)); color: var(--accent, #1d4ed8); font-weight: 600; }
+.pfr-page { width: 100%; min-width: 0; overflow: auto; border: 1px solid var(--line, #e4ded4); border-radius: 6px; background: #fff; }
+.pfr-canvas { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.pfr-passage { padding: 12px; border-left: 3px solid var(--accent, #1d4ed8); background: var(--bg, #f8f5f0); border-radius: 0 6px 6px 0; }
+.pfr-passage h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.pfr-passage-text { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+.pfr-passage small { display: block; margin-top: 6px; color: var(--muted, #6d675f); font-size: 11px; }

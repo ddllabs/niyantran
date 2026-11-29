@@ -231,6 +231,14 @@ it('asking about a document attaches a text-less document chip',async()=>{
  expect(spy.got).toEqual([{kind:'document',title:CITED.title,document_id:CITED.document_id,feature:'Regulatory Circulars'}]);
  expect(spy.got[0]).not.toHaveProperty('text');
 });
+// F457: asking about one of the reader's own files attaches that file, not a public document chip.
+it('asking about a private file citation attaches the private file',async()=>{
+ const {askAboutDocument}=await import('./AiPanel.jsx');
+ const spy=attachSpy();
+ const r=await askAboutDocument({...CITED,document_id:'f9',file_id:'f9',source_origin:'private',title:'audit.pdf'},{attach:spy.attach,focus:'broad'});
+ expect(spy.got).toEqual([{kind:'private_file',file_id:'f9',title:'audit.pdf'}]);
+ expect(r.focus).toBe('attached');
+});
 // Owner decision 2: from broad or desk the focus moves to attached, with a
 // notice saying why; a focus that already confines is left as it is.
 it('asking about a document moves broad and desk focus to attached, with a notice',async()=>{
