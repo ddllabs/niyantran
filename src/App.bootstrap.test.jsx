@@ -1,0 +1,204 @@
+// A new tab of a signed-in browser has an empty sessionStorage but a persisted Supabase session.
+// It must show the loading fallback (not the marketing site) until the auth bootstrap answers.
+import { act, createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./marketing/MarketingSite.jsx', () => ({ default: () => 'MARKETING' }));
+vi.mock('./shell/TerminalShell.jsx', () => ({ default: () => 'TERMINAL' }));
+vi.mock('./admin/AdminApp.jsx', () => ({ default: () => 'ADMIN' }));
+vi.mock('./shell/PersonaChooser.jsx', () => ({ default: () => 'CHOOSER' }));
+vi.mock('./lib/siteHead.js', () => ({ startSiteHead: vi.fn() }));
+vi.mock('./lib/personas.js', () => ({ applyPersonaForUser: vi.fn(), readPersonaId: vi.fn(() => 'analyst') }));
+vi.mock('./lib/supabaseClient.js', () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
+vi.mock('./lib/entitlementStore.js', () => ({ serverEntitlement: () => null, refreshEntitlement: vi.fn(async () => null) }));
+
+// The auth bootstrap, driven by the test: the listener App registers and the answer of the
+// verified-session publish.
+const auth = vi.hoisted(() => ({ listener: null, publish: null, subscribed: 0 }));
+vi.mock('./lib/userStore.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  subscribeLocalIdentity: (fn) => { auth.listener = fn; auth.subscribed += 1; return () => { auth.listener = null; }; },
+  publishVerifiedSessionUser: () => auth.publish(),
+}));
+
+import App, { hasPersistedSupabaseSession } from './App.jsx';
+import { setSessionUser } from './lib/userStore.js';
+
+// A minimal DOM, enough for react-dom/client (the suite runs in the node environment).
+function node(type, name) {
+  const n = {
+    nodeType: type, nodeName: name, childNodes: [], style: {}, attrs: {}, ownerDocument: null, parentNode: null,
+    appendChild(c) { c.parentNode = n; n.childNodes.push(c); return c; },
+    removeChild(c) { n.childNodes = n.childNodes.filter((x) => x !== c); c.parentNode = null; return c; },
+    insertBefore(c, b) { c.parentNode = n; const i = n.childNodes.indexOf(b); if (i < 0) n.childNodes.push(c); else n.childNodes.splice(i, 0, c); return c; },
+    setAttribute(k, v) { n.attrs[k] = v; }, removeAttribute(k) { delete n.attrs[k]; },
+    addEventListener() {}, removeEventListener() {},
+    get firstChild() { return n.childNodes[0] ?? null; },
+    get textContent() { return n.childNodes.map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join(''); },
+    set textContent(v) { n.childNodes = v === '' ? [] : [text(v)]; },
+  };
+  return n;
+}
+function text(data) {
+  const n = node(3, '#text');
+  n.data = data;
+  Object.defineProperty(n, 'nodeValue', { get: () => n.data, set: (v) => { n.data = v; } });
+  return n;
+}
+function memoryStorage() {
+  const values = new Map();
+  return {
+    get length() { return values.size; }, key: (i) => [...values.keys()][i] ?? null,
+    getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), removeItem: (k) => values.delete(k),
+  };
+}
+
+const KEY = 'sb-someprojectref-auth-token';
+const persist = () => localStorage.setItem(KEY, JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_at: 1 }));
+let root;
+let container;
+
+async function mount() {
+  const { createRoot } = await import('react-dom/client');
+  root = createRoot(container);
+  await act(async () => { root.render(createElement(App)); });
+}
+const shown = () => (container.firstChild?.nodeType === 1 && container.firstChild.attrs.class === 'app-loading' ? 'LOADING' : container.textContent);
+const settle = () => act(async () => { await Promise.resolve(); });
+// The Auth callback announces an identity the way supabase-js does on start-up.
+const announce = (id) => act(async () => { auth.listener(id, 'INITIAL_SESSION'); });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  const doc = node(9, '#document');
+  doc.createElement = (t) => { const e = node(1, t.toUpperCase()); e.tagName = e.nodeName; e.ownerDocument = doc; return e; };
+  doc.createTextNode = (t) => { const x = text(t); x.ownerDocument = doc; return x; };
+  doc.activeElement = null;
+  doc.documentElement = doc.createElement('html');
+  const win = Object.assign(new EventTarget(), { document: doc, HTMLIFrameElement: class {} });
+  doc.defaultView = win;
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('window', win);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('sessionStorage', memoryStorage());
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('location', { pathname: '/', hash: '', search: '' });
+  container = doc.createElement('div');
+  auth.listener = null;
+  auth.subscribed = 0;
+  auth.publish = async () => null;
+});
+afterEach(async () => {
+  if (root) await act(async () => { root.unmount(); });
+  root = null;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('persisted session check', () => {
+  it('finds a Supabase auth-token entry with a token, and nothing else', () => {
+    expect(hasPersistedSupabaseSession()).toBe(false);
+    localStorage.setItem('sb-x-auth-token-code-verifier', '"v"');
+    localStorage.setItem('other', JSON.stringify({ refresh_token: 'r' }));
+    localStorage.setItem('sb-y-auth-token', 'not json');
+    localStorage.setItem('sb-z-auth-token', JSON.stringify({}));
+    expect(hasPersistedSupabaseSession()).toBe(false);
+    persist();
+    expect(hasPersistedSupabaseSession()).toBe(true);
+  });
+});
+
+describe('new tab with a persisted session', () => {
+  it('shows loading, never the marketing site, then the terminal once the session resolves signed in', async () => {
+    persist();
+    auth.publish = async () => setSessionUser({ id: 'uid-1', email: 'person@example.org', type: 'student' });
+    const seen = [];
+    await mount();
+    seen.push(shown());
+    await announce('uid-1');
+    seen.push(shown());
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await settle();
+    seen.push(shown());
+    expect(seen[0]).toBe('LOADING');
+    expect(seen.slice(0, -1).every((v) => v !== 'MARKETING')).toBe(true);
+    expect(shown()).toBe('TERMINAL');
+  });
+
+  it('shows loading, then the marketing site when the session turns out signed out or expired', async () => {
+    persist();
+    await mount();
+    expect(shown()).toBe('LOADING');
+    await announce(null);
+    expect(shown()).toBe('MARKETING');
+  });
+
+  it('shows the marketing site when the verified publish refuses the session', async () => {
+    persist();
+    await mount();
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(shown()).toBe('MARKETING');
+  });
+
+  it('shows the marketing site after the cap when the bootstrap never answers', async () => {
+    persist();
+    await mount();
+    expect(shown()).toBe('LOADING');
+    await act(async () => { await vi.advanceTimersByTimeAsync(5900); });
+    expect(shown()).toBe('LOADING');
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(shown()).toBe('MARKETING');
+  });
+});
+
+describe('unchanged behaviour', () => {
+  it('shows the marketing site at once with no persisted session', async () => {
+    await mount();
+    expect(shown()).toBe('MARKETING');
+  });
+
+  it.each([
+    ['/', '#/pricing'], ['/', '#/login'], ['/', '#/signup'], ['/', '#/forgot-password'],
+    ['/', '#access_token=x&type=recovery'], ['/', '#error_code=otp_expired'],
+    ['/forgot-password', ''], ['/reset-password', ''],
+  ])('shows the marketing site at once for %s%s even with a persisted session', async (pathname, hash) => {
+    persist();
+    vi.stubGlobal('location', { pathname, hash, search: '' });
+    await mount();
+    expect(shown()).toBe('MARKETING');
+  });
+
+  it('shows a legal page at once even with a persisted session', async () => {
+    persist();
+    const { LEGAL_PATHS } = await import('./marketing/legalRoutes.js');
+    const path = Object.values(LEGAL_PATHS)[0];
+    expect(path).toBeTruthy();
+    vi.stubGlobal('location', { pathname: path, hash: '', search: '' });
+    await mount();
+    expect(shown()).toBe('MARKETING');
+  });
+
+  it('after a sign-out in the same tab shows the marketing site, never loading', async () => {
+    persist();
+    setSessionUser({ id: 'uid-1', email: 'person@example.org', type: 'student' });
+    await mount();
+    expect(shown()).toBe('TERMINAL');
+    // supabase-js removes its key on signOut and announces no identity.
+    localStorage.removeItem(KEY);
+    sessionStorage.removeItem('niyantranAuthed');
+    await announce(null);
+    expect(shown()).toBe('MARKETING');
+  });
+});
+
+describe('/live-tv address', () => {
+  it('is rewritten to the #/livetv route before routing', async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal('history', { replaceState });
+    vi.stubGlobal('location', { pathname: '/live-tv/', hash: '', search: '?a=1' });
+    vi.resetModules();
+    await import('./App.jsx');
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/?a=1#/livetv');
+  });
+});
