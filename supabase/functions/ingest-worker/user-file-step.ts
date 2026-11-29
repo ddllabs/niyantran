@@ -50,6 +50,8 @@ export interface UserFileStepDeps {
   getOcrPages?: (fileId: string) => Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?: (fileId: string, pages: UserFileOcrPageCheckpoint[]) => Promise<void>;
   fetch?: typeof fetch;
+  /** F452: the page count of the PDF at a signed URL (null when it cannot be read). */
+  countPdfPages?: (signedUrl: string) => Promise<number | null>;
   mistralApiKey?: string;
   openRouterApiKey?: string;
   log?: (event: string, fields?: Record<string, unknown>) => void;
@@ -520,6 +522,38 @@ export async function executeUserFileJob(
         costUsd: ocrCost,
         error: errMsg,
       };
+    }
+
+    // F452: before the first page is paid for, count the PDF's pages and raise the hold to them. If the balance does not
+    // cover them the database fails the job and releases its hold, and nothing is read or charged. A count that cannot
+    // be made, or a database without the function, leaves the job as before (the hold from enqueue's estimate).
+    if (
+      storedPages.length === 0 && (job.page_count === null || job.page_count === undefined) &&
+      deps.countPdfPages && deps.db.reservePages
+    ) {
+      let pages: number | null = null;
+      try {
+        pages = await deps.countPdfPages(signedUrl);
+      } catch (countErr) {
+        deps.log?.('worker.user_file_page_count_failed', {
+          job_id: job.id,
+          message: countErr instanceof Error ? countErr.message : String(countErr),
+        });
+      }
+      if (pages && pages > 0) {
+        const reserved = await deps.db.reservePages(job.id, claimToken, pages);
+        if (!reserved.ok) {
+          const errMsg = `credits_exhausted: ${pages} pages need ${reserved.credits_needed ?? pages * 40} credits`;
+          return {
+            status: 'failed',
+            patch: { step: 'ocr', status: 'failed', error_message: errMsg, error_code: 'credits_exhausted' },
+            pagesProcessed: 0,
+            costUsd: 0,
+            error: errMsg,
+          };
+        }
+        job.page_count = pages;
+      }
     }
 
     let pageIdx = storedPages.length;
