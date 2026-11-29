@@ -14,6 +14,7 @@ vi.mock('../liveTv/useYoutubePlayer.js', () => ({
   useYoutubePlayer: () => ({ iframeRef: { current: null }, requestMute() {}, getPositionS: () => 77 }),
 }));
 const { default: LiveTvPage } = await import('../LiveTvPage.jsx');
+const { ChannelCard } = await import('../liveTv/ChannelCard.jsx');
 
 const baseSession = {
   status: 'idle', sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
@@ -92,14 +93,14 @@ describe('the page grid wrappers (F402)', () => {
   it('puts the channel bar in its own row wrapper before the body, so the grid can span it over both columns', () => {
     const html = render();
     const bar = html.slice(at(html, 'ltv-barwrap'), at(html, 'ltv-body'));
-    expect(bar).toMatch(/ltv-channelcard|ltv-channelbar/);
+    // While the channels load the row holds the bar's fixed placeholder (the bar, or the older card, replaces it).
+    expect(bar).toMatch(/ltv-barskel|ltv-channelcard|ltv-channelbar/);
     expect(bar).not.toMatch(/ltv-player-stage|ltv-panelcol|ltv-lower/);
   });
-  it('gives the wrapper no has-bar class while the channel list is empty, so the older card keeps its own height', () => {
+  it('holds the bar row at its fixed height while the channels load (has-bar and a placeholder, not the older card)', () => {
     const html = render();
-    expect(html).toMatch(/class="ltv-barwrap"/);
-    expect(html).not.toContain('has-bar');
-    expect(html).toContain('class="ltv-channelcard"');
+    expect(html).toMatch(/class="ltv-barwrap has-bar"><div class="ltv-barskel" aria-hidden="true"><\/div>/);
+    expect(html).not.toContain('ltv-channelcard');
   });
   it('keeps the lower area inside the body, after the split, so the grid dissolve puts it under the video', () => {
     const html = render();
@@ -128,9 +129,10 @@ describe('the lower area (F387)', () => {
 });
 
 describe('channel card', () => {
-  it('sits above the video with TOP CHANNELS, SEGMENTS and segment counts', () => {
-    const html = render();
-    expect(html.indexOf('class="ltv-channelcard"')).toBeLessThan(html.indexOf('class="ltv-body'));
+  it('has TOP CHANNELS, SEGMENTS and segment counts (drawn alone: the page shows it once the channels are in and no lists came)', () => {
+    const html = renderToStaticMarkup(
+      <ChannelCard channels={[]} visible={[]} categories={['ALL', 'NEWS', 'EDUCATION', 'POLITICS', 'ECONOMICS', 'RESEARCH', 'GENERAL']} selectedCategory="ALL" onSelectCategory={() => {}} activeChannelId="dd-news" playbackMode="live" loading={false} onSelectChannel={() => {}} />,
+    );
     expect(text(html)).toContain('SEGMENTS');
     expect(html).toMatch(/class="ltv-category-count">0</);
     expect(html.match(/class="ltv-category-pill/g)).toHaveLength(7);

@@ -1,7 +1,7 @@
 // F359: the REAL useFactCheck hook with real effects (hookHarness.js) and a recording controller. Live TV
 // leaving (open true -> false) must end the session through controller.close exactly once, and an
 // unrelated re-render must not.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness } from '../hookHarness.js';
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
@@ -15,7 +15,10 @@ vi.mock('./factCheckController.js', async (importOriginal) => ({
     return c;
   }),
 }));
+const user = vi.hoisted(() => ({ id: 'u1' }));
+vi.mock('../../lib/userStore.js', () => ({ sessionUser: () => (user.id ? { id: user.id } : null) }));
 const { useFactCheck } = await import('./useFactCheck.js');
+const { INITIAL_VIEW } = await import('./factCheckController.js');
 
 const props = (open, extra = {}) => ({ open, target: 'ch1|live|v1', start: { videoId: 'v1', videoKind: 'live' }, getPosition: null, ...extra });
 const render = (p) => harness.render(useFactCheck, p);
@@ -110,5 +113,44 @@ describe('F426: external mode', () => {
     expect(c.setVideo).toHaveBeenLastCalledWith({ videoId: 'v1', videoKind: 'live', external: false });
     const { startCapture } = await import('../../lib/factcheck/capture.js');
     expect(made.options[0].startCapture).toBe(startCapture);
+  });
+});
+
+describe('the remembered answer for the page layout', () => {
+  const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
+  const answer = (available) => made.options[0].onChange({ ...INITIAL_VIEW, flagKnown: true, flag: { ...INITIAL_VIEW.flag, available } });
+  const fresh = () => { harness.reset(); made.controllers.length = 0; made.options.length = 0; };
+  beforeEach(() => { user.id = 'u1'; vi.stubGlobal('sessionStorage', memory()); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('is null with nothing remembered, and nothing is written before the flag is known', () => {
+    expect(render(props(true)).offerHint).toBeNull();
+    expect(sessionStorage.m.size).toBe(0);
+  });
+  it('writes the answer once the flag is known, and the next visit starts from it', () => {
+    render(props(true));
+    answer(true);
+    render(props(true));
+    expect([...sessionStorage.m.values()]).toEqual(['1']);
+    fresh();
+    expect(render(props(true)).offerHint).toBe(true);
+  });
+  it('is per account', () => {
+    render(props(true));
+    answer(false);
+    render(props(true));
+    fresh();
+    user.id = 'u2';
+    expect(render(props(true)).offerHint).toBeNull();
+    user.id = 'u1';
+    fresh();
+    expect(render(props(true)).offerHint).toBe(false);
+  });
+  it('remembers nothing when no one is signed in', () => {
+    user.id = null;
+    render(props(true));
+    answer(true);
+    render(props(true));
+    expect(sessionStorage.m.size).toBe(0);
   });
 });

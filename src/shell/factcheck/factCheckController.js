@@ -32,7 +32,7 @@ const ACTIVE = new Set(['sharing', 'starting', 'running', 'ending']);
 const FINISHED = new Set(['ended', 'error']);
 
 export const INITIAL_VIEW = Object.freeze({
-  flag: OFF, supported: false, ready: false, session: IDLE, announcement: '', priceNotice: '', orphanNotice: '', orphanFailed: false, rechecks: {}, recheckNotices: [], shared: null, balance: null, captureFailures: 0,
+  flag: OFF, flagKnown: false, supported: false, ready: false, session: IDLE, announcement: '', priceNotice: '', orphanNotice: '', orphanFailed: false, rechecks: {}, recheckNotices: [], shared: null, balance: null, captureFailures: 0,
 });
 
 const defaultCredits = {
@@ -54,6 +54,7 @@ export function createFactCheckController({
   onChange = () => {},
 } = {}) {
   let flag = OFF;
+  let flagKnown = false; // the first flag read is over (the page lays itself out by this)
   let isSupportedHere = false;
   let session = null;
   let sessionState = IDLE;
@@ -98,7 +99,7 @@ export function createFactCheckController({
     try { return credits.available(flag.userId); } catch { return null; }
   };
   const view = () => ({
-    flag, supported: isSupportedHere, ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
+    flag, flagKnown, supported: isSupportedHere, ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
   });
   const recheckView = () => Object.fromEntries([...rechecks].map(([id, r]) => [id, { ...r, results: [...r.results] }]));
   const emit = () => onChange(view());
@@ -185,6 +186,7 @@ export function createFactCheckController({
     if (id !== loadId) return;
     flag = result?.available === true ? result : { ...OFF, userId: result?.userId ?? null };
     isSupportedHere = Boolean(supported());
+    flagKnown = true;
     if (flag.available && !unsubscribe) unsubscribe = credits.subscribe(emit);
     emit();
   }

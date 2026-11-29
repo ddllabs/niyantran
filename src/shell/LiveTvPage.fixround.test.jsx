@@ -95,7 +95,9 @@ describe('1: a session on another channel does not block or consume the decision
   it('a list entry that carries a live video id is not LIVE while the curated video plays under a session', async () => {
     h.channels = [channel()];
     h.lookup = () => new Promise(() => {});
+    vi.useFakeTimers();
     render(); await flush(); render();
+    vi.advanceTimersByTime(2600); await flush(); render(); // the short wait for a live video is over
     await stateOf('running'); // session on the curated video
     h.channels = [channel({ liveVideoId: LIVE })];
     render(false);
@@ -109,7 +111,9 @@ describe('1: a session on another channel does not block or consume the decision
   it('decides again when the session on this channel has ended', async () => {
     h.channels = [channel()];
     h.lookup = () => new Promise(() => {});
+    vi.useFakeTimers();
     render(); await flush(); render();
+    vi.advanceTimersByTime(2600); await flush(); render(); // the short wait for a live video is over
     await stateOf('running');
     h.channels = [channel({ liveVideoId: LIVE })];
     render(false); render(true); await flush(); render();
@@ -156,6 +160,7 @@ describe('2: the switch follows what YouTube says now, and is reset when the pag
     h.channels = [channel()]; // the list now reports no live video
     render(false);
     render(true); await flush();
+    render(); vi.advanceTimersByTime(2600); await flush(); // the short wait for a live video is over
     expect(frame(render()).props.src).toContain(`/embed/${CURATED}?`); // the old list is not believed
     release(); await flush();
     expect(frame(render()).props.src).toContain(`/embed/${CURATED}?`);
@@ -201,7 +206,9 @@ describe('4: a start screen that was open is reopened for the live video', () =>
     const gate = new Promise((r) => { release = r; });
     h.channels = [channel()];
     h.lookup = () => gate.then(() => answer());
+    vi.useFakeTimers();
     render(); await flush(); render();
+    vi.advanceTimersByTime(2600); await flush(); render(); // the short wait for a live video is over: the curated video plays
     h.actions.choose(); // the user pressed the start control before the lookup arrived
     await flush();
     render();

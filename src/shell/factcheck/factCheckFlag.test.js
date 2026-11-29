@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {} }));
-import { clearFactCheckFlagCache, parseFactCheckFlag, readFactCheckFlag } from './factCheckFlag.js';
+import { clearFactCheckFlagCache, parseFactCheckFlag, readFactCheckFlag, readOfferMemory, writeOfferMemory } from './factCheckFlag.js';
 
 const ON = { enabled: true, audience: 'all', credits_per_minute: 500 };
 
@@ -209,5 +209,38 @@ describe('readFactCheckFlag', () => {
     await readFactCheckFlag({ client: a });
     expect((await readFactCheckFlag({ client: b })).userId).toBe('b');
     expect(b.calls.select).toBe(1);
+  });
+});
+
+describe('the remembered answer (first-paint layout only)', () => {
+  const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), keys: () => [...m.keys()], m }; };
+
+  it('keeps one boolean per account, under a key that names the account', () => {
+    const s = store();
+    writeOfferMemory('u1', true, s);
+    writeOfferMemory('u2', false, s);
+    expect(readOfferMemory('u1', s)).toBe(true);
+    expect(readOfferMemory('u2', s)).toBe(false);
+    expect(readOfferMemory('u3', s)).toBeNull();
+    expect(s.keys().every((k) => k.endsWith('u1') || k.endsWith('u2'))).toBe(true);
+    expect([...s.m.values()].sort()).toEqual(['0', '1']);
+  });
+  it('is overwritten by a later answer', () => {
+    const s = store();
+    writeOfferMemory('u1', true, s);
+    writeOfferMemory('u1', false, s);
+    expect(readOfferMemory('u1', s)).toBe(false);
+  });
+  it('knows nothing signed out, with no storage, with a broken storage or with a value it did not write', () => {
+    const s = store();
+    writeOfferMemory(null, true, s);
+    expect(s.keys()).toEqual([]);
+    expect(readOfferMemory(null, s)).toBeNull();
+    expect(readOfferMemory('u1', null)).toBeNull();
+    const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } };
+    expect(readOfferMemory('u1', broken)).toBeNull();
+    expect(() => writeOfferMemory('u1', true, broken)).not.toThrow();
+    s.setItem('ntr.livetv.factcheck-offered.u1', 'true');
+    expect(readOfferMemory('u1', s)).toBeNull();
   });
 });

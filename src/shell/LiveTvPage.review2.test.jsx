@@ -410,13 +410,13 @@ describe('11: My list', () => {
     expect(text(find(out, (e) => e.props?.role === 'status' && /ltv-follow-note/.test(e.props.className || '')))).toBe('My list is full (60). Unfollow one first.');
     expect(bar(out).props.following).toHaveLength(60);
   });
-  it('names the toggle "Follow {channel}" whatever it says, with aria-pressed', async () => {
+  it('names the toggle by its visible words ("Follow {channel}", then "Following {channel}"), with aria-pressed', async () => {
     globalThis.window = win(memory(), {});
     let out = await open();
     let b = find(out, (e) => e.type === 'button' && e.props['aria-label'] === 'Follow DD News');
     expect([b.props['aria-pressed'], text(b)]).toEqual([false, 'Follow']);
     b.props.onClick();
-    b = find(render(), (e) => e.type === 'button' && e.props['aria-label'] === 'Follow DD News');
+    b = find(render(), (e) => e.type === 'button' && e.props['aria-label'] === 'Following DD News');
     expect([b.props['aria-pressed'], text(b)]).toEqual([true, 'Following']);
   });
 });
@@ -489,8 +489,11 @@ describe('C: a live stream the player refuses', () => {
   });
 
   it('never switches to a list-named live video the list says may not be embedded', async () => {
+    vi.useFakeTimers();
     h.lookup = () => new Promise(() => {});
-    const out = await open({ channels: [dd({ liveVideoId: REFUSED, embeddable: false }), added(), other()], lookup: () => new Promise(() => {}) });
+    await open({ channels: [dd({ liveVideoId: REFUSED, embeddable: false }), added(), other()], lookup: () => new Promise(() => {}) });
+    vi.advanceTimersByTime(2600); await flush(); // the short wait for a live video is over: the curated one plays
+    const out = render();
     expect(frame(out).props.src).toContain(`/embed/${CURATED}?`);
     expect(note(out)).toBeDefined();
   });

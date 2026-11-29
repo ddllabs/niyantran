@@ -37,6 +37,25 @@ const off = (userId = null) => ({ available: false, creditsPerMinute: null, rech
 
 let cache = null; // { userId, at, result }
 
+// The last answer for an account, kept in this tab only so the page's first paint can pick its layout before the
+// flag read is over. It is never used to decide access (the server enforces that); the real answer replaces it.
+const OFFER_KEY = 'ntr.livetv.factcheck-offered.';
+const tabStorage = () => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { return null; } };
+
+/** true / false as last answered for this account in this tab, or null (unknown, signed out, no storage). */
+export function readOfferMemory(userId, storage = tabStorage()) {
+  if (!userId || !storage) return null;
+  try {
+    const v = storage.getItem(OFFER_KEY + userId);
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch { return null; }
+}
+
+export function writeOfferMemory(userId, available, storage = tabStorage()) {
+  if (!userId || !storage) return;
+  try { storage.setItem(OFFER_KEY + userId, available === true ? '1' : '0'); } catch { /* storage is full or blocked */ }
+}
+
 export function clearFactCheckFlagCache() { cache = null; }
 
 /**
