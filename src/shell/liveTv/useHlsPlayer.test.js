@@ -36,8 +36,15 @@ function fakeVideo({ native = false } = {}) {
     removeAttribute: vi.fn(function (a) { if (a === 'src') this.src = ''; }),
   };
 }
-// a dynamic import settles after a few macrotasks, not microtasks
-const flush = () => new Promise((r) => setTimeout(r, 30));
+// The hook loads hls.js with a dynamic import, which settles after an unpredictable time (F435: a fixed 30 ms wait
+// failed on a busy CI runner). Wait for the thing the test needs instead; `settle` is only for asserting that
+// something did NOT happen, where there is no positive condition to wait for.
+const settle = () => new Promise((r) => setTimeout(r, 30));
+// the n-th Hls instance exists and has registered its error handler (the hook does both in one synchronous step)
+const instanceReady = (n = 1) => vi.waitFor(() => {
+  expect(hlsMock.instances).toHaveLength(n);
+  expect(hlsMock.instances[n - 1].handlers.hlsError).toBeTypeOf('function');
+});
 let handlers;
 const hook = (active, extra = {}) => harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers, ...extra }), { active });
 
@@ -52,8 +59,8 @@ describe('the hls.js path (a browser without native HLS)', () => {
   it('loads hls.js, attaches the stream with lowLatencyMode off, and plays', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
-    expect(hlsMock.instances).toHaveLength(1);
+    await instanceReady();
+    await vi.waitFor(() => expect(video.play).toHaveBeenCalled());
     const hls = hlsMock.instances[0];
     expect(hls.config).toEqual({ lowLatencyMode: false });
     expect(hls.src).toBe(SRC);
@@ -65,7 +72,7 @@ describe('the hls.js path (a browser without native HLS)', () => {
   it('reports a fatal error and ignores a non-fatal one', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await instanceReady();
     const hls = hlsMock.instances[0];
     hls.handlers.hlsError('hlsError', { fatal: false });
     expect(handlers.onError).not.toHaveBeenCalled();
@@ -77,18 +84,17 @@ describe('the hls.js path (a browser without native HLS)', () => {
     hlsMock.supported = false;
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await vi.waitFor(() => expect(handlers.onError).toHaveBeenCalledWith(HLS_UNSUPPORTED));
     expect(hlsMock.instances).toHaveLength(0);
-    expect(handlers.onError).toHaveBeenCalledWith(HLS_UNSUPPORTED);
   });
 
   it('destroys the Hls instance on unmount and when the source changes, and reports nothing after', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await instanceReady();
     const first = hlsMock.instances[0];
     harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 1, ...handlers }), { active: true }); // Reload feed
-    await flush();
+    await instanceReady(2);
     expect(first.destroyed).toBe(true);
     expect(hlsMock.instances).toHaveLength(2);
     const second = hlsMock.instances[1];
@@ -101,10 +107,10 @@ describe('the hls.js path (a browser without native HLS)', () => {
   it('attaches nothing while inactive or without a source', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(false);
-    await flush();
+    await settle(); // nothing to wait for: asserting that nothing happens
     harness.reset();
     harness.render((p) => useHlsPlayer(p.active, { src: '', ...handlers }), { active: true });
-    await flush();
+    await settle();
     expect(hlsMock.instances).toHaveLength(0);
     expect(video.addEventListener).not.toHaveBeenCalled();
   });
@@ -113,7 +119,7 @@ describe('the hls.js path (a browser without native HLS)', () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
     harness.unmount(); // before the dynamic import resolved
-    await flush();
+    await settle(); // nothing to wait for: asserting that nothing happens
     expect(hlsMock.instances).toHaveLength(0);
   });
 });
@@ -122,15 +128,14 @@ describe('hls.js first, the browser\'s own HLS only as the fallback', () => {
   it('uses hls.js even when the browser says it can play HLS itself (Chrome 156 says "maybe" and failed Sansad TV 2)', async () => {
     const video = fakeVideo({ native: true }); harness.refFactory = () => video;
     hook(true);
-    await flush();
-    expect(hlsMock.instances).toHaveLength(1);
+    await instanceReady();
     expect(video.src).toBe(''); // nothing assigned natively
   });
   it('plays natively where hls.js cannot run (iPhone Safari): sets the source, never builds an Hls instance', async () => {
     hlsMock.supported = false;
     const video = fakeVideo({ native: true }); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await vi.waitFor(() => expect(video.src).toBe(SRC));
     expect(video.canPlayType).toHaveBeenCalledWith('application/vnd.apple.mpegurl');
     expect(video.src).toBe(SRC);
     expect(hlsMock.instances).toHaveLength(0);
@@ -141,7 +146,7 @@ describe('hls.js first, the browser\'s own HLS only as the fallback', () => {
     hlsMock.supported = false;
     const video = fakeVideo({ native: true }); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await vi.waitFor(() => expect(video.listeners.error?.size).toBe(1));
     video.emit('error');
     expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
     harness.unmount();
@@ -157,7 +162,7 @@ describe('fatal error recovery', () => {
   it('a fatal media error calls recoverMediaError; a second soon after swaps the audio codec first; a third is reported', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await instanceReady();
     const hls = hlsMock.instances[0];
     fatal(hls, 'mediaError');
     expect(hls.calls).toEqual(['recoverMediaError']);
@@ -172,7 +177,7 @@ describe('fatal error recovery', () => {
   it('a fatal network error calls startLoad after 2 s, then 5 s, and is reported on the third', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await instanceReady();
     const hls = hlsMock.instances[0];
     vi.useFakeTimers();
     fatal(hls, 'networkError');
@@ -193,7 +198,7 @@ describe('fatal error recovery', () => {
   it('failures far apart in time are not counted together', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await instanceReady();
     const hls = hlsMock.instances[0];
     vi.useFakeTimers();
     for (let i = 0; i < 4; i += 1) { fatal(hls, 'mediaError'); vi.advanceTimersByTime(60000); }
@@ -203,7 +208,7 @@ describe('fatal error recovery', () => {
   it('a pending network retry is cancelled when the player is torn down', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);
-    await flush();
+    await instanceReady();
     const hls = hlsMock.instances[0];
     vi.useFakeTimers();
     fatal(hls, 'networkError');
@@ -220,9 +225,8 @@ describe('a blocked start with sound', () => {
       .mockImplementationOnce(() => Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' })))
       .mockImplementation(() => Promise.resolve());
     hook(true);
-    await flush();
+    await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(2));
     expect(video.muted).toBe(true);
-    expect(video.play).toHaveBeenCalledTimes(2);
     expect(handlers.onMutedChange).toHaveBeenCalledWith(true);
     expect(handlers.onError).not.toHaveBeenCalled();
   });
@@ -230,7 +234,8 @@ describe('a blocked start with sound', () => {
     const video = fakeVideo(); video.muted = false; harness.refFactory = () => video;
     video.play = vi.fn(() => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
     hook(true);
-    await flush();
+    await vi.waitFor(() => expect(video.play).toHaveBeenCalledTimes(1));
+    await settle(); // the rejection handler runs after play() is called; assert it did nothing extra
     expect(video.muted).toBe(false);
     expect(video.play).toHaveBeenCalledTimes(1);
   });
@@ -240,29 +245,27 @@ describe('closing and reopening the page', () => {
   it('inactive destroys the instance; active again with a new <video> attaches a new one to it', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     const player = hook(true);
-    await flush();
+    await instanceReady();
     const first = hlsMock.instances[0];
     harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: false }); // closed
     expect(first.destroyed).toBe(true);
     const video2 = fakeVideo();
     player.mediaRef.current = video2; // the reopened page mounts a new <video>
     harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: true });
-    await flush();
-    expect(hlsMock.instances).toHaveLength(2);
+    await instanceReady(2);
     expect(hlsMock.instances[1].media).toBe(video2);
   });
 
   it('attaches again when the element changes while everything else stays the same', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     const player = hook(true);
-    await flush();
+    await instanceReady();
     const first = hlsMock.instances[0];
     const video2 = fakeVideo();
     player.mediaRef.current = video2;
     harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers }), { active: true });
-    await flush();
+    await instanceReady(2);
     expect(first.destroyed).toBe(true);
-    expect(hlsMock.instances).toHaveLength(2);
     expect(hlsMock.instances[1].media).toBe(video2);
   });
 
@@ -270,7 +273,7 @@ describe('closing and reopening the page', () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     const onPlaying = vi.fn();
     hook(true, { onPlaying });
-    await flush();
+    await vi.waitFor(() => expect(video.listeners.playing?.size).toBe(1));
     video.emit('playing');
     expect(onPlaying).toHaveBeenCalledTimes(1);
     harness.unmount();
