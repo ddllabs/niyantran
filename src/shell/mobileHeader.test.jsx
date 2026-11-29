@@ -31,7 +31,7 @@ describe('MobileHeader (Phase 2 / Step 1)', () => {
     expect(html).not.toContain('class="nter-mob-doc-icon"');
   });
 
-  it('renders work mode active state and document icon in work mode', () => {
+  it('renders work mode active state, and the site logo rather than a drafting icon (F430)', () => {
     const html = renderToStaticMarkup(
       <MobileHeader activeMode="work" lang="en" />
     );
@@ -40,10 +40,11 @@ describe('MobileHeader (Phase 2 / Step 1)', () => {
     expect(html).toMatch(/id="nter-mob-tab-chat"[^>]*aria-selected="false"[^>]*class="nter-mob-segmented-btn"/);
     expect(html).toMatch(/id="nter-mob-tab-work"[^>]*aria-selected="true"[^>]*class="nter-mob-segmented-btn active"/);
 
-    // Document icon present in Work mode
-    expect(html).toContain('class="nter-mob-doc-icon"');
-    expect(html).toContain('aria-label="Draft document"');
-    expect(html).not.toContain('class="nter-mob-brand-mark"');
+    // F430: Work opens the evidence viewer, so the header keeps the site logo and offers no drafting icon.
+    expect(html).toContain('class="nter-mob-brand-mark"');
+    expect(html).toContain('src="/brand/logo-128.webp"');
+    expect(html).not.toContain('class="nter-mob-doc-icon"');
+    expect(html).not.toContain('aria-label="Draft document"');
   });
 
   it('supports Hindi localized labels and aria attributes', () => {

@@ -327,7 +327,6 @@ export default function ModelPicker({ models = [], roles = [], value, onChange, 
                     })
                   )}
                 </div>
-                <div className="nter-sample-foot">CONCEPT · SAMPLE WORKSPACE</div>
               </div>
             </div>,
             document.body
