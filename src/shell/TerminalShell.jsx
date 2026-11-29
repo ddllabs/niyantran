@@ -85,7 +85,8 @@ export default function TerminalShell({ onLogout }) {
   const [account, setAccount] = useState(() => parseAccountHash());
   // F195: the desk rail on module pages, open (names, over the page; a drawer on phones) or not.
   const [railOpen, setRailOpen] = useState(false);
-  const [aiMode, setAiMode] = useState('chat');
+  // F433: on phones the AI chat's top bar (model, new chat, more) is portalled into the app header.
+  const [aiBarSlot, setAiBarSlot] = useState(null);
   const [userTick, setUserTick] = useState(0);
   const typeId = userTypeOf(user?.type).id;
   const typeMeta = userTypeOf(typeId);
@@ -399,19 +400,6 @@ export default function TerminalShell({ onLogout }) {
   }, [tab, featureName]);
 
   useEffect(() => {
-    const onAiMode = (e) => {
-      const mode = e.detail?.mode;
-      if (mode === 'chat' || mode === 'work') {
-        setAiMode(mode);
-        if (!panel.aiOpen) {
-          openAi({ type: 'ai-open' });
-        }
-      }
-    };
-    window.addEventListener('niy-ai-mode', onAiMode);
-    return () => window.removeEventListener('niy-ai-mode', onAiMode);
-  }, [openAi, panel.aiOpen]);
-  useEffect(() => {
     if (restricted) { setFeed(null); setSelected(null); setLoading(false); }
   }, [restricted]);
   const planLabel = planMeta?.name || String(ent.plan || 'free').toUpperCase();
@@ -434,13 +422,8 @@ export default function TerminalShell({ onLogout }) {
     <div className={`terminal with-v6-directory${moduleNavigation && !account ? ' with-module-navigation with-desk-rail' : ''}${account ? ' with-credits-page' : ''}${liveTvOpen ? ' with-livetv-page' : ''}${panel.aiOpen ? ' ai-open' : ''} theme-${theme}`}>
       <div className={`load-bar${loading ? ' on' : ''}`} />
       <MobileHeader
-        activeMode={aiMode}
-        onModeChange={(mode) => {
-          setAiMode(mode);
-          if (!panel.aiOpen) {
-            openAi({ type: 'ai-open' });
-          }
-        }}
+        aiOpen={Boolean(panel.aiOpen)}
+        aiSlotRef={setAiBarSlot}
         onOpenNav={() => setRailOpen(true)}
         lang={lang}
       />
@@ -691,8 +674,7 @@ export default function TerminalShell({ onLogout }) {
           vizFilter={vizFilter}
           tab={tab}
           featureName={featureName}
-          aiMode={aiMode}
-          onAiModeChange={setAiMode}
+          phoneBarSlot={aiBarSlot}
         />}
       </div>
       {!restricted && !account && !liveTvOpen && (tab === 'home' ? <OnboardingTour kind="home" /> : <OnboardingTour kind="desk" deskId={tab} />)}

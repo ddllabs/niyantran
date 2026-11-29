@@ -1,37 +1,23 @@
-import { useId } from 'react';
-
 /**
- * MobileHeader (Phase 2 / Step 1)
+ * MobileHeader: the app's one top bar on phones (under 768 px; mobileNav.css).
  *
- * Implements the shared mobile application header and navigation architecture
- * required by the approved NTER Lawyer mobile journey, matching Reference Images A, B, C, and D:
- * - Left: Hamburger menu trigger (opens navigation drawer/desks).
- * - Center: Centered segmented pill control [ Chat | Work ].
- * - Right: the site logo, in Chat and Work mode alike.
- * - Responsive safe-area padding and zero horizontal overflow.
+ * - Left: the menu button (desks and navigation).
+ * - While the AI chat is open, the rest of the bar is the chat's own controls: model, new chat and more
+ *   (F433). AiPanel portals them into `aiSlotRef`, so there is one bar, not a header above a header.
+ * - Otherwise: the site logo on the right.
+ *
+ * F433 retired the Chat | Work switch: an answer's sources open from the answer itself.
  */
 export default function MobileHeader({
-  activeMode = 'chat', // 'chat' | 'work'
-  onModeChange,
+  aiOpen = false,
+  aiSlotRef,
   onOpenNav,
   lang = 'en',
 }) {
-  const isWork = activeMode === 'work';
   const hi = lang === 'hi';
-  const tabListId = useId();
-
-  const handleMode = (nextMode) => {
-    if (nextMode !== activeMode) {
-      onModeChange?.(nextMode);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('niy-ai-mode', { detail: { mode: nextMode } }));
-      }
-    }
-  };
 
   return (
-    <header className="nter-mobile-header" role="banner" aria-label={hi ? 'मोबाइल हेडर' : 'Mobile Header'}>
-      {/* Left: Hamburger menu trigger */}
+    <header className={`nter-mobile-header${aiOpen ? ' is-ai' : ''}`} role="banner" aria-label={hi ? 'मोबाइल हेडर' : 'Mobile Header'}>
       <button
         type="button"
         className="nter-mob-hamburger"
@@ -45,45 +31,16 @@ export default function MobileHeader({
         <span className="nter-mob-hamburger-bar" />
       </button>
 
-      {/* Center: Segmented Chat / Work Control */}
-      <div
-        className="nter-mob-segmented"
-        role="tablist"
-        id={tabListId}
-        aria-label={hi ? 'चैट और वर्क मोड' : 'Chat and Work mode switcher'}
-      >
-        <button
-          type="button"
-          role="tab"
-          id="nter-mob-tab-chat"
-          data-testid="mob-tab-chat"
-          aria-selected={!isWork}
-          aria-controls="nter-mob-panel-chat"
-          className={`nter-mob-segmented-btn${!isWork ? ' active' : ''}`}
-          onClick={() => handleMode('chat')}
-        >
-          {hi ? 'चैट' : 'Chat'}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="nter-mob-tab-work"
-          data-testid="mob-tab-work"
-          aria-selected={isWork}
-          aria-controls="nter-mob-panel-work"
-          className={`nter-mob-segmented-btn${isWork ? ' active' : ''}`}
-          onClick={() => handleMode('work')}
-        >
-          {hi ? 'वर्क' : 'Work'}
-        </button>
-      </div>
+      {/* The AI chat's controls, while it is open (filled by AiPanel through a portal). */}
+      <div className="nter-mob-ai-slot" ref={aiSlotRef} hidden={!aiOpen} data-testid="mob-ai-slot" />
 
-      {/* Right: the site logo in both modes (F430: Work opens the evidence viewer, not a drafting editor). */}
-      <div className="nter-mob-header-right">
-        <div className="nter-mob-brand-mark" title="Niyantran Terminal" data-testid="mob-brand-logo">
-          <img src="/brand/logo-128.webp" alt="NTER" width="28" height="28" />
+      {aiOpen ? null : (
+        <div className="nter-mob-header-right">
+          <div className="nter-mob-brand-mark" title="Niyantran Terminal" data-testid="mob-brand-logo">
+            <img src="/brand/logo-128.webp" alt="NTER" width="28" height="28" />
+          </div>
         </div>
-      </div>
+      )}
     </header>
   );
 }
