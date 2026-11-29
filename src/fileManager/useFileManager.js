@@ -677,6 +677,18 @@ export function useFileManager(initialFolderId = null) {
     });
   }, []);
 
+  // F431: a new chat scoped to several files (the bulk bar's "New chat with selected", or files dropped on "Ask AI").
+  const handleChatWithFiles = useCallback((chosen) => {
+    const list = (chosen || []).filter((f) => f?.id);
+    if (!list.length) return;
+    openAiResearch({
+      focus: 'attached',
+      newChat: true,
+      files: list.map((f) => ({ id: f.id, name: f.name, mime_type: f.mime_type, size_bytes: f.size_bytes })),
+      mode: 'ask_ai',
+    });
+  }, []);
+
   const displayFolders = useMemo(() => {
     return filterDisplayFolders(folders, {
       view,
@@ -788,5 +800,6 @@ export function useFileManager(initialFolderId = null) {
     handleDownload,
     handleBulkDownload,
     handleChatWithFile,
+    handleChatWithFiles,
   };
 }

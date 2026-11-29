@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from 'react-dom';
 import { Ellipsis, HardDrive, History, Info, SquarePen, Upload, X } from 'lucide-react';
 import FileManagerPickerModal from './FileManagerPickerModal.jsx';
+import { fetchFileReadiness, indexForAi, normalizeFileManagerError } from '../fileManager/fileManagerService.js';
 import { setChatAttachments } from '../lib/aiThreads.js';
 import { filesFromDrop, handOffAiDrop, materializeAiDrop, readAiDrag } from '../lib/aiDrop.js';
 import { rowPinKey } from '../lib/sourceUrls.js';
@@ -35,6 +36,19 @@ import usePanelPopovers from './usePanelPopovers.js';
  * R6 revision 5, point 1: a click outside the open citation closes the citation and then the chat
  * (the panel's close; a host without one keeps the chat). "← Back" and ✕ close the citation only.
  */
+/**
+ * The private files a chat seed brings: Ask AI on one file (`file`), or several from the file manager (`files`, F431).
+ */
+export function seedPrivateFiles(seed) {
+  const files = [...(seed?.file ? [seed.file] : []), ...(Array.isArray(seed?.files) ? seed.files : [])];
+  return files.filter((f) => f?.id).map((f) => ({
+    kind: 'private_file', file_id: f.id, title: f.name, mime_type: f.mime_type, size_bytes: f.size_bytes,
+  }));
+}
+
+/** F431: no private files attached, no states to show. */
+const EMPTY_STATUS = Object.freeze({});
+
 export function closeCitationAndChat(closeViewer, onClose) {
   return () => {
     closeViewer();
@@ -534,6 +548,33 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     [state],
   );
   const attachments = chat?.attachments || [];
+  // F431: the AI reads a private file only once it is indexed. Each attached one's state is read, so an unindexed file
+  // says so in the tray (with Index for AI) and the chat says it cannot read it.
+  const privateKey = attachments.filter((a) => a.kind === 'private_file' && a.file_id).map((a) => a.file_id).join(',');
+  const [privateRead, setPrivateRead] = useState({ key: '', status: {} });
+  const [readinessTick, setReadinessTick] = useState(0);
+  const [indexNotice, setIndexNotice] = useState('');
+  useEffect(() => {
+    if (!privateKey) return undefined;
+    let live = true;
+    fetchFileReadiness(privateKey.split(','))
+      .then((status) => { if (live) setPrivateRead({ key: privateKey, status }); })
+      .catch(() => { if (live) setPrivateRead({ key: privateKey, status: {} }); });
+    return () => { live = false; };
+  }, [privateKey, readinessTick]);
+  const privateStatus = privateKey && privateRead.key === privateKey ? privateRead.status : EMPTY_STATUS;
+  const unreadable = privateKey
+    ? privateKey.split(',').filter((id) => privateStatus[id] && privateStatus[id].index_status !== 'indexed')
+    : [];
+  const onIndexFile = useCallback(async (fileId) => {
+    setIndexNotice('');
+    try {
+      await indexForAi(fileId);
+      setReadinessTick((n) => n + 1);
+    } catch (e) {
+      setIndexNotice(normalizeFileManagerError(e));
+    }
+  }, []);
   const attachedKeys = attachments.map(attachmentCoverageKey).filter(Boolean).join('\u0000');
   useEffect(() => {
     // panel-loading A: a hidden panel stays mounted; its coverage re-check waits until it reopens.
@@ -663,19 +704,14 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     if (seedOwner.current?.seed === seed) return undefined;
     seedOwner.current = { seed, version: research.identityVersion };
     const version = research.identityVersion;
+    // F431: "New chat with selected files" starts a fresh chat before attaching them.
+    if (seed.newChat) research.actions.newChat();
     if (seed.prompt) research.actions.setDraft(seed.prompt);
     if (seed.promptSeed) research.actions.setDraft(seed.promptSeed);
     void research.actions.attach(async () => {
-      const bits = [...(seed.droppedFiles || [])];
-      if (seed.file) {
-        bits.push({
-          kind: 'private_file',
-          file_id: seed.file.id,
-          title: seed.file.name,
-          mime_type: seed.file.mime_type,
-          size_bytes: seed.file.size_bytes,
-        });
-      }
+      const bits = [...(seed.droppedFiles || []), ...seedPrivateFiles(seed)];
+      // F431: several files from the file manager; the chat is scoped to them alone, so no desk row joins them.
+      if (Array.isArray(seed.files) && seed.files.length) return bits;
       const payload = seed.drop || (seed.row ? { kind: 'row', row: seed.row, feature: featureName, tab }
         : seed.attachFeed && feed ? { kind: 'feed', feature: feed.feature, tab }
         : selected ? { kind: 'row', row: selected, feature: featureName, tab } : null);
@@ -683,7 +719,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
       return bits;
     }).then(applied => {
       if (!applied || research.actions.getSnapshot().identityVersion !== version) return;
-      if (seed.file || seed.row || seed.drop?.kind === 'row' || (!seed.attachFeed && selected)) {
+      if (seed.file || seed.files?.length || seed.row || seed.drop?.kind === 'row' || (!seed.attachFeed && selected)) {
         setFocus('attached');
         setScopeNotice('');
       }
@@ -1356,7 +1392,18 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
         ) : null}
         {state.persistenceError ? <p className="ai-foot warn" role="alert">{state.persistenceError}</p> : null}
         <div className="ai-composer-stack">
-        <AttachmentTray attachments={attachments} indexedKeys={indexedKeys} locked={busy} onRemove={removePin} lang={lang} />
+        <AttachmentTray attachments={attachments} indexedKeys={indexedKeys} locked={busy} onRemove={removePin} lang={lang}
+          privateStatus={privateStatus} onIndexFile={onIndexFile} />
+        {unreadable.length ? (
+          <p className="ai-foot ai-attach-note" role="status">
+            {hi
+              ? `AI अभी ${unreadable.length === 1 ? 'इस निजी फ़ाइल' : `${unreadable.length} निजी फ़ाइलों`} को नहीं पढ़ सकता: इंडेक्स होने तक वह केवल नाम देखता है।`
+              : unreadable.length === 1
+                ? "The AI can't read this private file yet: it sees only its name until the file is indexed."
+                : `The AI can't read ${unreadable.length} of these private files yet: it sees only their names until they are indexed.`}
+          </p>
+        ) : null}
+        {indexNotice ? <p className="ai-foot warn" role="alert">{indexNotice}</p> : null}
         {research.attachNotice ? <p className="ai-foot ai-attach-note" role="status">{research.attachNotice}</p> : null}
 
         <form className="ai-v2-composer" onSubmit={send}>

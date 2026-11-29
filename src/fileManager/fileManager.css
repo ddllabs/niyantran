@@ -1970,3 +1970,42 @@
     max-height: 52dvh !important;
   }
 }
+
+/* F431: while files are dragged, the target that starts a chat with them, on the right edge where the AI panel sits. */
+.fm-ai-drop {
+  position: fixed;
+  top: 96px;
+  right: 16px;
+  bottom: 96px;
+  z-index: 10050;
+  width: min(300px, 40vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  border: 2px dashed #93c5fd;
+  border-radius: 16px;
+  background: rgba(239, 244, 255, 0.96);
+  color: #1d4ed8;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+.fm-ai-drop.over {
+  border-style: solid;
+  border-color: #2563eb;
+  background: #dbe7ff;
+}
+
+.fm-ai-drop strong {
+  font-size: 16px;
+}
+
+.fm-ai-drop span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: #1e3a8a;
+}
