@@ -27,8 +27,8 @@ a reading, not a measurement. The gate's raw replies are outside the repository,
   release.
 - It does not settle how a speaker's own account should be labelled. A prompt rule for that was tried and did not
   work. That decision goes to the owner as F446.
-- **One decision needs the developer's confirmation before the build: D7**, whether a claim may name an event the
-  speaker never names.
+- **D7**, that a claim may name an event the speaker never names, was confirmed by the developer on 2026-11-29,
+  with the build ("Approved for all, but don't start building yet").
 
 ## Current state
 
@@ -137,11 +137,11 @@ A pure helper builds an approximate stretch from the transcript lines.
 - The line does not claim that nothing outside it was heard: a line's video time is an estimate when the player's
   position could not be sampled, and a video watched in its own YouTube window has no position at all.
 
-### D7. A claim may name the event the topic identifies (needs the developer's confirmation)
+### D7. A claim may name the event the topic identifies (confirmed by the developer, 2026-11-29)
 
 - Today's prompt forbids adding "a place, date or name the speech does not give", and in practice the model already
   breaks it: it wrote "Balakot" into 14 of the client's 26 claims.
-- **Proposed:** allow exactly one exception. The name of the event or subject under discussion may come from the
+- **Decided:** allow exactly one exception. The name of the event or subject under discussion may come from the
   topic, so that every claim can be read and searched alone. Figures, dates, places and people other than that
   subject still come only from the speech. The sentence in the prompt is reworded to say so, so the prompt does not
   contradict itself.
@@ -150,7 +150,7 @@ A pure helper builds an approximate stretch from the transcript lines.
 - **Risk:** if the model names the wrong event, the claim shown to the user misstates what the speaker was talking
   about, and on a shared session other users see it. Guards: "never guess, else empty"; the second gate reads every
   topic; the speaker's own words are shown beside the claim.
-- **If the developer says no:** claims keep only names the speech, title or ledger give; a claim that still leans on
+- **The alternative, not taken:** claims keep only names the speech, title or ledger give; a claim that still leans on
   a reference is held; the topic goes to the checker only. Arm T below shows the checker still finds the right event
   that way. More claims would be held and fewer checked.
 
@@ -297,7 +297,7 @@ Limits of the gate:
 
 ## Open questions
 
-- **D7 (developer, before the build).** May a claim name the event the topic identifies?
+- **D7.** Answered 2026-11-29: yes.
 - **OQ1 (owner, F446).** How a claim supported only by the speaker's own statement should be labelled.
 - **OQ2 (owner, F447).** Whether a pasted video should have one shared result, and at what price.
 - **OQ3.** Whether to show the topic on the claim card or the report. Not planned.

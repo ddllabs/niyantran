@@ -2,8 +2,13 @@
 
 > **Status: Living (2026-11-29).** Implements the
 > [F445 spec](../specs/2026-11-29-fact-check-topic-context.md). Tracker: F445 in [open-work](open-work.md). Not
-> started: the developer is told first, and confirms D7. Branch: `task/f445-factcheck-topic-context`, cut from
-> `main` `3e8e2b30`. Reviewed once by an independent reviewer; its findings are folded in.
+> started. Branch: `task/f445-factcheck-topic-context`, cut from `main` `3e8e2b30`. Reviewed once by an independent
+> reviewer; its findings are folded in.
+>
+> **Approved by the developer on 2026-11-29** ("Approved for all, but don't start building yet"): the build, D7
+> (a claim may name the event the topic identifies), the use of the five saved sessions for G2, and the window
+> comparison in G2. **The build does not start until the developer says so.** The push, the merge, the migration
+> and the deploy still each need their own go.
 
 ## Roles and models (coordination, "Model assignment")
 
@@ -58,8 +63,7 @@ on the branch instead; nothing else changes.
 ### Extraction prompt
 
 Item 1's sentence "Stay faithful: do not add, strengthen, soften or correct, and never add a place, date or name the
-speech does not give." becomes (D7; if the developer declines D7 the old sentence stays and the words "the topic,"
-are removed from the SELF-CONTAINED CHECK below):
+speech does not give." becomes (D7, confirmed by the developer on 2026-11-29):
 
 ```text
 Stay faithful: do not add, strengthen, soften or correct, and never add a figure, place, date or name the speech does not give. The one exception is the name of the event or subject under discussion, which may come from the topic (item 3).
@@ -243,7 +247,15 @@ either gate fails, the work stops and the developer is told. No rule is loosened
   list wins more often than it loses (no differing claim, or all ties, also passes).
 - **Reported, not a pass rule:** the share of Supported verdicts in each arm, and how many verdicts that become
   Supported with the topic rest only on the programme itself. These go to the owner with F446.
-- **Cap:** US$4.
+- **Window comparison (reported, not a pass rule; changes nothing in the product).** Extraction today reads the
+  last three turns word for word, about one minute; anything older reaches it only through the ledger. The branch's
+  extraction is run on the same sessions twice more with the last nine turns (about three minutes, 9,000 characters
+  in place of 3,000), two runs per session. Counted for each width: claims held as "needs context", checkable
+  claims, claims the blind reader marks as resolved to the wrong thing, and prompt tokens and cost per turn. If the
+  wider window holds clearly fewer claims at a stated extra cost, it becomes its own tracker item with its own
+  spec; F445 ships with three turns either way. The sessions are five minutes at most, so this cannot show what
+  happens over half an hour.
+- **Cap:** US$5.
 
 ### T6. Documents (Haiku, checked by the supervisor)
 
