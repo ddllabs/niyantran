@@ -1,4 +1,5 @@
 import DictationButton from '../components/DictationButton.jsx';
+import { TABS } from '../desks/catalog.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { HardDrive, Upload } from 'lucide-react';
@@ -456,6 +457,10 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   const [pendingDelete, setPendingDelete] = useState(null);
   // What the last "Ask about this document" did to the search scope, '' for none.
   const [scopeNotice, setScopeNotice] = useState('');
+  const [chatDesk, setChatDesk] = useState(() => (tab && tab !== 'home' ? tab : 'law'));
+  useEffect(() => {
+    if (tab && tab !== 'home') setChatDesk(tab);
+  }, [tab]);
   const [focus, setFocus] = useState(() => {
     try {
       return localStorage.getItem(FOCUS_KEY) || 'attached';
@@ -813,7 +818,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
       // The selected row's own chip is left out while the selection is sent: the
       // selection carries the same record and key, verified against desk_rows.
       attachments: requestAttachments(pins.filter((a) => !(sendsSelection && rowIsPinned([a], selected, tab, featureName)))),
-      ...(featureName || tab ? { desk_context: { tier: tab || '', ...(featureName ? { feature: featureName } : {}) } } : {}),
+      ...(featureName || chatDesk || tab ? { desk_context: { tier: chatDesk || (tab && tab !== 'home' ? tab : ''), ...(featureName ? { feature: featureName } : {}) } } : {}),
     };
 
     await research.actions.send(body);
@@ -1319,6 +1324,23 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
         {/* Mobile Focus Bar (Reference Image 1 & 3) */}
         <div className="nter-focus-chat-bar">
           <span className="nter-focus-label">{hi ? 'इस चैट पर ध्यान दें' : 'FOCUS THIS CHAT'}</span>
+          <select
+            className="ai-desk-select"
+            aria-label={hi ? 'सक्रिय डेस्क' : 'Active Desk'}
+            value={chatDesk}
+            onChange={(e) => {
+              const next = e.target.value;
+              setChatDesk(next);
+              setFocus('desk');
+              setScopeNotice(hi ? `${next} डेस्क पर केंद्रित` : `Focused on ${next} desk`);
+            }}
+          >
+            {TABS.filter((t) => t.id !== 'home').map((t) => (
+              <option key={t.id} value={t.id}>
+                {hi ? t.labelHi : t.label}
+              </option>
+            ))}
+          </select>
           <div className="nter-focus-pills-row">
             <button
               type="button"

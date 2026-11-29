@@ -1007,7 +1007,7 @@ async function runTurnBody(
     deps.db.webSearchOverride(conversation.id, request.web_search).catch(() => request.web_search ?? false),
     deps.db.resolvePrivateFileScope
       ? deps.db.resolvePrivateFileScope({
-          userId: user.id,
+          userId: caller.userId,
           fileIds: rawPrivateFileIds,
           deskTier: request.desk_context?.tier,
           signal,

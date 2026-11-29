@@ -723,9 +723,23 @@ export default function TerminalShell({ onLogout }) {
         aiOpen={Boolean(panel?.aiOpen)}
         filesOpen={Boolean(filesOpen)}
         accountOpen={Boolean(profileOpen || account)}
-        onDesk={onDesk}
-        onOpenDesks={() => setRailOpen((o) => !o)}
+        onDesk={(nextTab) => {
+          setFilesOpen(false);
+          setProfileOpen(false);
+          setAccount(null);
+          panel?.act?.({ type: 'dismiss-ai' });
+          onDesk(nextTab);
+        }}
+        onOpenDesks={() => {
+          setFilesOpen(false);
+          setProfileOpen(false);
+          setAccount(null);
+          setRailOpen((o) => !o);
+        }}
         onOpenAi={() => {
+          setFilesOpen(false);
+          setProfileOpen(false);
+          setAccount(null);
           if (!panel?.aiOpen) {
             panel.act({ type: 'ai-open' });
           } else {
@@ -733,10 +747,13 @@ export default function TerminalShell({ onLogout }) {
           }
         }}
         onOpenFiles={() => {
+          setProfileOpen(false);
+          setAccount(null);
           setFilesOpen(true);
           if (typeof location !== 'undefined') location.hash = '#/files';
         }}
         onOpenAccount={() => {
+          setFilesOpen(false);
           setProfileOpen((o) => !o);
         }}
         lang={lang}
