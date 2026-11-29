@@ -76,5 +76,4 @@ It runs on `file_manager_hold_for_job_life`'s chain plus this migration. Checks:
 ## Exclusions
 
 - **Applying to NTER** needs the developer's go-ahead.
-- **Deploying `ingest-worker`** is the developer's. Deploy it once, after this merges, so it carries F415 and F434
-  together.
+- **Deploying `ingest-worker`** is the developer's, from main after this merges. F415's worker is already live as v22.
