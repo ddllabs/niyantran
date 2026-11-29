@@ -26,6 +26,7 @@ vi.mock('./liveTv/useYoutubePlayer.js', () => ({
 const { default: LiveTvPage } = await import('./LiveTvPage.jsx');
 const { ChannelBar } = await import('./liveTv/ChannelBar.jsx');
 const { ChannelCard } = await import('./liveTv/ChannelCard.jsx');
+const { ChannelBarSkeleton } = await import('./liveTv/ChannelBarSkeleton.jsx');
 
 const LISTS = [{ id: 'top-hi', name: 'Top · Hindi news', short: 'Hindi', kind: 'top' }];
 const CURATED = 'abcdefghijk';
@@ -69,12 +70,12 @@ describe('while the channels load', () => {
     expect(frames(out)).toHaveLength(0);
   });
 
-  it('stands a fixed bar placeholder where the bar will be: no channel card, no bar', async () => {
+  it('stands the real bar, blanked, where the bar will be: no channel card, no live bar', async () => {
     render(); await flush();
     const out = render();
     const wrap = barwrap(out);
     expect(cls(wrap)).toContain('has-bar');
-    expect(find(wrap, (e) => cls(e).includes('ltv-barskel'))).toBeDefined();
+    expect(find(wrap, (e) => e.type === ChannelBarSkeleton)).toBeDefined();
     expect(find(out, (e) => e.type === ChannelCard)).toBeUndefined();
     expect(find(out, (e) => e.type === ChannelBar)).toBeUndefined();
   });
@@ -82,15 +83,25 @@ describe('while the channels load', () => {
 
 describe('the rows under the video while the channels load', () => {
   beforeEach(() => { h.channelsGate = new Promise(() => {}); });
-  it('holds the now-playing row with quiet lines: no buttons, no badge, no tile', async () => {
+  it('holds the real row\'s structure, blank: same classes, so the same size at every width', async () => {
     render(); await flush();
-    const out = render();
-    const row = find(out, (e) => cls(e).split(' ').includes('ltv-nowplaying'));
+    const row = find(render(), (e) => cls(e).split(' ').includes('ltv-nowplaying'));
     expect(row.props['data-pending']).toBe('true');
-    expect(find(row, (e) => e.type === 'button')).toBeUndefined();
+    expect(find(row, (e) => cls(e).includes('ltv-np-tile'))).toBeDefined();
     expect(find(row, (e) => e.type === 'h3')).toBeDefined(); // the focus target stays
-    expect(find(row, (e) => /badge|np-tile/.test(cls(e)))).toBeUndefined();
-    expect(text(out)).not.toMatch(/Pause|Unmute|Fullscreen|Reload Feed|CURATED FEED/);
+    expect(find(row, (e) => cls(e).includes('ltv-np-badges'))).toBeDefined();
+    expect(find(row, (e) => cls(e).includes('ltv-np-line'))).toBeDefined();
+    const controls = find(row, (e) => cls(e).includes('ltv-player-controls'));
+    expect(controls.props['aria-hidden']).toBe('true');
+    const buttons = [...elements(controls)].filter((e) => e.type === 'button');
+    expect(buttons.map((b) => text(b))).toEqual(['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed']);
+    expect(buttons.every((b) => b.props.disabled && b.props.tabIndex === -1 && cls(b).includes('ltv-action-btn'))).toBe(true);
+    expect(find(row, (e) => cls(e).includes('skel'))).toBeUndefined(); // no stand-in shapes of its own
+  });
+  it('announces only one status: "Loading channels"', async () => {
+    render(); await flush();
+    const statuses = [...elements(render())].filter((e) => e.props?.role === 'status');
+    expect(statuses.map((e) => text(e))).toEqual(['Loading channels']);
   });
   it('does not say there are no videos before a channel is known, even when the lookup has answered', async () => {
     h.lookup = async () => answer({ liveVideo: null, recentVideos: [] });
