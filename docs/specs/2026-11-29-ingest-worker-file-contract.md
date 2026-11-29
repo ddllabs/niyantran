@@ -79,6 +79,15 @@ mismatches:
   the gate; a bucket list would only check the Content-Type the client sends.
 - **The website half** (the picker's accept list and a clear message for refused files) is in PR #276.
 
+### F454: AI Research reads an attached private file (`research-chat/agent.ts`)
+
+- **Before:** under "Attached only" (or "Selection + pins") a turn whose document scope is empty was marked
+  `documentUnavailable`, without counting attached private files. With only a private file attached, the opening search
+  was skipped and every `search_documents` call answered `NO_INDEXED_SOURCE`, so `match_user_files` was never called.
+  Found in the staged test: the answer said "Nothing was retrieved this turn" for an indexed file.
+- **After:** a confined turn with an attached private file is searchable; the search is confined to the private files
+  (`scope: 'private'` in `index.ts`, unchanged). A confined turn with neither still searches nothing.
+
 ## Acceptance evidence
 
 - **`supabase/tests/file_manager_ocr_pages.sql`** checks that:

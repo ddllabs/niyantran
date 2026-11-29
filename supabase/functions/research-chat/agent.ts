@@ -641,8 +641,10 @@ export async function runAgent(deps: AgentDeps, a: AgentInput): Promise<AgentRes
   const checkAbort = () => deps.request.signal?.throwIfAborted();
   checkAbort();
   const messages = state.messages;
+  // F454: attached private files are a scope of their own (match_user_files), so a confined turn with no document but a
+  // private file still searches; without this, the opening search was skipped and every search said NO_INDEXED_SOURCE.
   const documentUnavailable = a.documentSearchUnavailable ||
-    ((a.focus === 'attached' || a.focus === 'selection') && !a.scopedDocumentIds.length) ||
+    ((a.focus === 'attached' || a.focus === 'selection') && !a.scopedDocumentIds.length && !a.privateFileIds?.length) ||
     (a.focus === 'desk' && !a.featureScope);
 
   async function searchAttempt(

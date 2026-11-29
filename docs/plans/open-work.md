@@ -119,6 +119,8 @@
 
 - [ ] **F453 — The file manager accepts files AI cannot read.** *Found 2026-11-29 on the developer's question (read on NTER): the `user-files` bucket has no MIME list, `user_file_prepare_upload` takes any name and type, and the website accepts any file; NTER holds one `.html` file. Developer decision, 2026-11-29: "If something can't be indexed, OCR'd, and embedded, there is no point in allowing the upload." Server half built on `task/f438-worker-file-contract` (migration `20261129220000`: only pdf, docx, xlsx, xls, xlsm, csv, txt and md, with the canonical MIME type); website half on `task/f437-file-manager-shell`. Neither merged or applied.*
 
+- [ ] **F454 — AI Research never reads a private file attached on its own.** *Found 2026-11-29 in the staged test on NTER (execution): with `staged-test-short.pdf` indexed (7 chunks) and attached from the chat's File Manager picker under "Attached only", the answer said "Nothing was retrieved this turn"; `model_call_logs` show no embedding call for that turn, so no search ran. `match_user_files` itself returned the file's 7 chunks when called as the user. Cause: `research-chat/agent.ts` marked document search unavailable for a confined turn with no document scope, ignoring attached private files, so the opening search was skipped and every search answered NO_INDEXED_SOURCE. Fix built on `task/f438-worker-file-contract` (private files count as a scope), not merged or deployed; `research-chat` needs a redeploy from the developer's machine.*
+
 - [ ] **F421 — The `nter-mobile/` app is not on `main` (the contributor's F343 to F346).** *Deferred by the developer, 2026-11-28.* A separate React + Vite app (Capacitor, app id `pro.nter.app`) with its own CI, `AGENTS.md` and lockfile. It stays on `origin/file-manager` (`a4a09d84`), with its reports, until it is current work. Then decide whether it lives in this repository, and if so how its CI runs from the root workflow. The client and planning PDFs at its top level need a decision before they are committed anywhere.
 
 - [ ] **F282 — `supplied_text.sql` fixture fails on chains that include the Law migration.** *Remaining: fix the fixture or retire it; the failure is reproduced and explained. 2026-11-10 (F299)* Seen 2026-11-02 while running SQL fixtures for Phase B and C (F278): the fixture passes on its own chain but fails when its file is applied in a chain that includes the Law publication migration. It predates this work and does not affect CI's chains. Reproduce, then fix the fixture or its chain; until then do not reuse it in a longer chain as evidence.
@@ -219,7 +221,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F454 is next) and goes in the
+- A new finding gets the next free `F` number (F455 is next) and goes in the
   right section.
 
 ## Frontend follow-up
