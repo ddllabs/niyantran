@@ -9,8 +9,8 @@ const seen = { args: [], view: null, player: null };
 vi.mock('../../lib/liveTvClient.js', () => {
   const never = () => new Promise(() => {});
   const channels = [
-    { id: 'dd-news', name: 'DD News', category: 'NEWS', status: 'live', lang: 'Hindi', embedUrl: 'https://www.youtube-nocookie.com/embed/abcdefghijk' },
-    { id: 'zee-news', name: 'Zee News', category: 'NEWS', status: 'live', lang: 'Hindi', playsOnYouTubeOnly: true, liveVideoId: 'zzzzzzzzzz1', channelUrl: 'https://www.youtube.com/@ZeeNews' },
+    { id: 'dd-news', name: 'DD News', category: 'NEWS', status: 'live', lang: 'Hindi', hasArchive: true, embedUrl: 'https://www.youtube-nocookie.com/embed/abcdefghijk' },
+    { id: 'zee-news', name: 'Zee News', category: 'NEWS', status: 'live', lang: 'Hindi', hasArchive: true, playsOnYouTubeOnly: true, liveVideoId: 'zzzzzzzzzz1', channelUrl: 'https://www.youtube.com/@ZeeNews' },
   ];
   return {
     fetchLiveTvChannels: async () => ({ ok: true, channels, categories: ['NEWS'] }),

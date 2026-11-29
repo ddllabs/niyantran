@@ -26,7 +26,7 @@ const { ChannelCard } = await import('./liveTv/ChannelCard.jsx');
 
 const CURATED = 'abcdefghijk';
 const channels = () => [
-  { id: 'dd-news', name: 'DD News', category: 'NEWS', status: 'recent', lang: 'Hindi', defaultVideoId: CURATED, embedUrl: `https://www.youtube-nocookie.com/embed/${CURATED}?autoplay=1&mute=1&playsinline=1`, channelUrl: 'https://www.youtube.com/@ddnews' },
+  { id: 'dd-news', name: 'DD News', category: 'NEWS', status: 'recent', lang: 'Hindi', hasArchive: true, defaultVideoId: CURATED, embedUrl: `https://www.youtube-nocookie.com/embed/${CURATED}?autoplay=1&mute=1&playsinline=1`, channelUrl: 'https://www.youtube.com/@ddnews' },
   { id: 'zee-news', name: 'Zee News', category: 'NEWS', status: 'live', lang: 'Hindi', playsOnYouTubeOnly: true, liveVideoId: 'zzzzzzzzzz1', channelUrl: 'https://www.youtube.com/@ZeeNews' },
 ];
 const idle = { status: 'idle', claims: [], transcript: [] };

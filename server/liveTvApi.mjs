@@ -1065,6 +1065,9 @@ function toListEntry(c) {
   const out = {
     id: c.id, name: c.name, short: c.short, category: c.category, lists: c.lists || [], lang: c.lang, color: c.color, channelId: c.channelId,
     status: c.status, channelUrl: c.channelUrl, deskId: c.deskId, viewers: c.viewers ?? null,
+    // F443: whether a schedule / an archive is published for this channel, so the page asks only when one can exist.
+    hasSchedule: (CHANNEL_SCHEDULES[c.id] || []).length > 0,
+    hasArchive: CHANNEL_ARCHIVES.some((a) => a.channelId === c.id),
   };
   if (c.officialName) out.officialName = c.officialName;
   if (c.defaultVideoId) out.defaultVideoId = c.defaultVideoId;
