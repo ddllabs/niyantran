@@ -14,6 +14,7 @@
 // ingest_advance. An advance that is itself rejected (the fence refused a stale claim token) is
 // logged and left alone; the lease expires and the job is claimed again.
 
+import type { EmbedResult } from '../_shared/embed.ts';
 import { json } from '../_shared/http.ts';
 import { redactText } from './mistral.ts';
 import {
@@ -44,7 +45,14 @@ export interface UserFilesWorkerDeps {
   step: (job: UserFileClaimedJob, deps: UserFileStepDeps) => Promise<UserFileStepOutcome>;
   mistralApiKey?: string;
   openRouterApiKey?: string;
+  /** F415: the embedder for private files (reported cost); without it, the corpus embedder. */
+  embed?: (texts: string[]) => Promise<EmbedResult>;
+  /** F415: how often a running file job renews its lease and hold (default USER_FILE_HEARTBEAT_MS). */
+  heartbeatMs?: number;
 }
+
+/** F415: a file job checks in about once a minute; its lease is 300 seconds and its hold lapses 10 minutes later. */
+export const USER_FILE_HEARTBEAT_MS = 60_000;
 
 export interface RunDeps extends WorkerDeps {
   /**
@@ -219,6 +227,16 @@ async function runClaimedUserFile(
   workerId: string,
 ): Promise<void> {
   const secrets = deps.secrets ?? [];
+  // F415: check in while the step runs, so a long step keeps its lease and its credit hold. A refusal (another
+  // worker took the job, or the function is not deployed yet) is logged; the step's own writes are fenced anyway.
+  const beat = deps.userFiles!.db.heartbeat
+    ? setInterval(() => {
+      deps.userFiles!.db.heartbeat!(job.id, workerId).catch((e) => {
+        safeLog(deps.log, 'worker.user_file_heartbeat_failed', { job_id: job.id, message: redactMessage(messageOf(e), secrets) });
+      });
+    }, deps.userFiles!.heartbeatMs ?? USER_FILE_HEARTBEAT_MS)
+    : null;
+  const fileEmbed = deps.userFiles!.embed;
   try {
     const outcome = await deps.userFiles!.step(job, {
       db: deps.userFiles!.db,
@@ -230,7 +248,14 @@ async function runClaimedUserFile(
       mistralApiKey: deps.userFiles!.mistralApiKey,
       openRouterApiKey: deps.userFiles!.openRouterApiKey,
       ocr: deps.ocr,
-      embed: deps.embed,
+      embed: fileEmbed
+        ? async (texts: string[]) => {
+          const r = await fileEmbed(texts);
+          // F415: a reply without a reported cost was priced at the fixed rate; say so.
+          if (r.costFallbacks) safeLog(deps.log, 'worker.user_file_embed_cost_fallback', { job_id: job.id, requests: r.costFallbacks });
+          return r;
+        }
+        : deps.embed,
     });
     safeLog(deps.log, 'worker.user_file_completed', {
       job_id: job.id,
@@ -251,6 +276,8 @@ async function runClaimedUserFile(
     } catch {
       // Advance failure logged or ignored
     }
+  } finally {
+    if (beat !== null) clearInterval(beat);
   }
 }
 

@@ -74,6 +74,13 @@ BEGIN
   INSERT INTO public.user_file_jobs (file_id, user_id, status, step)
   VALUES (v_file_id, v_user_a, 'queued', 'ocr')
   RETURNING id INTO v_job_id;
+  -- F415: the worker starts only billed, reserved work: the billing flag and the hold user_file_enqueue_indexing gives a job.
+  RESET ROLE;
+  INSERT INTO public.app_flags (key, value) VALUES ('file_indexing_billing', 'true'::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  INSERT INTO public.credit_holds (user_id, turn_key, credits, inr_per_credit, expires_at, shadow_blocked)
+    VALUES (v_user_a, 'file_job:' || v_job_id, 40, 0.01, now() + interval '24 hours', false);
+  SET LOCAL ROLE service_role;
 
   -- F414: index_status is set by the definer functions (here, standing in for user_file_enqueue_indexing).
   UPDATE public.user_files
