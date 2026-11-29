@@ -19,7 +19,8 @@ import { nowPlayingLine } from './liveTv/channelView.js';
 import { WINDOW_BLOCKED_TEXT, canSeekVideo, embedVideoId, externalWindowText, playingTarget } from './factcheck/factCheckText.js';
 import { useFactCheck } from './factcheck/useFactCheck.js';
 import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
-import { useHlsPlayer } from './liveTv/useHlsPlayer.js';
+import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
+import { HlsControls, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, playerErrorMessage, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
@@ -393,13 +394,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     setReloadKey((k) => k + 1);
   }
 
+  // The YouTube channels' Fullscreen button. An HLS channel's bar calls the same helper, which falls back to the
+  // webkit-prefixed calls and never throws where there is no fullscreen API (iPhone Safari).
   function toggleFullscreen() {
     if (!playerContainerRef.current) return;
-    if (!document.fullscreenElement) {
-      playerContainerRef.current.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen().catch(() => {});
-    }
+    toggleElementFullscreen({ container: playerContainerRef.current, video: null, doc: document });
   }
 
   // External watch URL for truthful fallback
@@ -469,7 +468,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // channel plays. A failure while playing (any code) shows the offline card.
   // `open` is part of it: the shell keeps this page mounted while Live TV is closed, the <video> is gone then, and
   // the stream must not keep loading into it; it attaches again when the page opens with a new <video>.
-  const hlsPlayer = useHlsPlayer(open && hlsMode && isPlaying && !hlsNoSrc && !streamError, {
+  const hlsPlayer = useHlsPlayer(open && hlsMode && !hlsNoSrc && !streamError, {
     src: hlsSrc,
     mountKey: frameKey,
     onPlaying: () => setHlsPlayedKey(frameKeyRef.current),
@@ -600,6 +599,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     setReloadKey((k) => k + 1);
     setChannelsNonce((n) => n + 1);
   }
+  // While the "stream isn't answering" card shows and Live TV is open, the stream is tried again every 30 s; it stops
+  // when the stream plays, the channel changes, or the page closes.
+  useHlsAutoRetry(open && hlsDown, reloadHls);
   const followed = Boolean(activeChannel) && followIds.includes(activeChannel.id);
   // A user's retry (Reload feed, Try again, Reload): the refusals remembered for this channel's videos are let go and
   // the channel is asked about again; an answer that says a video may not be embedded marks it again.
@@ -656,7 +658,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // F366: the panel is open by default and shows an idle state; the start screen opens only when the user
   // presses its entry button (nothing here asks the controller to do anything on its own).
-  const playable = isPlaying && !streamError && !hlsNoSrc && (!ytOnly || Boolean(externalWatch));
+  const playable = (isPlaying || hlsMode) && !streamError && !hlsNoSrc && (!ytOnly || Boolean(externalWatch));
   // F426/F427: the panel may move the video only for a recorded YouTube video playing in this page.
   // The session on screen must be the one of the video on screen: an ended session of another video is still shown.
   const canSeek = canSeekVideo({ live: treatAsLive, hls: hlsMode, external: Boolean(externalWatch), videoId: factCheckVideoId })
@@ -806,23 +808,16 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 </div>
               </div>
             ) : hlsMode ? (
-              isPlaying ? (
-                <video
-                  key={frameKey}
-                  ref={hlsPlayer.mediaRef}
-                  className="ltv-video-el"
-                  muted={nextEmbedMuted.current}
-                  autoPlay
-                  playsInline
-                  aria-label={`${activeChannel?.name || 'Live TV'} Player`}
-                />
-              ) : (
-                <div className="ltv-offline-card">
-                  <h4>Playback Paused</h4>
-                  <p>Click Play to resume stream.</p>
-                  <button type="button" className="ltv-action-btn primary" onClick={() => setIsPlaying(true)}>Play</button>
-                </div>
-              )
+              <video
+                key={frameKey}
+                ref={hlsPlayer.mediaRef}
+                className="ltv-video-el"
+                muted={nextEmbedMuted.current}
+                autoPlay
+                playsInline
+                tabIndex={0}
+                aria-label={`${activeChannel?.name || 'Live TV'} Player`}
+              />
             ) : channelCard === 'connecting' ? (
               <div className="ltv-offline-card" role="status">
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" role="img" aria-label="Loading" className="ltv-connecting-icon"><path d="M12 3a9 9 0 1 0 9 9" strokeLinecap="round" /></svg>
@@ -936,6 +931,16 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 </button>
               </div>
             )}
+            {hlsMode && !hlsDown ? (
+              <HlsControls
+                key={frameKey}
+                player={hlsPlayer}
+                containerRef={playerContainerRef}
+                muted={isMuted}
+                onToggleMute={() => applyMute(!isMuted)}
+                label={activeChannel?.name}
+              />
+            ) : null}
             {sessionRunning ? (
               <>
                 <span className={notHearing ? 'ltv-fcpill ltv-fcpill--quiet' : 'ltv-fcpill'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span>
@@ -1084,7 +1089,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                   Open Desk: {activeChannel.deskId}
                 </button>
               )}
-              {nothingPlaying ? null : (
+              {nothingPlaying || hlsMode ? null : (
               <>
               <button
                 type="button"

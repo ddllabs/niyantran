@@ -5,7 +5,7 @@ import { harness, elements } from './hookHarness.js';
 const h = vi.hoisted(() => ({
   channels: [], videoCalls: [], channelReads: 0, fcArgs: null, fcView: null,
   hlsActive: null, hlsOpts: null, ytOpts: null,
-  hlsPlayer: null, ytMute: null,
+  hlsPlayer: null, ytMute: null, autoRetry: null,
 }));
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
@@ -25,9 +25,11 @@ vi.mock('./liveTv/useYoutubePlayer.js', () => ({
 }));
 vi.mock('./liveTv/useHlsPlayer.js', () => ({
   useHlsPlayer: (active, opts) => { h.hlsActive = active; h.hlsOpts = opts; return h.hlsPlayer; },
+  useHlsAutoRetry: (down, retry) => { h.autoRetry = { down, retry }; },
 }));
 const { default: LiveTvPage } = await import('./LiveTvPage.jsx');
 const { ChannelCard } = await import('./liveTv/ChannelCard.jsx');
+const { HlsControls } = await import('./liveTv/HlsControls.jsx');
 const { channelSubline } = await import('./liveTv/channelView.js');
 
 const CURATED = 'abcdefghijk';
@@ -88,28 +90,80 @@ describe('an HLS channel (Sansad TV)', () => {
 
   it('Mute and Unmute drive the video, not the YouTube player', async () => {
     let out = await open([hlsChannel()]);
-    button(out, 'Unmute Player').props.onClick();
+    byType(out, HlsControls).props.onToggleMute();
     out = render();
     expect(h.hlsPlayer.requestMute).toHaveBeenCalledWith(false);
     expect(h.ytMute).not.toHaveBeenCalled();
     // the player reports the change (also what the native controls would do)
     h.hlsOpts.onMutedChange(false);
     out = render();
-    expect(button(out, 'Mute Player')).toBeTruthy();
+    expect(byType(out, HlsControls).props.muted).toBe(false);
     expect(byType(out, 'video').props.muted).toBe(false);
   });
 
-  it('Pause unmounts the video and stops attaching the stream; Play brings it back', async () => {
+  it('has no Pause, Play, Mute or Fullscreen page buttons: the controls are over the video (HlsControls), Reload Feed stays', async () => {
+    const out = await open([hlsChannel()]);
+    for (const l of ['Pause Playback', 'Play Stream', 'Unmute Player', 'Mute Player', 'Fullscreen']) expect(button(out, l)).toBeUndefined();
+    expect(button(out, 'Reload Live Feed')).toBeTruthy();
+    const bar = byType(out, HlsControls);
+    expect(bar).toBeTruthy();
+    expect(bar.props.player).toBe(h.hlsPlayer);
+    expect(bar.props.muted).toBe(true);
+    // it is a child of the video container (what goes fullscreen), after the video
+    const container = all(out).find((e) => e.props?.className === 'ltv-video-container');
+    expect(all(container).includes(bar)).toBe(true);
+  });
+
+  it('the bar mutes and unmutes through the page (video, state and the next mount stay in step)', async () => {
     let out = await open([hlsChannel()]);
-    button(out, 'Pause Playback').props.onClick();
+    byType(out, HlsControls).props.onToggleMute();
+    expect(h.hlsPlayer.requestMute).toHaveBeenCalledWith(false);
     out = render();
-    expect(byType(out, 'video')).toBeUndefined();
-    expect(h.hlsActive).toBe(false);
-    expect(textOf(out)).toContain('Playback Paused');
-    button(out, 'Play Stream').props.onClick();
-    out = render();
+    expect(byType(out, HlsControls).props.muted).toBe(false);
+    expect(byType(out, 'video').props.muted).toBe(false);
+  });
+
+  it('pausing is the video\'s own pause: the <video> stays mounted, the stream stays attached, no "Playback Paused" card', async () => {
+    const out = await open([hlsChannel()]);
+    // nothing on the page can set the page into the old paused state any more
     expect(byType(out, 'video')).toBeTruthy();
     expect(h.hlsActive).toBe(true);
+    expect(textOf(out)).not.toContain('Playback Paused');
+    expect(byType(out, 'video').props.tabIndex).toBe(0); // so the player shortcuts can be reached from the picture
+  });
+
+  it('an HLS channel ignores a pause left over from a YouTube channel: it plays, with its bar', async () => {
+    let out = await open([ytChannel(), hlsChannel()], 'dd-news');
+    button(out, 'Pause Playback').props.onClick();
+    out = render();
+    card(out).props.onSelectChannel(h.channels.find((c) => c.id === 'sansad-tv'));
+    out = render();
+    expect(byType(out, 'video')).toBeTruthy();
+    expect(byType(out, HlsControls)).toBeTruthy();
+    expect(h.hlsActive).toBe(true);
+    expect(textOf(out)).not.toContain('Playback Paused');
+  });
+
+  it('a YouTube channel keeps its page buttons and gets no bar', async () => {
+    const out = await open([ytChannel()], 'dd-news');
+    for (const l of ['Pause Playback', 'Unmute Player', 'Fullscreen']) expect(button(out, l)).toBeTruthy();
+    expect(byType(out, HlsControls)).toBeUndefined();
+  });
+
+  it('no bar over the stream-down card; the card is retried every 30 s while shown (useHlsAutoRetry is given reloadHls)', async () => {
+    let out = await open([hlsChannel()]);
+    expect(h.autoRetry.down).toBe(false);
+    h.hlsOpts.onError('hls-fatal');
+    out = render();
+    expect(byType(out, HlsControls)).toBeUndefined();
+    expect(h.autoRetry.down).toBe(true);
+    const reads = h.channelReads;
+    h.autoRetry.retry();
+    out = render();
+    expect(byType(out, 'video')).toBeTruthy();
+    expect(h.autoRetry.down).toBe(false);
+    await flush();
+    expect(h.channelReads).toBeGreaterThan(reads); // the list is read again, as Try again does
   });
 
   it('shows the source credit with a link to the source, opening in a new tab', async () => {
