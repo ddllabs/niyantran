@@ -111,6 +111,8 @@
 
 - [ ] **F430 — The AI Research empty screen changed with the file-manager merge.** *Found 2026-11-29 by the developer. Fix built 2026-11-29 on `task/f430-ai-empty-chat`, not merged: the empty chat shows the site logo and the earlier line, Work mode (and the phone Chat | Work switch) opens the evidence viewer, and the storyboard elements are removed; the drafting editor is F432. Open: the evidence viewer at phone width inside the signed-in shell is unchecked (the cloud session cannot sign in). [Plan](2026-11-29-file-manager-indexing-chat-and-ai-panel.md).* The contributor's commit `d90f045b` (merged in PR #250, `7842dd37`) replaced the empty chat with a phone design whose styles (`src/ai/mobileChatJourney.css`) also apply on desktop: a fixed PERSONALISED pill, a π mark, "Ask the live record." with the same Law → Order archives line for every user, two fixed lawyer prompts, a FOCUS THIS CHAT bar whose LAW and ORDER ARCHIVES pills do not scope anything, the storyboard caption "CONCEPT · SAMPLE WORKSPACE" under the chat box, a new placeholder, and a Work mode that opens a drafting editor (`src/ai/DocumentDraftingSurface.jsx`) instead of the evidence viewer. Proposed: restore the earlier empty chat and Work mode, at least on desktop, and remove the sample caption and the non-working focus pills.
 
+- [ ] **F433 — The AI chat on phones: one top bar, controls in the chat box, sources as a sheet.** *Approved by the developer 2026-11-29 from the mockup; built on `task/f433-phone-chat-layout`, not merged. [Spec](../specs/2026-11-29-phone-chat-layout.md).* Under 768 px the app header becomes the chat's top bar (menu, model, new chat, More: history, how it works, export, close chat); the Chat | Work switch, the Focus and Work mode row and the drop zone go; Focus joins the chat box; a source opens as a sheet over the chat. Before it, a phone could not start a new chat, open history or close the chat (those buttons sat in the hidden tab bar). Open: the signed-in app at phone width is unchecked (the cloud session cannot sign in).
+
 - [ ] **F432 — The contributor's document-drafting editor is unreviewed and unhooked.** *Recorded 2026-11-29 (F430); deferred by the developer until reviewed.* `src/ai/DocumentDraftingSurface.jsx` (from `d90f045b`, merged in PR #250) opened from Work mode until F430; it is kept in the code but no longer reachable. Review what it does and whether it belongs in the product before reconnecting it.
 
 - [ ] **F431 — Chat with file-manager files.** *Requested 2026-11-29 by the developer; not started. [Plan](2026-11-29-file-manager-indexing-chat-and-ai-panel.md).* Drag file rows from the file manager onto the chat, and start a new chat with selected files, so the chat is scoped to them. Today Ask AI adds one file to the current chat and the paperclip picks several, but the agent reads a private file only through its indexed chunks, so with indexing off an attached file is seen by title only. How unindexed files are read is an open question in the plan.
@@ -221,7 +223,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F433 is next) and goes in the
+- A new finding gets the next free `F` number (F434 is next) and goes in the
   right section.
 
 ## Frontend follow-up
