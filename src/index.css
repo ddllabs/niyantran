@@ -3382,6 +3382,17 @@ button.live-feed:hover { color: var(--fg); }
 .ai-v2-drop.on,
 .ai-v2-drop.has-files:hover { border-color: #93c5fd; background: var(--ai-blue-soft); }
 
+/* F430: an empty chat shows the site logo above its one line. */
+.ai-v2-empty-chat {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 14px 8px;
+  text-align: center;
+}
+.ai-v2-empty-logo { width: 48px; height: 48px; background: url('/brand/logo-128.webp') center / contain no-repeat; }
+.ai-v2-empty-chat .ai-v2-empty { margin: 0; font: 500 13px/1.4 var(--font-ui); max-width: 280px; }
+
 .ai-v2-files {
   list-style: none;
   margin: 0;
