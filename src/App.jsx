@@ -81,11 +81,12 @@ export function hasPersistedSupabaseSession() {
 
 /** A new tab of a signed-in browser: sessionStorage is empty but a Supabase session persists. */
 function isBootingSession() {
+  if (typeof location === 'undefined') return false;
   return !isAdminPath() && !isLegalPath() && !isMarketingOverlayPath() && !isSignedIn() && hasPersistedSupabaseSession();
 }
 
 // The shared Live TV address /live-tv opens the page at its hash route.
-if (typeof history !== 'undefined' && history.replaceState && pathKey() === '/live-tv') {
+if (typeof history !== 'undefined' && typeof location !== 'undefined' && history.replaceState && pathKey() === '/live-tv') {
   history.replaceState(null, '', `/${location.search || ''}#/livetv`);
 }
 
