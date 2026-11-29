@@ -178,28 +178,6 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     // Opened again, or another channel: forget what was found before, unless a session runs on this video.
     if (!sessionHeld.current) { setLookupInfo(null); setLiveSwitch(null); }
     setStreamError(false);
-    setScheduleLoading(true);
-    setScheduleError(null);
-    setArchiveLoading(true);
-    setArchiveError(null);
-
-    fetchLiveTvSchedule(activeChannelId)
-      .then((data) => {
-        if (cancelled) return;
-        setScheduleLoading(false);
-        if (data.ok && Array.isArray(data.items)) {
-          setSchedule(data.items);
-        } else {
-          setSchedule([]);
-          if (data.error) setScheduleError(data.error);
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setScheduleLoading(false);
-        setScheduleError(err.message || 'Failed to load schedule');
-      });
-
     // F425: an official HLS channel has no YouTube video to look for: no lookup is made.
     if (channelsRef.current.find((c) => c.id === activeChannelId)?.source === 'hls') {
       setVideosLoading(false);
@@ -237,9 +215,47 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
     }
 
-    fetchLiveTvArchive(activeChannelId)
+    return () => {
+      cancelled = true;
+    };
+  }, [open, activeChannelId, lookupNonce]);
+
+  // F443: the list says whether a schedule / an archive is published for the channel; a channel without one is not
+  // asked (both are empty in production). Its own effect, so the answer of the channel list, which may come after
+  // the first channel is chosen, starts the request when it says there is something to read.
+  const activeListed = channels.find((c) => c.id === activeChannelId);
+  const wantSchedule = activeListed?.hasSchedule === true;
+  const wantArchive = activeListed?.hasArchive === true;
+  useEffect(() => {
+    if (!open || !activeChannelId) return undefined;
+    let cancelled = false;
+    setScheduleLoading(wantSchedule);
+    setScheduleError(null);
+    setArchiveLoading(wantArchive);
+    setArchiveError(null);
+    if (!wantSchedule) setSchedule([]);
+    if (!wantArchive) setArchive([]);
+
+    (wantSchedule ? fetchLiveTvSchedule(activeChannelId) : Promise.resolve(null))
       .then((data) => {
+        if (cancelled || !data) return;
+        setScheduleLoading(false);
+        if (data.ok && Array.isArray(data.items)) {
+          setSchedule(data.items);
+        } else {
+          setSchedule([]);
+          if (data.error) setScheduleError(data.error);
+        }
+      })
+      .catch((err) => {
         if (cancelled) return;
+        setScheduleLoading(false);
+        setScheduleError(err.message || 'Failed to load schedule');
+      });
+
+    (wantArchive ? fetchLiveTvArchive(activeChannelId) : Promise.resolve(null))
+      .then((data) => {
+        if (cancelled || !data) return;
         setArchiveLoading(false);
         if (data.ok && Array.isArray(data.items)) {
           const items = data.items;
@@ -261,7 +277,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     return () => {
       cancelled = true;
     };
-  }, [open, activeChannelId, lookupNonce]);
+  }, [open, activeChannelId, wantSchedule, wantArchive]);
 
   function handlePlayVideo(video) {
     setActiveVideo(video);
@@ -560,6 +576,13 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const sessionTarget = sessionOpen ? sessionTargetRef.current || factCheckTarget || 'none' : '';
   const heldBySession = SESSION_ACTIVE.has(sessionStatus) && sessionTarget === (factCheckTarget || 'none');
   sessionHeld.current = heldBySession;
+  // F440: the frozen findings above are read earlier in the render than the session is known (the session follows from
+  // them), so the render in which the session ends still used the frozen ones. Draw once more when the hold ends.
+  const heldBefore = useRef(false);
+  useEffect(() => {
+    if (heldBefore.current && !heldBySession) setClock((n) => n + 1);
+    heldBefore.current = heldBySession;
+  }, [heldBySession]);
   sessionStatusRef.current = sessionStatus || 'idle';
   useEffect(() => { sessionTargetRef.current = sessionTarget; });
   useEffect(() => {

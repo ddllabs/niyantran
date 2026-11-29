@@ -547,6 +547,17 @@ describe('C: a live stream the player refuses', () => {
     expect(h.fcArgs.target).toBe(`dd-news|live|${CURATED}`);
   });
 
+  it('F440: the render in which the session ends already uses the unfrozen refusals (one render, none after it)', async () => {
+    await open({ channels: [dd(), added(), other()], lookup: async () => live(REFUSED) });
+    h.fcView = running;
+    render();
+    refuse(150);
+    h.fcView = ended;
+    const out = render(); // exactly the one render a real React does when the session status changes
+    expect(frame(out).props.src).toContain(`/embed/${CURATED}?`);
+    expect(stopped(out)).toBeUndefined();
+  });
+
   it('a late answer that says the playing video may not be embedded does not move it either', async () => {
     let release;
     h.channels = [dd(), added({ status: 'live', hinted: true, defaultVideoId: X, embedUrl: embed(X) }), other()]; h.lists = LISTS;

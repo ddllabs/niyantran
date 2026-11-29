@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ schedule: [], archive: [] }));
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 vi.mock('../lib/liveTvClient.js', () => ({
-  fetchLiveTvChannels: async () => ({ ok: true, channels: [], categories: ['NEWS'] }),
+  fetchLiveTvChannels: async () => ({ ok: true, channels: [{ id: 'dd-news', name: 'DD News', category: 'NEWS', status: 'recent', hasSchedule: true, hasArchive: true }], categories: ['NEWS'] }),
   fetchLiveTvVideos: () => new Promise(() => {}),
   fetchLiveTvSchedule: async () => ({ ok: true, items: h.schedule }),
   fetchLiveTvArchive: async () => ({ ok: true, items: h.archive }),
