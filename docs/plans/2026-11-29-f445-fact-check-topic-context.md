@@ -333,6 +333,8 @@ the reader's marks in `gate2/g1b/`). It still fails its off-event line. Work sto
   its letter; they are named claims, and off-event checks are about 6 against `main`'s 12.
 - **The final reference rules** (after the review of the amendment) were applied to every claim recorded in these
   runs with no model call: no claim's status changes.
+- **The developer's decision (2026-11-30, "Go with option 1"):** G1 is accepted as measured, failed lines and
+  all, and the work goes on to G2. The rule was not changed.
 - **Against the first gate.** That gate's 2 of 75 was the keyword screen's count; the screen counts a 2020 page
   with "Balakot" in its title as on the event. By the reader's stricter reading the level on this clip is about 7%
   for text turns. Today's code scored 28 of 78 on the same screen.
