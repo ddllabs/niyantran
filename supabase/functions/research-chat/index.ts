@@ -13,7 +13,7 @@ import { errorResponse, HttpError } from '../_shared/http.ts';
 import { log } from '../_shared/logging.ts';
 import { personaPrompt } from '../_shared/personas.ts';
 import { type AttemptMetadata, streamChat } from '../_shared/openrouterStream.ts';
-import { afterRpcFailure, HYBRID_FEATURE, hydrateDocumentRoles, search } from '../_shared/retrieval.ts';
+import { afterRpcFailure, HYBRID_FEATURE, hydrateDocumentRoles, hydrateFileNames, search } from '../_shared/retrieval.ts';
 import { hydrateLawContext, LAW_CONTEXT_CHUNKS, type LawContextRow } from '../_shared/lawContext.ts';
 import { serviceClient, userClient } from '../_shared/supabase.ts';
 import { type DeskRow, executeSearchDeskRows } from '../_shared/tools/searchDeskRows.ts';
@@ -653,6 +653,14 @@ export function createDependencies(req: Request, overrides: Partial<Runtime> = {
           const result = await bounded((signal) => caller().rpc(fn, a).abortSignal(signal), budgetMs ?? r.timeoutMs, context.signal);
           if (result.error) return result;
           // The RPC has answered; a failure of the role lookup is not the RPC's, so search() must not repeat the search.
+          // F455: a private file's rows get its name (its citation's title) from the caller's own files.
+          if (fn === 'match_user_files') {
+            const named = await hydrateFileNames(result.data ?? [], async ids =>
+              await query<{ id: string; name?: unknown }[] | null>((signal) =>
+                caller().from('user_files').select('id,name').in('id', ids).abortSignal(signal), context.signal) ?? [])
+              .catch(afterRpcFailure);
+            return { data: named, error: null };
+          }
           const data = await hydrateDocumentRoles(result.data ?? [], async ids =>
             await query<{ id: string; metadata?: unknown }[] | null>((signal) =>
               caller().from('documents').select('id,metadata').in('id', ids).not('indexed_at', 'is', null)
