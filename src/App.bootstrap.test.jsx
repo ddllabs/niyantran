@@ -152,6 +152,70 @@ describe('new tab with a persisted session', () => {
   });
 });
 
+describe('several identity events at start-up (new tab)', () => {
+  const user = { id: 'uid-1', email: 'person@example.org', type: 'student' };
+  const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
+
+  it('lets only the latest publish decide: a superseded null never ends the loading screen', async () => {
+    persist();
+    const first = deferred();
+    const second = deferred();
+    const queue = [first, second];
+    auth.publish = () => queue.shift().promise;
+    const seen = [];
+    await mount();
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    seen.push(shown());
+    await act(async () => { first.resolve(null); });
+    seen.push(shown());
+    await act(async () => { second.resolve(setSessionUser(user)); });
+    seen.push(shown());
+    expect(seen).toEqual(['LOADING', 'LOADING', 'TERMINAL']);
+  });
+
+  it('keeps the terminal when the stale first publish resolves null after the latest succeeded', async () => {
+    persist();
+    const first = deferred();
+    const second = deferred();
+    const queue = [first, second];
+    auth.publish = () => queue.shift().promise;
+    await mount();
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await act(async () => { second.resolve(setSessionUser(user)); });
+    expect(shown()).toBe('TERMINAL');
+    await act(async () => { first.resolve(null); });
+    expect(shown()).toBe('TERMINAL');
+  });
+
+  it('shows the marketing site when the latest of two publishes resolves null', async () => {
+    persist();
+    await mount();
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(shown()).toBe('MARKETING');
+  });
+
+  it('re-renders to the terminal when the stored user appears although authed state was already true', async () => {
+    persist();
+    const first = deferred();
+    auth.publish = () => first.promise;
+    await mount();
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    // booting ended by the cap path would leave MARKETING; here the user appears while loading.
+    await act(async () => { first.resolve(setSessionUser(user)); });
+    expect(shown()).toBe('TERMINAL');
+  });
+});
+
 describe('unchanged behaviour', () => {
   it('shows the marketing site at once with no persisted session', async () => {
     await mount();
