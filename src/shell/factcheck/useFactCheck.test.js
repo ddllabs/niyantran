@@ -10,7 +10,7 @@ vi.mock('./factCheckController.js', async (importOriginal) => ({
   ...(await importOriginal()),
   createFactCheckController: vi.fn((opts) => {
     made.options.push(opts);
-    const c = { prepareStart: vi.fn(() => null), load: vi.fn(async () => {}), close: vi.fn(async () => {}), setTarget: vi.fn(), setVideo: vi.fn(), choose: vi.fn(), cancel: vi.fn(), start: vi.fn(), stop: vi.fn(), retry: vi.fn(), endOrphan: vi.fn(), dismiss: vi.fn() };
+    const c = { prepareStart: vi.fn(() => null), startToken: vi.fn(() => 7), load: vi.fn(async () => {}), close: vi.fn(async () => {}), setTarget: vi.fn(), setVideo: vi.fn(), choose: vi.fn(), cancel: vi.fn(), start: vi.fn(), stop: vi.fn(), retry: vi.fn(), endOrphan: vi.fn(), dismiss: vi.fn() };
     made.controllers.push(c);
     return c;
   }),
@@ -97,7 +97,7 @@ describe('confirming a start (F363)', () => {
     expect(order).toEqual(['seek', 'read']);
     expect(c.start).toHaveBeenCalledTimes(1);
     expect(c.start.mock.calls[0][0].startPositionS).toBe(130);
-    expect(c.start.mock.calls[0].slice(1)).toEqual([10, 500]);
+    expect(c.start.mock.calls[0].slice(1)).toEqual([10, 500, 7]);
   });
 });
 

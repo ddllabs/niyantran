@@ -120,6 +120,3 @@ export function createFactCheckClient({
     },
   };
 }
-
-const defaultClient = createFactCheckClient();
-export const { start, transcribe, extract, check, stop, recheck, videoView, unlock, report } = defaultClient;
