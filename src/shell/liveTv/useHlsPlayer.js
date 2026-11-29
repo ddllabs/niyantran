@@ -16,6 +16,12 @@ const NETWORK_RETRY_MS = [2000, 5000]; // waits before startLoad() on the first 
 const MEDIA_SWAP_WITHIN_MS = 5000; // a second media failure this soon after the first also swaps the audio codec
 const RECOVERY_FORGOTTEN_MS = 30000; // failures this far apart are not counted together
 const MAX_RECOVERIES = 2; // a third fatal error, or any other fatal type, is reported
+const START_WATCHDOG_MS = 20000; // no 'playing' this long after attaching: the stream is down
+// A playlist answer that retrying will not change. 0 is what a browser reports when the answer is a 404 without a CORS
+// header (NIC's dead Rajya Sabha variants, measured 2026-11-29): hls.js sees no response at all.
+const GONE_STATUS = new Set([0, 404, 403, 410]);
+const PLAYLIST_ERRORS = new Set(['levelLoadError', 'manifestLoadError']);
+export const AUTO_RETRY_MS = 30000; // the stream-down card tries the stream again this often while the page is open
 
 /**
  * active          attach the stream while true (the <video> must be mounted then); the page includes whether Live TV is
@@ -26,7 +32,9 @@ const MAX_RECOVERIES = 2; // a third fatal error, or any other fatal type, is re
  * onMutedChange   the video's mute changed (a page button or the native controls)
  * onPlaying       the video started playing (once per attach)
  * onError         the stream failed: called with one of the HLS_* codes
- * Returns { mediaRef, requestMute(muted), seekS(), getPositionS(), getPosition() }.
+ * Returns { mediaRef, requestMute(muted), goLive(), behindLiveS(), seekS(), getPositionS(), getPosition() }.
+ * goLive() moves to the live edge (hls.liveSyncPosition, else the end of the seekable range) and plays; it returns
+ * whether it knew where that is. behindLiveS() is how far playback is behind that point, or null when unknown.
  * seekS is always false: these streams are live only. getPosition() is { positionS, playerState } (1 playing,
  * 2 paused, as the YouTube player says) or null.
  */
@@ -35,20 +43,28 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
   const handlers = useRef({ onMutedChange, onError, onPlaying });
   handlers.current = { onMutedChange, onError, onPlaying };
   const attachedEl = useRef(null); // the element the stream is attached to
+  const live = useRef({ hls: null }); // the current Hls instance (a non-null initial value: see hookHarness useRef)
   const [elementTick, setElementTick] = useState(0);
 
   useEffect(() => {
     const video = mediaRef.current;
     if (!active || !src || !video) return undefined;
     attachedEl.current = video;
+    const liveRef = live.current;
     let dead = false;
     let hls = null;
     let retryTimer = null;
+    let watchdog = null;
     const fail = (code) => { if (!dead) handlers.current.onError?.(code); };
     const onVolume = () => { if (!dead) handlers.current.onMutedChange?.(Boolean(video.muted)); };
     video.addEventListener('volumechange', onVolume);
-    const onPlayingEvent = () => { if (!dead) handlers.current.onPlaying?.(); };
+    // Start-up watchdog: a stream that never plays is reported instead of leaving a black frame. 'loadeddata' also
+    // clears it: media arrived, so the stream is alive and only the browser's autoplay rule is holding the start.
+    const stopWatchdog = () => { clearTimeout(watchdog); watchdog = null; };
+    const onPlayingEvent = () => { stopWatchdog(); if (!dead) handlers.current.onPlaying?.(); };
     video.addEventListener('playing', onPlayingEvent);
+    video.addEventListener('loadeddata', stopWatchdog);
+    watchdog = setTimeout(() => fail(HLS_FATAL), START_WATCHDOG_MS);
 
     // hls.js first wherever it runs (Media Source Extensions); the browser's own HLS only where it does not (iPhone
     // Safari). Chrome 156 answers canPlayType 'maybe' for HLS, and its own player failed on Sansad TV 2 where
@@ -83,8 +99,13 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
       let attempts = 0;
       let lastFatalAt = 0;
       let lastMediaAt = 0;
+      live.current.hls = hls;
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (!data?.fatal || dead || !hls) return;
+        if (dead || !hls) return;
+        // A playlist that is gone or refused (fatal or not; a code of 0 is a 404 the browser hid) will not come back in
+        // 2 s or 5 s: report it now. Other codes (5xx) and timeouts keep the retries below. Level order is not relied on.
+        if (PLAYLIST_ERRORS.has(data?.details) && GONE_STATUS.has(data?.response?.code)) { fail(HLS_FATAL); return; }
+        if (!data?.fatal) return;
         const now = Date.now();
         if (now - lastFatalAt > RECOVERY_FORGOTTEN_MS) attempts = 0;
         lastFatalAt = now;
@@ -109,8 +130,11 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     return () => {
       dead = true;
       clearTimeout(retryTimer);
+      stopWatchdog();
+      liveRef.hls = null;
       video.removeEventListener('volumechange', onVolume);
       video.removeEventListener('playing', onPlayingEvent);
+      video.removeEventListener('loadeddata', stopWatchdog);
       video.removeEventListener('error', onNativeError);
       if (hls) { try { hls.destroy(); } catch { /* ignore */ } hls = null; }
       if (native) { try { video.removeAttribute?.('src'); video.load?.(); } catch { /* ignore */ } }
@@ -130,6 +154,29 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     if (video) video.muted = Boolean(muted);
     handlers.current.onMutedChange?.(Boolean(muted));
   };
+  // The live edge: what hls.js plays from when it starts (liveSyncPosition), else the end of what can be seeked to.
+  const liveEdge = () => {
+    const pos = live.current.hls?.liveSyncPosition;
+    if (typeof pos === 'number' && Number.isFinite(pos)) return pos;
+    const s = mediaRef.current?.seekable;
+    try {
+      if (s && s.length > 0) { const end = s.end(s.length - 1); if (Number.isFinite(end)) return end; }
+    } catch { /* no range */ }
+    return null;
+  };
+  const goLive = () => {
+    const video = mediaRef.current;
+    const edge = liveEdge();
+    if (!video || edge === null) return false;
+    video.currentTime = edge;
+    if (video.paused) Promise.resolve(video.play?.()).catch(swallow);
+    return true;
+  };
+  const behindLiveS = () => {
+    const edge = liveEdge();
+    const t = mediaRef.current?.currentTime;
+    return edge === null || typeof t !== 'number' || !Number.isFinite(t) ? null : Math.max(0, edge - t);
+  };
   const seekS = () => false;
   const timeOf = () => {
     const t = mediaRef.current?.currentTime;
@@ -143,5 +190,19 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     const t = timeOf();
     return t === null ? null : positionSample({ positionS: t, playerState: mediaRef.current.paused ? 2 : 1 });
   };
-  return { mediaRef, requestMute, seekS, getPositionS, getPosition };
+  return { mediaRef, requestMute, goLive, behindLiveS, seekS, getPositionS, getPosition };
+}
+
+/**
+ * While `down` is true (the stream-down card is showing and the page is open), calls `retry` every `everyMs`.
+ * It stops when `down` turns false (the stream came back, the channel changed) and on unmount.
+ */
+export function useHlsAutoRetry(down, retry, everyMs = AUTO_RETRY_MS) {
+  const latest = useRef({ retry });
+  latest.current = { retry };
+  useEffect(() => {
+    if (!down) return undefined;
+    const id = setInterval(() => latest.current.retry?.(), everyMs);
+    return () => clearInterval(id);
+  }, [down, everyMs]);
 }

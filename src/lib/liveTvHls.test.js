@@ -11,6 +11,7 @@ import {
   fetchYouTubeChannelVideos,
   getLiveTvChannels,
   getLiveTvVideos,
+  getLiveTvSchedule,
   handleLiveTvApi,
   setHlsFetch,
 } from '../../server/liveTvApi.mjs';
@@ -19,7 +20,8 @@ import { catalogueChannelName } from './liveTvChannelNames.js';
 
 const LS_URL = 'https://playhls.media.nic.in/hls/live/lstv/lstv.m3u8';
 const RS_URL = 'https://playhls.media.nic.in/hls/live/rstv/rstv.m3u8';
-const PLAYLIST = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nlstv_720.m3u8\n';
+const PLAYLIST = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg1.ts\n'; // a media playlist: accepted as it is
+const MASTER = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\n/live/x/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=500000\n/live/x-360p/index.m3u8\n';
 const ELEVEN = ['wion', 'cnbc-tv18', 'india-today', 'aaj-tak', 'zee-news', 'news18-india', 'the-lallantop', 'cnbc-awaaz', 'zee-business', 'zee-24-taas', 'news18-bihar-jharkhand'];
 const byId = (res, id) => res.channels.find((c) => c.id === id);
 
@@ -190,6 +192,35 @@ describe('the playlist check', () => {
     expect(res.channels.length).toBe(YOUTUBE_SOURCES.length);
   });
 
+  describe('a master playlist', () => {
+    const asMaster = (variant) => (url) => (url === LS_URL || url === RS_URL ? new Response(MASTER, { status: 200 }) : variant(url));
+    it('is offline when the master answers 200 but its first variant is a 404 (the stale NIC master)', async () => {
+      answerWith(asMaster(() => new Response('nope', { status: 404 })));
+      expect(byId(await getLiveTvChannels(), 'sansad-tv-2').status).toBe('offline');
+    });
+    it('is live when the first variant answers 200 with #EXTINF, and only the first variant is asked', async () => {
+      answerWith(asMaster(() => new Response('#EXTM3U\n#EXTINF:6,\nseg.ts\n', { status: 200 })));
+      expect(byId(await getLiveTvChannels(), 'sansad-tv-2').status).toBe('live');
+      expect(hlsCalls.map((c) => c.url)).toContain('https://playhls.media.nic.in/live/x/index.m3u8');
+      expect(hlsCalls.map((c) => c.url)).not.toContain('https://playhls.media.nic.in/live/x-360p/index.m3u8');
+    });
+    it('is offline when the first variant answers 200 without #EXTINF', async () => {
+      answerWith(asMaster(() => new Response('#EXTM3U\n#EXT-X-ENDLIST\n', { status: 200 })));
+      expect(byId(await getLiveTvChannels(), 'sansad-tv').status).toBe('offline');
+    });
+    it('is offline, and the variant is not fetched, when the first variant is on another host', async () => {
+      answerWith((url) => (url === LS_URL || url === RS_URL ? new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttps://evil.example.com/a.m3u8\n', { status: 200 }) : new Response('#EXTM3U\n#EXTINF:6,\n', { status: 200 })));
+      expect(byId(await getLiveTvChannels(), 'sansad-tv').status).toBe('offline');
+      expect(hlsCalls.map((c) => c.url).some((u) => u.includes('evil.example.com'))).toBe(false);
+    });
+    it('reads at most 64 KB of a body', async () => {
+      answerWith(() => new Response('#EXTM3U\n' + 'x'.repeat(5 * 1024 * 1024), { status: 200 }));
+      const t = Date.now();
+      await getLiveTvChannels();
+      expect(Date.now() - t).toBeLessThan(2000);
+    });
+  });
+
   it('says offline when the playlist does not answer in time, and aborts the request', async () => {
     vi.useFakeTimers();
     let aborted = 0;
@@ -296,5 +327,26 @@ describe('the "plays only on YouTube" flag', () => {
     const flagged = res.channels.filter((c) => 'playsOnYouTubeOnly' in c).map((c) => c.id);
     expect(flagged.sort()).toEqual([...ELEVEN].sort());
     for (const id of ['ptc-news', 'dd-news', 'sansad-tv', 'sansad-tv-2', 'cnn-news18', 'moneycontrol']) expect(byId(res, id), id).not.toHaveProperty('playsOnYouTubeOnly');
+  });
+});
+
+describe('server answers that must not leak or mislead', () => {
+  it('an unknown schedule channel is an error, not the first channel', () => {
+    expect(getLiveTvSchedule('nope')).toMatchObject({ ok: false, items: [] });
+    expect(getLiveTvSchedule('x'.repeat(500)).error.length).toBeLessThan(100);
+  });
+  it('an unknown video channel id is echoed at most 64 characters', async () => {
+    expect((await getLiveTvVideos('y'.repeat(500))).error.length).toBeLessThan(100);
+  });
+  it('a failing handler answers a fixed 500 message, not the error text', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = { head: null, body: '' };
+    const res = { writeHead: (c) => { out.head = c; }, setHeader() {}, end: (b) => { out.body = b; }, statusCode: 0 };
+    const req = { method: 'GET', url: '/api/livetv/schedule?channel=dd-news', headers: {} };
+    const orig = Object.getOwnPropertyDescriptor(URL.prototype, 'searchParams');
+    Object.defineProperty(URL.prototype, 'searchParams', { get() { throw new Error('secret internal detail'); }, configurable: true });
+    try { await handleLiveTvApi(req, res); } finally { Object.defineProperty(URL.prototype, 'searchParams', orig); }
+    expect(out.body).not.toContain('secret internal detail');
+    expect(JSON.parse(out.body)).toEqual({ ok: false, error: 'Live TV is unavailable' });
   });
 });

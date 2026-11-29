@@ -100,6 +100,8 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
   const pick = (ch) => {
     onSelectChannel(ch);
     setPop(null);
+    // A pick in the phone sheet closes it: focus goes back to the button that opened it (after the sheet is gone).
+    if (sheet) restoreFocus.current = back.current;
     setSheet(null);
     setQuery('');
     back.current = null;

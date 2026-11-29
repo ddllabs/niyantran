@@ -14,6 +14,7 @@ vi.mock('../liveTv/useYoutubePlayer.js', () => ({
   useYoutubePlayer: () => ({ iframeRef: { current: null }, requestMute() {}, getPositionS: () => 77 }),
 }));
 const { default: LiveTvPage } = await import('../LiveTvPage.jsx');
+const { ChannelCard } = await import('../liveTv/ChannelCard.jsx');
 
 const baseSession = {
   status: 'idle', sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
@@ -35,11 +36,13 @@ describe('no header strip (F387)', () => {
     expect(html.indexOf('<section class="ltv-page"')).toBeLessThan(html.indexOf('class="ltv-main"'));
     expect(html.slice(html.indexOf('<section class="ltv-page"'), html.indexOf('class="ltv-main"'))).not.toMatch(/<header/);
   });
-  it('shows the channel name, the focus target, with the status badge beside the player', () => {
+  it('has the channel name element, the focus target, beside the player (badges come with the channel: LiveTvPage.load.test.jsx)', () => {
     const html = render();
-    const info = html.slice(html.indexOf('class="ltv-program-info"'), html.indexOf('class="ltv-np-line"'));
+    const info = html.slice(html.indexOf('class="ltv-program-info"'), html.indexOf('class="ltv-panelcol"'));
     expect(info).toMatch(/<h3 tabindex="-1">/);
-    expect(info).toMatch(/class="ltv-np-badges"[\s\S]*(ltv-recent-badge|ltv-live-badge)/);
+    // the first render has no channel yet: the same badge row and line as the real one, hidden from assistive technology
+    expect(info).toMatch(/class="ltv-np-badges" aria-hidden="true"/);
+    expect(info).toMatch(/class="ltv-np-line" aria-hidden="true"/);
     expect(html.indexOf('class="ltv-video-container"')).toBeLessThan(html.indexOf('class="ltv-program-info"'));
   });
 });
@@ -92,14 +95,15 @@ describe('the page grid wrappers (F402)', () => {
   it('puts the channel bar in its own row wrapper before the body, so the grid can span it over both columns', () => {
     const html = render();
     const bar = html.slice(at(html, 'ltv-barwrap'), at(html, 'ltv-body'));
-    expect(bar).toMatch(/ltv-channelcard|ltv-channelbar/);
+    // While the channels load the row holds the bar's fixed placeholder (the bar, or the older card, replaces it).
+    expect(bar).toMatch(/ltv-barskel|ltv-channelcard|ltv-channelbar/);
     expect(bar).not.toMatch(/ltv-player-stage|ltv-panelcol|ltv-lower/);
   });
-  it('gives the wrapper no has-bar class while the channel list is empty, so the older card keeps its own height', () => {
+  it('holds the bar row with the real bar structure, blanked and inert, while the channels load', () => {
     const html = render();
-    expect(html).toMatch(/class="ltv-barwrap"/);
-    expect(html).not.toContain('has-bar');
-    expect(html).toContain('class="ltv-channelcard"');
+    expect(html).toMatch(/class="ltv-barwrap has-bar"><div class="ltv-barskel" aria-hidden="true" inert="">/);
+    const bar = html.slice(html.indexOf('class="ltv-barskel"'), html.indexOf('class="ltv-body'));
+    for (const c of ['ltv-channelcard ltv-channelbar', 'ltv-toptab', 'ltv-strip-wrap', 'ltv-channel-chip', 'ltv-sheet-open', 'ltv-seg-row']) expect(bar).toContain(c);
   });
   it('keeps the lower area inside the body, after the split, so the grid dissolve puts it under the video', () => {
     const html = render();
@@ -128,9 +132,10 @@ describe('the lower area (F387)', () => {
 });
 
 describe('channel card', () => {
-  it('sits above the video with TOP CHANNELS, SEGMENTS and segment counts', () => {
-    const html = render();
-    expect(html.indexOf('class="ltv-channelcard"')).toBeLessThan(html.indexOf('class="ltv-body'));
+  it('has TOP CHANNELS, SEGMENTS and segment counts (drawn alone: the page shows it once the channels are in and no lists came)', () => {
+    const html = renderToStaticMarkup(
+      <ChannelCard channels={[]} visible={[]} categories={['ALL', 'NEWS', 'EDUCATION', 'POLITICS', 'ECONOMICS', 'RESEARCH', 'GENERAL']} selectedCategory="ALL" onSelectCategory={() => {}} activeChannelId="dd-news" playbackMode="live" loading={false} onSelectChannel={() => {}} />,
+    );
     expect(text(html)).toContain('SEGMENTS');
     expect(html).toMatch(/class="ltv-category-count">0</);
     expect(html.match(/class="ltv-category-pill/g)).toHaveLength(7);
@@ -175,17 +180,18 @@ describe('panel column', () => {
 });
 
 describe('now playing row', () => {
-  it('is under the video with the tile, the title, the line and the action buttons', () => {
+  it('is under the video with the real row\'s structure, blank, until the channels are in (the full row: LiveTvPage.load.test.jsx)', () => {
     const html = render();
     const col = html.slice(html.indexOf('class="ltv-videocol"'), html.indexOf('class="ltv-panelcol"'));
     const video = col.indexOf('ltv-video-container');
     const row = col.indexOf('class="ltv-nowplaying"');
     expect(row).toBeGreaterThan(video);
     const rowHtml = col.slice(row);
-    expect(rowHtml).toMatch(/class="ltv-np-tile"/);
+    expect(rowHtml).toContain('data-pending="true"');
     expect(rowHtml).toMatch(/<h3 tabindex="-1">/);
-    expect(rowHtml).toMatch(/ltv-np-line/);
-    for (const label of ['Pause', 'Unmute', 'Fullscreen', 'Reload Feed']) expect(rowHtml).toContain(`>${label}<`);
+    expect(rowHtml).toMatch(/class="ltv-np-tile" aria-hidden="true"/);
+    expect(rowHtml).toMatch(/class="ltv-player-controls" aria-hidden="true"/);
+    for (const label of ['Pause', 'Unmute', 'Fullscreen', 'Reload Feed']) expect(rowHtml).toMatch(new RegExp(`disabled=""[^>]*>${label}<`));
   });
 });
 

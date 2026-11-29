@@ -207,10 +207,17 @@ describe('CR-08 — Live TV Contracts and Data Verification', () => {
       React.createElement(LiveTvPage, { open: true, onClose: () => {} })
     );
 
-    expect(html).toContain('ltv-category-bar');
-    expect(html).toContain('ltv-category-pill');
+    // The first render holds a placeholder where the channels will be; the card draws the filters once they are in.
+    expect(html).toContain('ltv-barskel');
+    expect(html).toContain('ltv-video-skeleton');
     expect(html).toContain('Channel Videos');
-    expect(html).toContain('ltv-strip-loading');
+    const { ChannelCard } = await import('../shell/liveTv/ChannelCard.jsx');
+    const card = renderToStaticMarkup(
+      React.createElement(ChannelCard, { channels: [], visible: [], categories: ['ALL', 'NEWS'], selectedCategory: 'ALL', onSelectCategory() {}, activeChannelId: '', playbackMode: 'live', loading: true, onSelectChannel() {} })
+    );
+    expect(card).toContain('ltv-category-bar');
+    expect(card).toContain('ltv-category-pill');
+    expect(card).toContain('ltv-strip-loading');
   });
 
   it('normalizes YouTube video items across URL variations and preserves both id and videoId', async () => {

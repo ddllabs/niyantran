@@ -1,6 +1,6 @@
 // F377: in live mode the page plays the channel's own live video when YouTube data reports one and the
 // curated video is not live. Four 24-hour channels write a video id that is not their live stream.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness, elements } from './hookHarness.js';
 
 const h = vi.hoisted(() => ({
@@ -47,6 +47,8 @@ async function open(opts = {}) {
 }
 const running = { flag: { available: true }, session: { status: 'running', claims: [] }, rechecks: {} };
 
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
   harness.reset();
   // Test files share one process: a `window` stub left by another file (one without `location`) made every test
@@ -74,12 +76,17 @@ describe('the four-channel case: the curated video is not live and YouTube repor
     expect(link.props.href).toBe(`https://www.youtube.com/watch?v=${LIVE}`);
   });
 
-  it('shows the curated video while the lookup is loading', async () => {
+  it('waits briefly for the lookup (Connecting, no video), then shows the curated video while it is still out', async () => {
+    vi.useFakeTimers();
     h.channels = [channel()];
     h.lookup = () => new Promise(() => {});
     render();
     await flush();
-    const out = render();
+    let out = render();
+    expect(frame(out)).toBeUndefined();
+    expect(h.fcArgs.target).toBeNull();
+    vi.advanceTimersByTime(2600); await flush();
+    out = render();
     expect(frame(out).props.src).toContain(`/embed/${CURATED}?`);
     expect(h.fcArgs.target).toBe(`dd-news|live|${CURATED}`);
   });
@@ -152,7 +159,9 @@ describe('a fact-check session', () => {
     const gate = new Promise((r) => { release = r; });
     h.channels = [channel()];
     h.lookup = () => gate.then(() => answer());
+    vi.useFakeTimers();
     render(); await flush(); render(); // the list is in, the lookup is out
+    vi.advanceTimersByTime(2600); await flush(); render(); // the short wait is over: the curated video plays
     h.fcView = running; // a session starts on the curated video
     render();
     release(); await flush();

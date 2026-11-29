@@ -20,7 +20,8 @@ vi.mock('hls.js', () => {
   }
   return { default: Hls };
 });
-const { useHlsPlayer, HLS_FATAL, HLS_UNSUPPORTED } = await import('./useHlsPlayer.js');
+await import('hls.js'); // loaded once now: a first load that starts under fake timers can stall on them
+const { useHlsPlayer, useHlsAutoRetry, HLS_FATAL, HLS_UNSUPPORTED } = await import('./useHlsPlayer.js');
 
 const SRC = 'https://playhls.media.nic.in/hls/live/lstv/lstv.m3u8';
 function fakeVideo({ native = false } = {}) {
@@ -48,12 +49,13 @@ const instanceReady = (n = 1) => vi.waitFor(() => {
 let handlers;
 const hook = (active, extra = {}) => harness.render((p) => useHlsPlayer(p.active, { src: SRC, mountKey: 0, ...handlers, ...extra }), { active });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await import('hls.js'); // let an import a previous test left pending finish before this test starts its own
   harness.reset();
   hlsMock.instances = []; hlsMock.supported = true;
   handlers = { onMutedChange: vi.fn(), onError: vi.fn() };
 });
-afterEach(() => { harness.refFactory = null; vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { harness.unmount(); harness.refFactory = null; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('the hls.js path (a browser without native HLS)', () => {
   it('loads hls.js, attaches the stream with lowLatencyMode off, and plays', async () => {
@@ -321,5 +323,147 @@ describe('the returned controls', () => {
     expect(player.getPosition()).toBeNull();
     expect(() => player.requestMute(true)).not.toThrow();
     expect(handlers.onMutedChange).toHaveBeenCalledWith(true);
+  });
+});
+
+// Only the timers the hook uses are faked: faking performance/queueMicrotask too stalled the dynamic import of hls.js
+// (the module loader waits on them) for every later test until real timers came back.
+const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+describe('a dead stream fails fast (a 404, 403, 410 or a CORS-hidden 404 (code 0) from the playlist is not worth retrying)', () => {
+  const loadError = (hls, details, code, fatal = false) => hls.handlers.hlsError('hlsError', { fatal, type: 'networkError', details, response: { code } });
+  for (const [details, code, fatalFlag] of [['levelLoadError', 404, false], ['levelLoadError', 404, true], ['manifestLoadError', 403, false], ['manifestLoadError', 410, true], ['levelLoadError', 0, false], ['levelLoadError', 0, true], ['manifestLoadError', 0, false]]) {
+    it(`${details} ${code} (fatal: ${fatalFlag}) reports the stream down at once, with no retry timers`, async () => {
+      const video = fakeVideo(); harness.refFactory = () => video;
+      hook(true);
+      await instanceReady();
+      const hls = hlsMock.instances[0];
+      fakeTimers();
+      loadError(hls, details, code, fatalFlag);
+      expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+      vi.advanceTimersByTime(10000);
+      expect(hls.calls).toEqual([]);
+    });
+  }
+  it('a playlist error with another status (500) or a non-playlist 404 is still retried the old way', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    await instanceReady();
+    const hls = hlsMock.instances[0];
+    fakeTimers();
+    loadError(hls, 'levelLoadError', 500, false); // not fatal, not a gone status: ignored
+    loadError(hls, 'fragLoadError', 404, false); // a segment, not the playlist
+    expect(handlers.onError).not.toHaveBeenCalled();
+    loadError(hls, 'levelLoadError', 500, true); // fatal network error: the 2 s retry
+    vi.advanceTimersByTime(2000);
+    expect(hls.calls).toEqual(['startLoad']);
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('the start-up watchdog', () => {
+  it('reports the stream down when nothing plays within 20 s of attaching', () => {
+    fakeTimers();
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    vi.advanceTimersByTime(19999);
+    expect(handlers.onError).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(handlers.onError).toHaveBeenCalledWith(HLS_FATAL);
+    expect(handlers.onError).toHaveBeenCalledTimes(1);
+  });
+  it('is cleared by playing', () => {
+    fakeTimers();
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    vi.advanceTimersByTime(5000);
+    video.emit('playing');
+    vi.advanceTimersByTime(60000);
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+  it('is cleared when data has arrived even though the browser has not started the video (autoplay blocked)', () => {
+    fakeTimers();
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    video.emit('loadeddata');
+    vi.advanceTimersByTime(60000);
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
+  it('is cleared on teardown, and starts again for the next attach', () => {
+    fakeTimers();
+    const video = fakeVideo(); harness.refFactory = () => video;
+    hook(true);
+    harness.unmount();
+    vi.advanceTimersByTime(60000);
+    expect(handlers.onError).not.toHaveBeenCalled();
+    harness.reset();
+    hook(true);
+    vi.advanceTimersByTime(20000);
+    expect(handlers.onError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useHlsAutoRetry (the stream-down card tries again every 30 s)', () => {
+  const retryHook = (down, onRetry) => harness.render((p) => useHlsAutoRetry(p.down, onRetry, 30000), { down });
+  it('calls retry every 30 s while down, and stops when the stream is back', () => {
+    fakeTimers();
+    const retry = vi.fn();
+    retryHook(true, retry);
+    vi.advanceTimersByTime(29999);
+    expect(retry).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(retry).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30000);
+    expect(retry).toHaveBeenCalledTimes(2);
+    retryHook(false, retry);
+    vi.advanceTimersByTime(120000);
+    expect(retry).toHaveBeenCalledTimes(2);
+  });
+  it('does nothing while not down, and stops on unmount', () => {
+    fakeTimers();
+    const retry = vi.fn();
+    retryHook(false, retry);
+    vi.advanceTimersByTime(120000);
+    expect(retry).not.toHaveBeenCalled();
+    harness.reset();
+    retryHook(true, retry);
+    harness.unmount();
+    vi.advanceTimersByTime(120000);
+    expect(retry).not.toHaveBeenCalled();
+  });
+  it('calls the latest retry function', () => {
+    fakeTimers();
+    const first = vi.fn(); const second = vi.fn();
+    retryHook(true, first);
+    retryHook(true, second);
+    vi.advanceTimersByTime(30000);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('goLive and behindLiveS', () => {
+  const seekable = (end) => ({ length: 1, start: () => 0, end: () => end });
+  it('goLive jumps to hls.liveSyncPosition when there is one, else to the end of the seekable range, and resumes a paused video', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    await instanceReady();
+    hlsMock.instances[0].liveSyncPosition = 500;
+    video.currentTime = 100; video.paused = true;
+    expect(player.goLive()).toBe(true);
+    expect(video.currentTime).toBe(500);
+    expect(video.play).toHaveBeenCalled();
+    hlsMock.instances[0].liveSyncPosition = undefined;
+    video.seekable = seekable(777);
+    expect(player.goLive()).toBe(true);
+    expect(video.currentTime).toBe(777);
+  });
+  it('goLive is false when nothing is known; behindLiveS measures from the same point', async () => {
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    await instanceReady();
+    expect(player.goLive()).toBe(false);
+    expect(player.behindLiveS()).toBeNull();
+    video.seekable = seekable(100); video.currentTime = 90;
+    expect(player.behindLiveS()).toBe(10);
   });
 });

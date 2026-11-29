@@ -52,7 +52,8 @@ describe('stale chunk after a deploy', () => {
   it('is installed by App.jsx, which also starts the terminal at once for a signed-in visitor', () => {
     const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
     expect(app).toMatch(/window\.addEventListener\('vite:preloadError', \(e\) => reloadForStaleChunk\(e\)\)/);
-    expect(app).toMatch(/if \(typeof sessionStorage !== 'undefined' && isSignedIn\(\)\) loadTerminal\(\)\.catch\(\(\) => \{\}\);/);
+    // A signed-in tab, or a new tab whose saved session is still being confirmed, downloads the terminal at once.
+    expect(app).toMatch(/if \(typeof sessionStorage !== 'undefined' && \(isSignedIn\(\) \|\| isBootingSession\(\)\)\) loadTerminal\(\)\.catch\(\(\) => \{\}\);/);
     expect(app).toMatch(/<ChunkBoundary>/);
   });
 });

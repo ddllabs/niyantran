@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => ({ states: [], cursor: 0 }));
 vi.mock('react', async (original) => ({
@@ -62,6 +62,8 @@ describe('mobile hamburger menu interactions', () => {
       getElementById: vi.fn(),
     });
   });
+  // The stand-in window, document and location must not outlive this file.
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('toggles menu, shows backdrop scrim, and dismisses on scrim click', () => {
     let tree = render();

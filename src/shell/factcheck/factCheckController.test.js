@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
-import { createFactCheckController } from './factCheckController.js';
+import { INITIAL_VIEW, createFactCheckController } from './factCheckController.js';
 
 const ON = { available: true, creditsPerMinute: 500, userId: 'u1' };
 const OFF = { available: false, creditsPerMinute: null, userId: 'u1' };
@@ -45,6 +45,16 @@ function setup({ flag = ON, supported = true, balance = 10000 } = {}) {
 }
 
 describe('loading', () => {
+  it('says the flag is not known until the first read is over, whatever it answers', async () => {
+    for (const flag of [ON, OFF]) {
+      const t = setup({ flag });
+      expect(INITIAL_VIEW.flagKnown).toBe(false);
+      const pending = t.controller.load();
+      expect(t.changes.some((v) => v.flagKnown)).toBe(false);
+      await pending;
+      expect(t.last().flagKnown).toBe(true);
+    }
+  });
   it('reads the flag and browser support, then publishes', async () => {
     const t = setup();
     await t.controller.load();

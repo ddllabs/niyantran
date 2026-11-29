@@ -54,9 +54,48 @@ function isSignedIn() {
   return sessionStorage.getItem('niyantranAuthed') === '1' && sessionUser() !== null;
 }
 
+/**
+ * A Supabase session left in this browser's localStorage by an earlier tab. supabase-js stores it
+ * under `sb-<project-ref>-auth-token` and removes the key on sign-out, so the key is matched by
+ * prefix and suffix rather than deriving the project ref. A synchronous read, no network: it only
+ * says that the account may still be signed in, not that it is (the auth bootstrap decides).
+ */
+export function hasPersistedSupabaseSession() {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('sb-') || !key.endsWith('-auth-token')) continue;
+      try {
+        const stored = JSON.parse(localStorage.getItem(key));
+        if (stored && typeof stored === 'object' && (stored.refresh_token || stored.access_token)) return true;
+      } catch {
+        /* an unreadable value is not a session; keep looking */
+      }
+    }
+  } catch {
+    /* unreadable storage: treat as no session */
+  }
+  return false;
+}
+
+/** A new tab of a signed-in browser: sessionStorage is empty but a Supabase session persists. */
+function isBootingSession() {
+  if (typeof location === 'undefined') return false;
+  return !isAdminPath() && !isLegalPath() && !isMarketingOverlayPath() && !isSignedIn() && hasPersistedSupabaseSession();
+}
+
+// The shared Live TV address /live-tv opens the page at its hash route.
+if (typeof history !== 'undefined' && typeof location !== 'undefined' && history.replaceState && pathKey() === '/live-tv') {
+  history.replaceState(null, '', `/${location.search || ''}#/livetv`);
+}
+
+// Never wait longer than this for the auth bootstrap before showing the marketing site.
+const BOOT_CAP_MS = 6000;
+
 // A signed-in visitor goes straight to the terminal: start its download now, alongside the rest of
-// the start-up, rather than after the first render.
-if (typeof sessionStorage !== 'undefined' && isSignedIn()) loadTerminal().catch(() => {});
+// the start-up, rather than after the first render. So does a new tab with a persisted session.
+if (typeof sessionStorage !== 'undefined' && (isSignedIn() || isBootingSession())) loadTerminal().catch(() => {});
 
 function ensurePersonaFromSession() {
   if (readPersonaId()) return true;
@@ -73,6 +112,9 @@ export default function App() {
   const [legal, setLegal] = useState(isLegalPath);
   const [authed, setAuthed] = useState(isSignedIn);
   const [mktOverlay, setMktOverlay] = useState(isMarketingOverlayPath);
+  // True only at start-up of a new tab with a persisted session, until the auth bootstrap answers.
+  // Never set back to true, so a later sign-out shows the marketing site at once.
+  const [booting, setBooting] = useState(isBootingSession);
   // An account whose profile has no saved persona chooses one once; the
   // chooser saves it to the profile, so the question is not asked again.
   const needsPersona = () => isSignedIn() && sessionUser()?.personaSaved === false;
@@ -81,21 +123,33 @@ export default function App() {
     if (!isSignedIn()) return Boolean(readPersonaId());
     return ensurePersonaFromSession();
   });
+  // Bumped when App's own verified publish stores a session user: the gate reads sessionStorage
+  // during render, so a change that leaves every other state as it was would never re-render.
+  const [, setSessionVersion] = useState(0);
   useEffect(() => startSiteHead(), []);
   useEffect(() => {
     let mounted = true;
+    // supabase-js can announce the identity more than once at start-up; only the latest publish
+    // may decide, so a superseded answer never ends the loading screen or changes state.
+    let generation = 0;
+    const cap = setTimeout(() => setBooting(false), BOOT_CAP_MS);
     const unsubscribe = subscribeLocalIdentity((id) => {
       if (id) {
         loadTerminal().catch(() => {});
         setAuthed(true);
+        if (sessionUser()) setBooting(false);
         setPersonaReady(ensurePersonaFromSession());
         // A Google OAuth return has a verified identity but no login form to
         // publish the session user. Leave the Auth callback first: calling Auth
         // methods from inside it can deadlock the client.
         if (!sessionUser()) {
+          const mine = ++generation;
           setTimeout(() => {
             publishVerifiedSessionUser().then((user) => {
-              if (!mounted || !user) return;
+              if (!mounted || mine !== generation) return;
+              setBooting(false);
+              if (!user) return;
+              setSessionVersion((v) => v + 1);
               setAuthed(true);
               setChoosingPersona(needsPersona());
               setPersonaReady(ensurePersonaFromSession());
@@ -103,11 +157,14 @@ export default function App() {
           }, 0);
         }
       } else {
+        generation += 1;
+        setBooting(false);
         setAuthed(false);
       }
     });
     return () => {
       mounted = false;
+      clearTimeout(cap);
       unsubscribe();
     };
   }, []);
@@ -127,6 +184,9 @@ export default function App() {
   }, []);
 
   if (admin) return <ChunkBoundary><Suspense fallback={loading}><AdminApp /></Suspense></ChunkBoundary>;
+
+  // A persisted session is being checked: wait for the answer rather than flash the marketing page.
+  if (booting && !legal && !mktOverlay && !isSignedIn()) return loading;
 
   // A-10: pricing / login / signup hash must still resolve when already signed in.
   if (legal || !authed || !isSignedIn() || mktOverlay) {

@@ -13,6 +13,35 @@
    underneath (kept out of sight, so its AI panel keeps its work). */
 .with-livetv-page > .ltv-page { grid-area: work; }
 .with-livetv-page > .workspace[hidden] { display: none; }
+/* The shell's stand-in while the page's code downloads (liveTv/LiveTvSkeleton.jsx): gone unless the page is the one shown. */
+.terminal:not(.with-livetv-page) > .ltv-page--loading { display: none; }
+
+/* Placeholders held while things load, so what replaces them does not move the page. */
+/* The channel bar's place: the real bar drawn blank (liveTv/ChannelBarSkeleton.jsx), so it has the bar's own size at
+   every width. Text, chips, tabs and buttons are blanked to quiet blocks; nothing in it is clickable. */
+.ltv-barskel { pointer-events: none; user-select: none; }
+.ltv-barskel *, .ltv-nowplaying[data-pending] button, .ltv-nowplaying[data-pending] .ltv-recent-badge, .ltv-nowplaying[data-pending] .ltv-np-line { color: transparent !important; }
+.ltv-barskel ::placeholder { color: transparent; }
+.ltv-barskel .ltv-toptab, .ltv-barskel .ltv-channel-chip, .ltv-barskel .ltv-action-btn, .ltv-barskel .ltv-find-input, .ltv-barskel .ltv-arrow,
+.ltv-nowplaying[data-pending] .ltv-action-btn { background: var(--panel-muted, rgba(127, 127, 127, 0.14)); border-color: transparent; box-shadow: none; }
+.ltv-barskel .ltv-chip-tag, .ltv-nowplaying[data-pending] .ltv-np-tile { background: var(--panel-muted, rgba(127, 127, 127, 0.18)) !important; }
+.ltv-barskel .ltv-category-count { visibility: hidden; }
+.ltv-nowplaying[data-pending] .ltv-recent-badge { background: var(--panel-muted, rgba(127, 127, 127, 0.18)); border-color: transparent; }
+.ltv-nowplaying[data-pending] .ltv-recent-dot { visibility: hidden; }
+/* The video's place inside .ltv-video-container (which holds the 16:9): a quiet dark box, dark in both themes as the video is. */
+/* A slow light sweep says it is loading; none for people who ask for less motion. */
+.ltv-video-skeleton {
+  position: absolute; inset: 0; background-color: #0b1220;
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.06) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: ltvSkelSweep 1.8s ease-in-out infinite;
+}
+@keyframes ltvSkelSweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+/* (stopped for reduced motion in the prefers-reduced-motion block below) */
+.ltv-videos-skel { min-height: 96px; border-radius: 10px; background: var(--panel-muted, rgba(127, 127, 127, 0.12)); }
+/* The paste-a-link row's place until it is known whether the fact-check panel (which carries the field) is offered. */
+.ltv-linkbar--pending { min-height: 34px; } /* 40px on phones: see the phone block below */
+
 .ltv-page {
   /* The channel bar row's height from 1081px (the bar fits it; the page grid below is built on it). */
   --ltv-bar-h: 60px;
@@ -962,6 +991,7 @@
 .ltv-claimstrip-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .ltv-fcpill-dot { animation: none; }
+  .ltv-video-skeleton { animation: none; }
 }
 
 /* F366 slice C: tablet and phone.
@@ -988,6 +1018,7 @@
 }
 
 @media (max-width: 600px) {
+  .ltv-linkbar--pending { min-height: 40px; }
   .ltv-main { gap: 12px; padding: 8px 12px 24px; scroll-padding-top: calc((100vw - 24px) * 9 / 16 + 12px); }
   .ltv-channelcard { padding: 12px; border-radius: 12px; }
   .ltv-strip-arrows { display: none; } /* the strip scrolls by touch; the arrows crowd the tiles */
@@ -1028,3 +1059,57 @@
 @media (max-width: 1080px), (pointer: coarse) {
   .ltv-np-credit a { display: inline-flex; align-items: center; min-height: 40px; }
 }
+
+/* The controls over an official HLS stream (HlsControls). Like the fact-check pill and strip, the bar sits on the
+   video, which is dark in both themes, so its colours are fixed for that: white on a black gradient (about 15:1 at
+   its lightest on a white picture), the red LIVE dot #ef4444 on the dark band. It is 52px tall (56px with the touch
+   targets), under the claim strip's bottom offset, so neither covers the other. */
+.ltv-hlsbar {
+  --hls-fg: #fff;
+  --hls-hover: rgba(255, 255, 255, 0.18);
+  --hls-live: #ef4444;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  display: flex; align-items: center; gap: 4px;
+  min-height: 52px; padding: 16px 8px 4px;
+  color: var(--hls-fg);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0));
+  transition: opacity 0.2s ease;
+}
+.ltv-hlsbar[data-visible="false"] { opacity: 0; pointer-events: none; }
+.ltv-hlsbar[data-visible="false"]:focus-within { opacity: 1; pointer-events: auto; }
+.ltv-hlsbar-btn, .ltv-hlsbar-live {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 36px; min-height: 36px; padding: 0 8px;
+  color: var(--hls-fg); background: transparent; border: 0; border-radius: 8px;
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.ltv-hlsbar-btn:hover, .ltv-hlsbar-live:hover { background: var(--hls-hover); }
+.ltv-hlsbar-btn:focus-visible, .ltv-hlsbar-live:focus-visible, .ltv-hlsbar-range:focus-visible {
+  outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7);
+}
+.ltv-hlsbar-livedot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.ltv-hlsbar-live.is-live .ltv-hlsbar-livedot { background: var(--hls-live); }
+.ltv-hlsbar-vol { display: inline-flex; align-items: center; gap: 2px; }
+.ltv-hlsbar-range { width: 80px; accent-color: #fff; cursor: pointer; }
+.ltv-hlsbar-spacer { flex: 1 1 auto; }
+.ltv-video-el:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+/* With the bar, the fact-check strip rises over it. */
+.ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
+@media (max-width: 600px) { .ltv-hlsbar-range { display: none; } }
+@media (pointer: coarse) {
+  .ltv-hlsbar { min-height: 56px; padding: 8px 6px 4px; }
+  .ltv-hlsbar-btn, .ltv-hlsbar-live { min-width: 44px; min-height: 44px; }
+  .ltv-hlsbar-range { display: none; } /* a phone's volume is its own buttons */
+  .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .ltv-hlsbar { transition: none; } }
+
+/* Dark theme: the status badges' text colours are the light theme's dark shades, which fall to 2 to 3:1 on their
+   tinted backgrounds over the dark page (#11121b). Lighter shades, measured on the blended badge background:
+   LIVE FEED #4ade80 on #142d25 8.4:1, OFFLINE #fca5a5 on #321a21 8.5:1, ARCHIVE PLAYBACK #a5b4fc on #202142 7.8:1,
+   VIDEO PLAYBACK / YOUTUBE LINK #d8b4fe on #281c3c 9.0:1. */
+.theme-dark .ltv-live-badge { color: #4ade80; }
+.theme-dark .ltv-offline-badge { color: #fca5a5; }
+.theme-dark .ltv-archive-badge { color: #a5b4fc; }
+.theme-dark .ltv-video-playback-badge { color: #d8b4fe; }

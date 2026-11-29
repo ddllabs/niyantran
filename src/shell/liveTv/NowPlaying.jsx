@@ -1,0 +1,199 @@
+// Now playing: the tile, the title, the line, and the action buttons (markup moved out of LiveTvPage.jsx
+// unchanged). A plain function called from the page, not a component, so the page's element tree is exactly what it was.
+import { TABS } from '../../desks/tabs.js';
+import { nowPlayingLine } from './channelView.js';
+import { pastedVideoKind, isBlockingPlayerError } from './youtubeLink.js';
+
+const TAB_IDS = new Set(TABS.map((t) => t.id));
+
+export function renderNowPlaying({
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, setPlayerError, reloadHls, setReloadKey, retryChannel,
+}) {
+  return (
+    <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
+      {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
+        {linkId ? 'YT' : activeChannel ? activeChannel.short || activeChannel.name.slice(0, 3) : ''}
+      </span>}
+      <div className="ltv-program-info">
+        <h3 tabIndex={-1} ref={titleRef}>{preChannel ? '\u00a0' : programTitle}</h3>
+        {preChannel ? <>
+          <div className="ltv-np-badges" aria-hidden="true"><span className="ltv-recent-badge"><span className="ltv-recent-dot" /> CURATED FEED</span></div>
+          <p className="ltv-np-line" aria-hidden="true">{'\u00a0'}</p>
+        </> : <>
+        <div className="ltv-np-badges">
+        {playbackMode === 'live' ? (
+          streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? (
+            <span className="ltv-offline-badge">
+              <span className="ltv-offline-dot" /> OFFLINE
+            </span>
+          ) : channelCard ? (
+            <span className="ltv-recent-badge">
+              <span className="ltv-recent-dot" /> {channelCard === 'connecting' ? 'CONNECTING' : channelCard === 'unknown' ? "CAN'T CHECK" : channelCard === 'refused' ? "CAN'T PLAY HERE" : 'NO LIVE STREAM FOUND'}
+            </span>
+          ) : ytOnly ? (
+            <span className="ltv-recent-badge">
+              <span className="ltv-recent-dot" /> ON YOUTUBE
+            </span>
+          ) : (liveSwitchedId || keepCurated) && labelFresh ? (
+            <span className="ltv-live-badge">
+              <span className="ltv-live-dot" /> LIVE FEED
+            </span>
+          ) : (
+            <span className="ltv-recent-badge">
+              <span className="ltv-recent-dot" /> CURATED FEED
+            </span>
+          )
+        ) : playbackMode === 'link' ? (
+          <span className="ltv-video-playback-badge">
+            <span className="ltv-video-dot" /> YOUTUBE LINK
+          </span>
+        ) : playbackMode === 'video' ? (
+          <span className="ltv-video-playback-badge">
+            <span className="ltv-video-dot" /> VIDEO PLAYBACK
+          </span>
+        ) : (
+          <span className="ltv-archive-badge">
+            <span className="ltv-archive-dot" /> ARCHIVE PLAYBACK
+          </span>
+        )}
+        {playbackMode === 'archive' && selectedArchiveItem && (
+          <span className="ltv-archive-pill">
+            {selectedArchiveItem.duration} &bull; {selectedArchiveItem.date?.split('T')[0]}
+          </span>
+        )}
+        {playbackMode === 'video' && activeVideo && (
+          <span className="ltv-archive-pill">
+            {[activeVideo.duration, activeVideo.publishedAt?.split('T')[0]].filter(Boolean).join(' • ')}
+          </span>
+        )}
+        {playbackMode === 'live' && (
+          <span className="ltv-viewer-metric">
+            {activeChannel?.viewers != null
+              ? `● ${activeChannel.viewers.toLocaleString()} viewers`
+              : ''}
+          </span>
+        )}
+        </div>
+        <p className="ltv-np-line">
+          {linkId ? (
+            ['YouTube link', infoNow?.isLive === true ? 'Live' : pastedVideoKind(infoNow) === 'recorded' ? 'Video' : ''].filter(Boolean).join(' · ')
+          ) : playbackMode === 'archive' ? (
+            <>
+              Segment: {selectedArchiveItem?.segment || 'General'} &bull; Duration:{' '}
+              {selectedArchiveItem?.duration || 'Full'} &bull; Date:{' '}
+              {selectedArchiveItem?.date?.split('T')[0] || ''}
+            </>
+          ) : (
+            nowPlayingLine({ mode: playbackMode, channel: activeChannel })
+          )}
+        </p>
+        {hlsMode && activeChannel.sourceCredit ? (
+          <p className="ltv-np-credit">
+            Source: {/^https?:\/\//i.test(activeChannel.sourceUrl || '')
+              ? <a href={activeChannel.sourceUrl} target="_blank" rel="noopener noreferrer">{activeChannel.sourceCredit}</a>
+              : activeChannel.sourceCredit}
+          </p>
+        ) : null}
+        {playbackMode === 'live' && refusedLiveId && liveEmbedUrl ? (
+          <p className="ltv-refused-note" role="status">
+            {activeChannel?.name}'s live stream can't be played here.{' '}
+            <a href={`https://www.youtube.com/watch?v=${refusedLiveId}`} target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+          </p>
+        ) : null}
+        {followNote ? <p className="ltv-follow-note" role="status">{followNote}</p> : null}
+        {stoppedPlaying ? <p className="ltv-stopped-note" role="status">This video stopped playing here. End the fact-check to get unused minutes back.</p> : null}
+        {(linkId || playbackMode === 'live') && playerError !== null && !isBlockingPlayerError(playerError) ? (
+          <p className="ltv-np-note" role="status">The player reported a problem with this video.</p>
+        ) : null}
+        {playbackMode === 'archive' && selectedArchiveItem?.topics && (
+          <div className="ltv-topics-wrap">
+            {selectedArchiveItem.topics.map((t, idx) => (
+              <span key={idx} className="ltv-topic-tag">
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
+        </>}
+      </div>
+      {preChannel ? (
+        // The buttons a channel that plays in the page shows, as blank buttons of their own size (not focusable).
+        <div className="ltv-player-controls" aria-hidden="true">
+          {['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed'].map((label) => <button type="button" key={label} className="ltv-action-btn" disabled tabIndex={-1}>{label}</button>)}
+        </div>
+      ) : <div className="ltv-player-controls">
+        {playbackMode === 'archive' && (
+          <button
+            type="button"
+            className="ltv-action-btn ltv-return-live-btn"
+            onClick={handleReturnToLive}
+            title="Return to Live Broadcast stream"
+          >
+            Return to Live Feed
+          </button>
+        )}
+        {linkId && (
+          <>
+            <button type="button" className="ltv-action-btn ltv-return-live-btn" onClick={handleBackToChannels} title="Back to the channels">
+              Back to channels
+            </button>
+            <a href={externalWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+              Watch on YouTube ↗
+            </a>
+          </>
+        )}
+        {!linkId && activeChannel ? (
+          <button type="button" className="ltv-action-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
+            {followed ? 'Following' : 'Follow'}
+          </button>
+        ) : null}
+        {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (
+          <button
+            type="button"
+            className="ltv-action-btn primary"
+            onClick={() => handleOpenDesk(activeChannel.deskId)}
+            title={`Open mapped ${activeChannel.deskId} desk`}
+          >
+            Open Desk: {activeChannel.deskId}
+          </button>
+        )}
+        {nothingPlaying || hlsMode ? null : (
+        <>
+        <button
+          type="button"
+          className="ltv-action-btn"
+          onClick={() => setIsPlaying((p) => !p)}
+          title={isPlaying ? 'Pause Playback' : 'Play Stream'}
+        >
+          {isPlaying ? 'Pause' : 'Play'}
+        </button>
+        <button
+          type="button"
+          className="ltv-action-btn"
+          onClick={() => applyMute(!isMuted)}
+          title={isMuted ? 'Unmute Player' : 'Mute Player'}
+        >
+          {isMuted ? 'Unmute' : 'Mute'}
+        </button>
+        <button
+          type="button"
+          className="ltv-action-btn"
+          onClick={toggleFullscreen}
+          title="Fullscreen"
+        >
+          Fullscreen
+        </button>
+        </>
+        )}
+        <button
+          type="button"
+          className="ltv-action-btn"
+          onClick={() => { setPlayerError(null); if (hlsMode) { reloadHls(); return; } setReloadKey((k) => k + 1); if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel(); }}
+          title="Reload Live Feed"
+        >
+          Reload Feed
+        </button>
+      </div>}
+    </div>
+  );
+}
