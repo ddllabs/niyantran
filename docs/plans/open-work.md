@@ -123,6 +123,8 @@
 
 - [ ] **F454 — AI Research never reads a private file attached on its own.** *Found 2026-11-29 in the staged test on NTER (execution): with `staged-test-short.pdf` indexed (7 chunks) and attached from the chat's File Manager picker under "Attached only", the answer said "Nothing was retrieved this turn"; `model_call_logs` show no embedding call for that turn, so no search ran. `match_user_files` itself returned the file's 7 chunks when called as the user. Cause: `research-chat/agent.ts` marked document search unavailable for a confined turn with no document scope, ignoring attached private files, so the opening search was skipped and every search answered NO_INDEXED_SOURCE. Fix built on `task/f438-worker-file-contract` (private files count as a scope), not merged or deployed; `research-chat` needs a redeploy from the developer's machine.*
 
+- [ ] **F455 — Answers about a private file show no citation marker.** *Found 2026-11-29 by the developer in the staged chat test on NTER: the answers were right and the saved message had a source for each (the right chunk and page), but no [n] marker showed. Fix built on `task/f455-private-file-citations`, not merged or deployed.* `match_user_files` returns no file name, so `rowToChunk` gave a private chunk an empty title, and `textCitation` dropped its `source_origin` and `file_id`; the website's `isReadableCitation` (`src/ai/CitationBubble.jsx`) hides a source with no title, and reads one without `source_origin`/`file_id` as a public document. The website already opens private sources (`SourceReader.jsx` reads `user_files` and `user_file_chunks` as the owner). Fix, server only: `research-chat` reads the file names of private rows from `user_files` (as the caller, `hydrateFileNames` in `_shared/retrieval.ts`), and a private chunk's citation carries the file name as its title, `source_origin: 'private'` and `file_id`. Needs a `research-chat` redeploy after #275 (F454).
+
 - [ ] **F421 — The `nter-mobile/` app is not on `main` (the contributor's F343 to F346).** *Deferred by the developer, 2026-11-28.* A separate React + Vite app (Capacitor, app id `pro.nter.app`) with its own CI, `AGENTS.md` and lockfile. It stays on `origin/file-manager` (`a4a09d84`), with its reports, until it is current work. Then decide whether it lives in this repository, and if so how its CI runs from the root workflow. The client and planning PDFs at its top level need a decision before they are committed anywhere.
 
 - [ ] **F282 — `supplied_text.sql` fixture fails on chains that include the Law migration.** *Remaining: fix the fixture or retire it; the failure is reproduced and explained. 2026-11-10 (F299)* Seen 2026-11-02 while running SQL fixtures for Phase B and C (F278): the fixture passes on its own chain but fails when its file is applied in a chain that includes the Law publication migration. It predates this work and does not affect CI's chains. Reproduce, then fix the fixture or its chain; until then do not reuse it in a longer chain as evidence.
@@ -229,7 +231,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F455 is next) and goes in the
+- A new finding gets the next free `F` number (F456 is next) and goes in the
   right section.
 
 ## Frontend follow-up
