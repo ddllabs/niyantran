@@ -150,3 +150,15 @@
   .cov-edge,
   .cov-divider { display: none; }
 }
+
+/* F433: on phones the source viewer is a sheet over the chat rather than a full screen; its own
+   "← Back" closes it, and the chat behind it is dimmed and inert (PanelOverlay). */
+@media (max-width: 768px) {
+  .cov-viewer {
+    top: auto;
+    height: min(80dvh, 720px);
+    border-radius: 20px 20px 0 0;
+    overflow: hidden;
+    box-shadow: 0 0 0 100vmax rgba(17, 24, 39, 0.38), 0 -8px 30px rgba(17, 24, 39, 0.15);
+  }
+}

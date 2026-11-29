@@ -1,7 +1,7 @@
 import DictationButton from '../components/DictationButton.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { HardDrive, Upload } from 'lucide-react';
+import { Ellipsis, HardDrive, History, Info, SquarePen, Upload, X } from 'lucide-react';
 import FileManagerPickerModal from './FileManagerPickerModal.jsx';
 import { setChatAttachments } from '../lib/aiThreads.js';
 import { filesFromDrop, handOffAiDrop, materializeAiDrop, readAiDrag } from '../lib/aiDrop.js';
@@ -26,7 +26,7 @@ import WebSearchToggle, { isWebGated, useWebPrediction } from './WebSearchToggle
 import MessageRow from './MessageRow.jsx';
 import SuggestionPills from './SuggestionPills.jsx';
 import WorkSurface from './WorkSurface.jsx';
-import useWorkModeSync from './useWorkModeSync.js';
+import usePhoneLayout from './usePhoneLayout.js';
 import { isReadableCitation } from './CitationBubble.jsx';
 import { createStickToBottom } from './stickToBottom.js';
 import usePanelPopovers from './usePanelPopovers.js';
@@ -413,7 +413,7 @@ function useEffectivePlan(ownerId) {
   return effectivePlan(entitlement, Date.now(), { admin: sessionUser()?.role === 'admin' });
 }
 
-export default function AiPanel({ feed, selected, tab, featureName, lang, seed, onSeedConsumed, compact, onClose, open = true, embedded = false, onCitation, viewerSlot, actionsSlot, aiMode = 'chat', onAiModeChange }) {
+export default function AiPanel({ feed, selected, tab, featureName, lang, seed, onSeedConsumed, compact, onClose, open = true, embedded = false, onCitation, viewerSlot, actionsSlot, phoneBarSlot }) {
   const hi = lang === 'hi';
   const research = useResearchThread(true);
   const state = research.store;
@@ -512,6 +512,20 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     });
   }, [research.actions]);
 
+  // F433: on phones the chat has one top bar, the app header: the model in the middle, then new chat and
+  // More (history, how it works, export, close). The Focus and Work mode row and the drop zone are not
+  // shown; Focus joins the composer, and an answer's sources open from the answer.
+  const phone = usePhoneLayout();
+  const phoneBarOn = phone && Boolean(phoneBarSlot);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const outside = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [moreOpen]);
+
   usePanelPopovers({ focusOpen, focusRef, focus, setFocusOpen, historyOpen, historyRef, pendingDelete, setHistoryOpen,
     modelOpen, modelRef, setModelOpen });
 
@@ -551,9 +565,6 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   const streaming = Boolean(stream?.isStreaming);
   const openSource = useCallback((source) => research.actions.openSource(source), [research.actions]);
   const closeViewer = () => research.actions.closeViewer();
-  // F430: the phone header's Chat | Work switch is the Work mode button (useWorkModeSync.js).
-  useWorkModeSync({ aiMode, viewerOpen: Boolean(viewer), openViewer: () => research.actions.openSource(null),
-    closeViewer: () => research.actions.closeViewer(), onAiModeChange });
   useEffect(() => {
     setDragOver(false); setModelOpen(false); setFocusOpen(false); setHistoryOpen(false); setScopeNotice('');
   }, [research.identityVersion]);
@@ -846,41 +857,8 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   const showControls = needsReload || research.loading || research.attaching || recoverable || Boolean(research.cancelError || stream?.cancelError);
 
   // The header's actions: new research, history, docs and download.
-  const headActions = (
-    <div className="ai-v2-head-actions">
-      <button
-        type="button"
-        className="ai-v2-icon-btn"
-        disabled={busy}
-        aria-label={hi ? 'नया अनुसंधान' : 'New research'}
-        title={hi ? 'नया अनुसंधान' : 'New research'}
-        onClick={() => {
-          research.actions.newChat();
-          setHistoryOpen(false);
-          setDocsOpen(false);
-          setModelOpen(false);
-          setFocusOpen(false);
-        }}
-      >
-        <Ico name="plus" size={15} />
-      </button>
-      <div className="ai-v2-history-wrap" ref={historyRef}>
-        <button
-          type="button"
-          className={`ai-v2-icon-btn${historyOpen ? ' on' : ''}`}
-          aria-expanded={historyOpen}
-          aria-label={hi ? 'चैट इतिहास' : 'Chat history'}
-          title={hi ? 'चैट इतिहास' : 'Chat history'}
-          onClick={() => {
-            setHistoryOpen((v) => !v);
-            setDocsOpen(false);
-            setModelOpen(false);
-            setFocusOpen(false);
-          }}
-        >
-          <Ico name="history" size={15} />
-        </button>
-        {historyOpen ? (
+  // The chat history list, shown from the header (desktop) or the phone bar's More menu (F433).
+  const historyPop = historyOpen ? (
           <>
             <button
               type="button"
@@ -978,95 +956,9 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
               </ul>
             </div>
           </>
-        ) : null}
-      </div>
-      <button
-        type="button"
-        className={`ai-v2-icon-btn${docsOpen ? ' on' : ''}`}
-        aria-expanded={docsOpen}
-        aria-label={hi ? 'दस्तावेज़' : 'Docs'}
-        title={hi ? 'दस्तावेज़' : 'How AI research works'}
-        onClick={() => setDocsOpen((v) => !v)}
-      >
-        <Ico name="info" size={15} />
-      </button>
-      <button
-        type="button"
-        className="ai-v2-icon-btn"
-        aria-label={hi ? 'निर्यात' : 'Download'}
-        title={hi ? 'डाउनलोड अभी बंद है' : 'Downloads disabled for now'}
-        disabled
-      >
-        <Ico name="export" size={15} />
-      </button>
-      {onClose && !embedded ? (
-        <button type="button" className="ai-v2-close" onClick={onClose} aria-label={hi ? 'बंद करें' : 'Close'}>
-          ×
-        </button>
-      ) : null}
-    </div>
-  );
+        ) : null;
 
-  return (
-    <>
-    {/* Hosted by the side panel (viewerSlot given, null until its pane exists) the viewer goes into
-        the panel's viewer pane; standalone it simply follows the chat. */}
-    {evidence && viewerSlot ? createPortal(evidence, viewerSlot) : null}
-    <div
-      className={`ai-shell ai-shell-v2 ai-shell-research${compact ? ' compact' : ''}${dragOver ? ' drop' : ''}${historyOpen ? ' history-open' : ''}`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!busy) setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={onDrop}
-    >
-      <div className="ai-panel-background">
-      {/* In the side panel (actionsSlot given) the actions sit in the panel's tab bar, which names
-          the tab, and the chat has no header row of its own (side-panel amendment 2). */}
-      {embedded && actionsSlot !== undefined ? (actionsSlot ? createPortal(headActions, actionsSlot) : null) : (
-      <header className={`ai-v2-head${embedded ? ' embedded' : ''}`}>
-        {/* On mobile: explicit back button to desk */}
-        {onClose ? (
-          <button
-            type="button"
-            className="ai-v2-mob-back"
-            onClick={onClose}
-            aria-label={hi ? 'डेस्क पर वापस' : 'Back to Desk'}
-          >
-            ← {hi ? 'डेस्क' : 'Desk'}
-          </button>
-        ) : null}
-        {/* In the side panel its tab names it and the panel closes it (side-panel spec, point 4). */}
-        {embedded ? null : (
-          <div className="ai-v2-title">
-            <Ico name="sparkles" size={18} />
-            <b>{hi ? 'एआई अनुसंधान' : 'AI Research'}</b>
-          </div>
-        )}
-        {headActions}
-      </header>
-      )}
-
-      <div className="ai-v2-chrome" inert={historyOpen || undefined}>
-        <div className={`ai-v2-docs${docsOpen ? '' : ' hide'}`} role="note" hidden={!docsOpen}>
-          <b>{hi ? 'एआई अनुसंधान कैसे काम करता है' : 'How AI research works'}</b>
-          <ul>
-            {docs.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="ai-v2-toolbar" aria-label={hi ? 'चैट विकल्प' : 'Chat options'}>
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            accept=".pdf,.csv,.txt,.md,.json,.xlsx,.xls,.ods,.png,.jpg,.jpeg,.webp"
-            onChange={onPickFiles}
-          />
+  const focusControl = (
           <div className="ai-v2-focus" ref={focusRef}>
             <button
               type="button"
@@ -1113,6 +1005,220 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
               </div>
             ) : null}
           </div>
+  );
+
+  const modelControl = (
+          <div ref={modelRef}>
+            <ModelPicker
+              pending={!research.ready}
+              models={registry.models}
+              roles={registry.roles}
+              plan={plan}
+              estimates={research.estimates}
+              value={modelChoice}
+              open={modelOpen}
+              effortsOpenFor={effortsOpenFor}
+              onToggleEfforts={setEffortsOpenFor}
+              onToggle={() => {
+                setModelOpen((v) => !v);
+                setFocusOpen(false);
+                setEffortsOpenFor('');
+              }}
+              onChange={(next) => research.actions.setChoice(next)}
+            />
+          </div>
+  );
+
+  const phoneBar = (
+    <>
+      <div className="ai-phone-model">{modelControl}</div>
+      <div className="ai-phone-actions">
+        <button
+          type="button"
+          className="ai-phone-btn"
+          disabled={busy}
+          aria-label={hi ? 'नई चैट' : 'New chat'}
+          title={hi ? 'नई चैट' : 'New chat'}
+          onClick={() => {
+            research.actions.newChat();
+            setHistoryOpen(false);
+            setDocsOpen(false);
+            setModelOpen(false);
+            setFocusOpen(false);
+            setMoreOpen(false);
+          }}
+        >
+          <SquarePen size={20} aria-hidden="true" />
+        </button>
+        <div className="ai-v2-history-wrap ai-phone-more" ref={(el) => { historyRef.current = el; moreRef.current = el; }}>
+          <button
+            type="button"
+            className={`ai-phone-btn${moreOpen ? ' on' : ''}`}
+            aria-expanded={moreOpen}
+            aria-haspopup="menu"
+            aria-label={hi ? 'और विकल्प' : 'More'}
+            title={hi ? 'और विकल्प' : 'More'}
+            onClick={() => {
+              setMoreOpen((v) => !v);
+              setModelOpen(false);
+              setFocusOpen(false);
+            }}
+          >
+            <Ellipsis size={20} aria-hidden="true" />
+          </button>
+          {moreOpen ? (
+            <div className="ai-phone-menu" role="menu" aria-label={hi ? 'और विकल्प' : 'More'}>
+              <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setDocsOpen(false); setHistoryOpen(true); }}>
+                <History size={16} aria-hidden="true" />
+                <span>{hi ? 'चैट इतिहास' : 'Chat history'}</span>
+              </button>
+              <button type="button" role="menuitem" aria-pressed={docsOpen} onClick={() => { setMoreOpen(false); setDocsOpen((v) => !v); }}>
+                <Info size={16} aria-hidden="true" />
+                <span>{hi ? 'एआई अनुसंधान कैसे काम करता है' : 'How AI research works'}</span>
+              </button>
+              <button type="button" role="menuitem" disabled title={hi ? 'डाउनलोड अभी बंद है' : 'Downloads disabled for now'}>
+                <Ico name="export" size={16} />
+                <span>{hi ? 'निर्यात (अभी बंद)' : 'Export (not yet available)'}</span>
+              </button>
+              {onClose ? (
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onClose(); }}>
+                  <X size={16} aria-hidden="true" />
+                  <span>{hi ? 'चैट बंद करें' : 'Close chat'}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {historyPop}
+        </div>
+      </div>
+    </>
+  );
+
+  const headActions = (
+    <div className="ai-v2-head-actions">
+      <button
+        type="button"
+        className="ai-v2-icon-btn"
+        disabled={busy}
+        aria-label={hi ? 'नया अनुसंधान' : 'New research'}
+        title={hi ? 'नया अनुसंधान' : 'New research'}
+        onClick={() => {
+          research.actions.newChat();
+          setHistoryOpen(false);
+          setDocsOpen(false);
+          setModelOpen(false);
+          setFocusOpen(false);
+        }}
+      >
+        <Ico name="plus" size={15} />
+      </button>
+      <div className="ai-v2-history-wrap" ref={historyRef}>
+        <button
+          type="button"
+          className={`ai-v2-icon-btn${historyOpen ? ' on' : ''}`}
+          aria-expanded={historyOpen}
+          aria-label={hi ? 'चैट इतिहास' : 'Chat history'}
+          title={hi ? 'चैट इतिहास' : 'Chat history'}
+          onClick={() => {
+            setHistoryOpen((v) => !v);
+            setDocsOpen(false);
+            setModelOpen(false);
+            setFocusOpen(false);
+          }}
+        >
+          <Ico name="history" size={15} />
+        </button>
+        {historyPop}
+      </div>
+      <button
+        type="button"
+        className={`ai-v2-icon-btn${docsOpen ? ' on' : ''}`}
+        aria-expanded={docsOpen}
+        aria-label={hi ? 'दस्तावेज़' : 'Docs'}
+        title={hi ? 'दस्तावेज़' : 'How AI research works'}
+        onClick={() => setDocsOpen((v) => !v)}
+      >
+        <Ico name="info" size={15} />
+      </button>
+      <button
+        type="button"
+        className="ai-v2-icon-btn"
+        aria-label={hi ? 'निर्यात' : 'Download'}
+        title={hi ? 'डाउनलोड अभी बंद है' : 'Downloads disabled for now'}
+        disabled
+      >
+        <Ico name="export" size={15} />
+      </button>
+      {onClose && !embedded ? (
+        <button type="button" className="ai-v2-close" onClick={onClose} aria-label={hi ? 'बंद करें' : 'Close'}>
+          ×
+        </button>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <>
+    {/* Hosted by the side panel (viewerSlot given, null until its pane exists) the viewer goes into
+        the panel's viewer pane; standalone it simply follows the chat. */}
+    {evidence && viewerSlot ? createPortal(evidence, viewerSlot) : null}
+    {phoneBarOn ? createPortal(phoneBar, phoneBarSlot) : null}
+    <div
+      className={`ai-shell ai-shell-v2 ai-shell-research${compact ? ' compact' : ''}${dragOver ? ' drop' : ''}${historyOpen ? ' history-open' : ''}${phoneBarOn ? ' phone-bar' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!busy) setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={onDrop}
+    >
+      <div className="ai-panel-background">
+      {/* In the side panel (actionsSlot given) the actions sit in the panel's tab bar, which names
+          the tab, and the chat has no header row of its own (side-panel amendment 2). */}
+      {embedded && actionsSlot !== undefined ? (actionsSlot && !phoneBarOn ? createPortal(headActions, actionsSlot) : null) : (
+      <header className={`ai-v2-head${embedded ? ' embedded' : ''}`}>
+        {/* On mobile: explicit back button to desk */}
+        {onClose ? (
+          <button
+            type="button"
+            className="ai-v2-mob-back"
+            onClick={onClose}
+            aria-label={hi ? 'डेस्क पर वापस' : 'Back to Desk'}
+          >
+            ← {hi ? 'डेस्क' : 'Desk'}
+          </button>
+        ) : null}
+        {/* In the side panel its tab names it and the panel closes it (side-panel spec, point 4). */}
+        {embedded ? null : (
+          <div className="ai-v2-title">
+            <Ico name="sparkles" size={18} />
+            <b>{hi ? 'एआई अनुसंधान' : 'AI Research'}</b>
+          </div>
+        )}
+        {headActions}
+      </header>
+      )}
+
+      <div className="ai-v2-chrome" inert={historyOpen || undefined}>
+        <div className={`ai-v2-docs${docsOpen ? '' : ' hide'}`} role="note" hidden={!docsOpen}>
+          <b>{hi ? 'एआई अनुसंधान कैसे काम करता है' : 'How AI research works'}</b>
+          <ul>
+            {docs.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="ai-v2-toolbar" aria-label={hi ? 'चैट विकल्प' : 'Chat options'}>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            hidden
+            accept=".pdf,.csv,.txt,.md,.json,.xlsx,.xls,.ods,.png,.jpg,.jpeg,.webp"
+            onChange={onPickFiles}
+          />
+          {phoneBarOn ? null : focusControl}
 
           <button
             type="button"
@@ -1286,7 +1392,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
                   aria-label={hi ? 'फ़ाइल जोड़ें' : 'Attach a file'}
                   title={hi ? 'फ़ाइल जोड़ें' : 'Attach a file'}
                 >
-                  <Ico name="clip" size={16} />
+                  <Ico name={phoneBarOn ? 'plus' : 'clip'} size={16} />
                 </button>
 
                 {attachMenuOpen && (
@@ -1363,6 +1469,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
                   </div>
                 )}
               </div>
+              {phoneBarOn ? focusControl : null}
               <WebSearchToggle
                 override={research.webSearch}
                 predicted={webPrediction}
@@ -1373,25 +1480,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
                 lang={lang}
                 onChange={(next) => research.actions.setWebSearch(next)}
               />
-          <div ref={modelRef}>
-            <ModelPicker
-              pending={!research.ready}
-              models={registry.models}
-              roles={registry.roles}
-              plan={plan}
-              estimates={research.estimates}
-              value={modelChoice}
-              open={modelOpen}
-              effortsOpenFor={effortsOpenFor}
-              onToggleEfforts={setEffortsOpenFor}
-              onToggle={() => {
-                setModelOpen((v) => !v);
-                setFocusOpen(false);
-                setEffortsOpenFor('');
-              }}
-              onChange={(next) => research.actions.setChoice(next)}
-            />
-          </div>
+          {phoneBarOn ? null : modelControl}
             </div>
 
             <div className="ai-v2-comp-act">
