@@ -358,7 +358,7 @@ export function useFileManager(initialFolderId = null) {
     } catch (err) {
       // Release reservation so aborted/failed upload does not falsely occupy quota
       if (prep?.file_id) {
-        await cleanupPendingUpload(prep.file_id);
+        await cleanupPendingUpload(prep.file_id, prep.storage_path);
       }
 
       if (controller.signal.aborted || err?.name === 'AbortError') {

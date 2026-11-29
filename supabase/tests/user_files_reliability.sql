@@ -79,6 +79,11 @@ BEGIN
   v_file_id := (v_prep->>'file_id')::uuid;
 
   -- Complete upload and queue indexing
+  -- F414: the object the client uploads before completing; completion reads its real size from storage.
+  INSERT INTO storage.objects (bucket_id, name, owner, metadata)
+  SELECT 'user-files', f.storage_path, f.user_id, jsonb_build_object('size', f.size_bytes)
+  FROM public.user_files f WHERE f.id = v_file_id
+  ON CONFLICT (bucket_id, name) DO NOTHING;
   PERFORM public.user_file_complete_upload(v_file_id, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   
   INSERT INTO public.user_file_jobs (file_id, user_id, status, step)

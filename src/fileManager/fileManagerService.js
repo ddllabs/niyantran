@@ -15,7 +15,6 @@ import {
   MAX_FILE_SIZE_BYTES,
   STORAGE_TIER_QUOTA_BYTES,
   isPdfMimeType,
-  isIndexableFile,
 } from '../types/fileManager.ts';
 
 /**
@@ -167,6 +166,14 @@ export function normalizeFileManagerError(err) {
     combined.includes('missing table')
   ) {
     return 'Backend schema pending: Personal file storage requires the approved F341 schema to be applied to the database.';
+  }
+
+  // F414: completion found no stored object, or the reservation is no longer pending.
+  if (combined.includes('object_missing')) {
+    return 'The file did not finish uploading. Please try again.';
+  }
+  if (combined.includes('upload_not_pending')) {
+    return 'This upload is no longer pending. Refresh the file list and try again.';
   }
 
   // 2. Quota exceeded (54000)
@@ -323,74 +330,31 @@ export async function prepareUpload({ name, mime_type, size_bytes, folder_id = n
     p_folder_id: folder_id || null,
   });
 
-  if (!rpcError && rpcData) {
-    const fileId = rpcData.file_id || rpcData.id;
-    const storagePath = rpcData.storage_path;
+  // F414: the server is the only way to reserve an upload. Its refusal (quota_exceeded, file_too_large, no session) is
+  // passed on as it is; there is no direct insert to fall back to, which used to let a refused upload through.
+  if (rpcError || !rpcData) {
+    throw rpcErrorToError(rpcError, 'The upload could not be prepared.');
+  }
 
-    // If RPC returned a signed upload URL directly (e.g. test mock), return it
-    if (rpcData.signed_upload_url || rpcData.signed_url || rpcData.url) {
-      return {
-        file_id: fileId,
-        storage_path: storagePath,
-        signed_upload_url: rpcData.signed_upload_url || rpcData.signed_url || rpcData.url,
-        token: rpcData.token,
-      };
-    }
+  const fileId = rpcData.file_id || rpcData.id;
+  const storagePath = rpcData.storage_path;
 
-    // Generate signed upload URL from Supabase Storage 'user-files' bucket
-    const { data: signedData, error: signedError } = await supabase.storage
-      .from('user-files')
-      .createSignedUploadUrl(storagePath);
-
-    if (signedError || !signedData?.signedUrl) {
-      await supabase.from('user_files').delete().eq('id', fileId);
-      throw new Error(`Failed to generate signed upload URL: ${signedError?.message || 'Unknown error'}`);
-    }
-
+  // If RPC returned a signed upload URL directly (e.g. test mock), return it
+  if (rpcData.signed_upload_url || rpcData.signed_url || rpcData.url) {
     return {
       file_id: fileId,
       storage_path: storagePath,
-      signed_upload_url: signedData.signedUrl,
-      token: signedData.token,
+      signed_upload_url: rpcData.signed_upload_url || rpcData.signed_url || rpcData.url,
+      token: rpcData.token,
     };
   }
 
-  // 2. Direct fallback if RPC is unavailable in current local schema
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    throw new Error('Authentication required to upload files.');
-  }
-
-  const fileId = crypto.randomUUID();
-  const safeName = encodeURIComponent(name.replace(/[/\\?%*:|"<>]/g, '_'));
-  const storagePath = `${user.id}/${fileId}/${safeName}`;
-
-  // Insert initial row in user_files with upload_status = 'pending_upload'
-  const { error: insertError } = await supabase.from('user_files').insert({
-    id: fileId,
-    user_id: user.id,
-    folder_id: folder_id || null,
-    name,
-    storage_path: storagePath,
-    mime_type,
-    size_bytes,
-    upload_status: 'pending_upload',
-    index_status: isIndexableFile({ mime_type, name }) ? 'not_indexed' : 'unsupported',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  });
-
-  if (insertError) {
-    throw new Error(`Failed to initialize file record: ${insertError.message}`);
-  }
-
-  // Request signed upload URL from Supabase Storage 'user-files' bucket
+  // Generate signed upload URL from Supabase Storage 'user-files' bucket
   const { data: signedData, error: signedError } = await supabase.storage
     .from('user-files')
     .createSignedUploadUrl(storagePath);
 
   if (signedError || !signedData?.signedUrl) {
-    // Clean up pending row if pre-signing fails
     await supabase.from('user_files').delete().eq('id', fileId);
     throw new Error(`Failed to generate signed upload URL: ${signedError?.message || 'Unknown error'}`);
   }
@@ -401,6 +365,13 @@ export async function prepareUpload({ name, mime_type, size_bytes, folder_id = n
     signed_upload_url: signedData.signedUrl,
     token: signedData.token,
   };
+}
+
+/** An Error carrying a Supabase RPC error's message and code, so normalizeFileManagerError can map it. */
+function rpcErrorToError(rpcError, fallbackMessage) {
+  const err = new Error(rpcError?.message || fallbackMessage);
+  if (rpcError?.code) err.code = rpcError.code;
+  return err;
 }
 
 /**
@@ -480,37 +451,26 @@ export async function completeUpload({ file_id, sha256 }) {
     p_sha256: sha256,
   });
 
-  if (!rpcError && rpcData) {
-    return { success: true, file: rpcData };
+  // F414: only the server marks an upload complete, with the stored object's real size. A refusal (object_missing,
+  // quota_exceeded, file_too_large) is passed on; there is no direct "uploaded" update to fall back to.
+  if (rpcError || !rpcData) {
+    throw rpcErrorToError(rpcError, 'The upload could not be completed.');
   }
 
-  // Fallback update directly
-  const { data, error } = await supabase
-    .from('user_files')
-    .update({
-      upload_status: 'uploaded',
-      sha256,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', file_id)
-    .select()
-    .single();
-
-  if (error) {
-    throw new Error(`Failed to complete file upload: ${error.message}`);
-  }
-
-  return { success: true, file: data };
+  return { success: true, file: rpcData };
 }
 
 /**
  * Capability 3: Cleans up an unfinalized pending upload reservation from public.user_files.
  * Ensures aborted, cancelled, or failed uploads do not falsely occupy storage quota.
+ * F414: with the storage path, the uploaded object is removed too, so a completion the server refused (for example
+ * over quota) leaves nothing behind in the bucket.
  *
  * @param {string} fileId
+ * @param {string} [storagePath]
  * @returns {Promise<void>}
  */
-export async function cleanupPendingUpload(fileId) {
+export async function cleanupPendingUpload(fileId, storagePath) {
   if (!fileId) return;
   try {
     await supabase
@@ -520,6 +480,13 @@ export async function cleanupPendingUpload(fileId) {
       .eq('upload_status', 'pending_upload');
   } catch (_err) {
     // Best-effort reservation cleanup
+  }
+  if (storagePath) {
+    try {
+      await supabase.storage.from('user-files').remove([storagePath]);
+    } catch (_err) {
+      // Best-effort object cleanup
+    }
   }
 }
 
