@@ -120,10 +120,14 @@ describe('phone preview header', () => {
 
 describe('indexing pop-up colours', () => {
   const file = { id: 'f1', name: 'report.pdf', mime_type: 'application/pdf', size_bytes: 120000, page_count: 3 };
+  // The notice shows only while the indexing switch is off, so the switch is turned off for this render, whatever its
+  // default is, and put back.
+  const before = service.IS_INDEXING_BILLING_DEPLOYED;
+  service.setIndexingBillingDeployedForTesting(false);
   const html = renderToStaticMarkup(<IndexConfirmationModal file={file} isOpen onClose={() => {}} onConfirm={() => {}} />);
+  service.setIndexingBillingDeployedForTesting(before);
 
   it('draws the notice and the cost block with classes, and no fixed colour is left inline', () => {
-    expect(service.IS_INDEXING_BILLING_DEPLOYED).toBe(false);
     expect(html).toMatch(/class="fm-index-notice"/);
     expect(html).toMatch(/class="fm-index-cost is-ok"/);
     // A token's own fallback (`var(--line, #e4ddd4)`) is allowed; a bare hex or rgba() colour is not.
