@@ -118,6 +118,8 @@ export default function DriveBrowser({
   onDownloadFile,
   onIndexFile,
   onChatWithFile,
+  onFileDragStart,
+  onFileDragEnd,
   onRenameItem,
   onTrashItem,
   onRestoreItem,
@@ -554,6 +556,9 @@ export default function DriveBrowser({
                   key={`file-${file.id}`}
                   className={isSelected ? 'selected' : ''}
                   onClick={(e) => onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)}
+                  draggable={Boolean(onFileDragStart) && view !== 'trash'}
+                  onDragStart={onFileDragStart && view !== 'trash' ? (e) => onFileDragStart(e, file) : undefined}
+                  onDragEnd={onFileDragEnd}
                 >
                   <td style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                     <input
@@ -833,6 +838,9 @@ export default function DriveBrowser({
               className={`fm-grid-card ${isSelected ? 'selected' : ''}`}
               onClick={(e) => onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)}
               onDoubleClick={() => onPreviewFile(file)}
+              draggable={Boolean(onFileDragStart) && view !== 'trash'}
+              onDragStart={onFileDragStart && view !== 'trash' ? (e) => onFileDragStart(e, file) : undefined}
+              onDragEnd={onFileDragEnd}
             >
               <div className="fm-grid-card-head" onClick={(e) => e.stopPropagation()}>
                 <input
