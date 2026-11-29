@@ -43,6 +43,7 @@ Deno.test('every claim read and write is scoped by id AND session AND user', asy
           reported_by: null,
           kind: 'claim',
           status: 'pending',
+          topic: null,
         }, false),
       () =>
         store.finishCheck('U', 'S', 'C', {
@@ -101,6 +102,7 @@ Deno.test('results are saved and released only while the claim is pending', asyn
     reported_by: null,
     kind: 'claim',
     status: 'pending',
+    topic: null,
   }, false);
   assertEquals(has(f.calls, 'eq', 'status', 'needs_context'), true);
   assertEquals(has(f.calls, 'eq', 'shared', false), true, 'a private claim is updated only while it is private');
@@ -111,6 +113,7 @@ Deno.test('results are saved and released only while the claim is pending', asyn
     reported_by: null,
     kind: 'claim',
     status: 'pending',
+    topic: null,
   }, true);
   assertEquals(has(f.calls, 'eq', 'shared', true), true, 'a shared claim is updated only while it is shared');
 });
@@ -167,4 +170,66 @@ Deno.test('an error result is saved with its fail_reason, and every claim read s
     const cols = f.calls.find((c) => c[0] === 'select')![1] as string;
     assertEquals(cols.split(',').includes('fail_reason'), true);
   }
+});
+
+Deno.test('claims are read newest first by spoken_at and then by id, so the order is total', async () => {
+  const f = fakeDb({ data: [], error: null });
+  await postgrestStore(() => f.db as never).claims('U', 'S', 5);
+  const orders = f.calls.filter((c) => c[0] === 'order').map((c) => [c[1], (c[2] as { ascending: boolean }).ascending]);
+  assertEquals(orders, [['spoken_at', false], ['id', false]]);
+});
+
+Deno.test('every read and write that returns a claim selects the topic column', async () => {
+  const f = fakeDb({ data: [], error: null });
+  const store = postgrestStore(() => f.db as never);
+  const insert = {
+    session_id: 'S',
+    user_id: 'U',
+    video_id: 'V',
+    video_kind: 'live' as const,
+    position_s: null,
+    spoken_at: 't',
+    quote: 'q',
+    claim_en: 'c',
+    claimant: null,
+    reported_by: null,
+    kind: 'claim' as const,
+    status: 'pending' as const,
+    topic: 'A topic',
+  };
+  const result = {
+    status: 'checked' as const,
+    verdict: 'supported' as const,
+    reason: 'r',
+    sources: [],
+    checked_at: 't',
+    fail_reason: null,
+  };
+  const patch = {
+    claim_en: 'x',
+    claimant: null,
+    reported_by: null,
+    kind: 'claim' as const,
+    status: 'pending' as const,
+    topic: 'A topic',
+  };
+  const runs: [string, () => Promise<unknown>][] = [
+    ['claims', () => store.claims('U', 'S', 5)],
+    ['claim', () => store.claim('U', 'S', 'C')],
+    ['claimById', () => store.claimById('U', 'C')],
+    ['insertClaims', () => store.insertClaims([insert])],
+    ['updateHeld', () => store.updateHeld('U', 'S', 'C', patch, false)],
+    ['finishCheck', () => store.finishCheck('U', 'S', 'C', result)],
+  ];
+  for (const [name, run] of runs) {
+    f.calls.length = 0;
+    await run();
+    const cols = f.calls.find((c) => c[0] === 'select')![1] as string;
+    assertEquals(cols.split(',').includes('topic'), true, name);
+    assertEquals(cols.split(',').includes('position_s'), true, name);
+  }
+  // and the topic of a new claim is written, not dropped on the way in
+  f.calls.length = 0;
+  await store.insertClaims([insert]);
+  assertEquals(has(f.calls, 'insert', [insert]), true);
 });

@@ -7,7 +7,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import type { CheckResult, ClaimInsert, ClaimRow, ClaimStore, HeldPatch, SessionRow } from './types.ts';
 
 const CLAIM_COLUMNS =
-  'id,session_id,user_id,quote,claim_en,claimant,reported_by,kind,status,verdict,reason,sources,checked_at,fail_reason,spoken_at,supersedes,shared';
+  'id,session_id,user_id,quote,claim_en,claimant,reported_by,kind,status,verdict,reason,sources,checked_at,fail_reason,spoken_at,supersedes,shared,position_s,topic';
 const SESSION_COLUMNS = 'id,user_id,video_id,channel_id,video_kind';
 
 type Db = Pick<SupabaseClient, 'from'>;
@@ -33,7 +33,7 @@ export function postgrestStore(db: () => Db): ClaimStore {
     },
     async claims(userId, sessionId, limit) {
       const r = await claims().select(CLAIM_COLUMNS).eq('session_id', sessionId).eq('user_id', userId)
-        .order('spoken_at', { ascending: false }).limit(limit);
+        .order('spoken_at', { ascending: false }).order('id', { ascending: false }).limit(limit);
       return (must(r) as ClaimRow[] | null) ?? [];
     },
     async insertClaims(rows: ClaimInsert[]) {
