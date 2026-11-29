@@ -4,7 +4,45 @@
  * Uses Niyantran design tokens: --bg, --panel, --text, --muted, --line, --accent, --accent-soft, --font-ui, --font-mono
  */
 
-/* ─── 1. Shell (Full Screen / Overlay Layout) ─────────────────────────────── */
+/* ─── 1. Shell (a page in the terminal's work area) ───────────────────────── */
+/* F450: the file manager is a page in the shell's work area, under the site's header, as Live TV and the credits page
+   are (liveTv.css). It used to cover the whole window (fixed, z-index 9999), header and phone bars included, which
+   left a small × as the only way back. The desk stays mounted underneath, out of sight, so its AI panel keeps its
+   work. */
+.files-workbench-overlay {
+  grid-area: work;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg, #f8f5ef);
+}
+
+.files-workbench-overlay > .fm-shell {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.terminal:has(> .files-workbench-overlay) > .workspace {
+  display: none;
+}
+
+/* F450: the components mark their spinners with Tailwind's class name, which no stylesheet here defines, so they stood
+   still. The site's own `spin` keyframes (index.css) turn them. `.fm-spin` is the same for a spinner outside the
+   file manager's page: the AI panel's file picker (src/ai/FileManagerPickerModal.jsx). */
+.fm-shell .animate-spin,
+.fm-spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-shell .animate-spin,
+  .fm-spin {
+    animation: none;
+  }
+}
+
 .fm-shell {
   display: flex;
   flex-direction: column;
@@ -154,25 +192,33 @@
   background: var(--line, #e4ddd4);
 }
 
-.fm-btn-close {
+/* F450: the way back to the terminal, styled as the site header's own buttons (.logout-btn in index.css). */
+.fm-btn-back {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line, #ede5d9);
   border-radius: var(--radius, 8px);
-  border: 1px solid var(--line, #e4ddd4);
   background: var(--panel, #ffffff);
-  color: var(--muted, #6d675f);
+  color: var(--fg, #19191c);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
-.fm-btn-close:hover {
-  background: var(--bg, #f8f5f0);
-  color: var(--text, #3d3a36);
-  border-color: var(--muted, #6d675f);
+.fm-btn-back:hover {
+  background: var(--bg, #f8f5ef);
+}
+
+.fm-btn-back:focus-visible {
+  outline: 2px solid var(--accent, #123db5);
+  outline-offset: 2px;
 }
 
 /* ─── 3. Horizontal Navigation Tabs Bar ───────────────────────────────────── */
@@ -421,8 +467,8 @@
 }
 
 .fm-btn-upload-here:hover:not(:disabled) {
-  background: #012580;
-  border-color: #012580;
+  background: var(--accent-hover, #0e3094);
+  border-color: var(--accent-hover, #0e3094);
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(1, 46, 161, 0.25);
 }
@@ -779,8 +825,8 @@
 }
 
 .fm-btn-primary:hover:not(:disabled) {
-  background: #012580;
-  border-color: #012580;
+  background: var(--accent-hover, #0e3094);
+  border-color: var(--accent-hover, #0e3094);
   color: #ffffff;
 }
 
@@ -1126,7 +1172,8 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(2px);
-  z-index: 100;
+  /* F450: above the site header (200), the phone header (500) and bottom bar (900), now that they stay on screen. */
+  z-index: 1090;
   display: flex;
   justify-content: flex-end;
 }
@@ -1243,11 +1290,140 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(3px);
-  z-index: 110;
+  /* F450: above the site header and the phone's bars, as the drawer is. */
+  z-index: 1100;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
+}
+
+/* F450: the dialog panel of the indexing pop-up, Move, New Folder, Rename and Empty Trash. These used the class
+   without any rule for it, so their text and buttons sat on the blurred page with no surface. The panel follows
+   .fm-modal-box and the site's plan picker (upgrade.css): the panel token, a line border, a rounded card. */
+.fm-modal {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: 16px 20px 20px;
+  background: var(--panel, #ffffff);
+  color: var(--fg, #19191c);
+  border: 1px solid var(--line, #ede5d9);
+  border-radius: var(--radius-md, 12px);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(17, 18, 27, 0.14));
+  font-family: var(--font-ui, Inter, Arial, sans-serif);
+  animation: fm-modal-zoom 0.15s ease-out;
+}
+
+/* A panel with a head (indexing pop-up, Move) pads its own head, body and actions. */
+.fm-modal:has(> .fm-modal-head) {
+  padding: 0;
+}
+
+/* A plain title (New Folder, Rename, Empty Trash) gets room before the field under it. */
+.fm-modal > .fm-modal-title {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.fm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.fm-modal > .fm-modal-head ~ .fm-modal-actions {
+  margin-top: 0;
+}
+
+.fm-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong, #d5c8b8);
+  border-radius: var(--radius, 8px);
+  background: var(--bg, #f8f5ef);
+  color: var(--fg, #19191c);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.fm-input:focus {
+  border-color: var(--accent, #123db5);
+  box-shadow: var(--shadow-focus, 0 0 0 3px rgba(18, 61, 181, 0.22));
+  background: var(--panel, #ffffff);
+}
+
+/* F450: the indexing pop-up's notice, cost and short-of-credit blocks, in the site's status tokens (index.css) rather
+   than fixed amber, green and red, so they read in the dark theme too. The notice takes the warning pair the site's
+   own banners use (.banner.warn). Green is --live. Red is the --sb-alert-red primitive, mixed toward --fg for text:
+   --crit is red only in the light theme (in the dark one it is a dark background), so it cannot colour text there. */
+.fm-index-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius, 8px);
+  background: var(--warn-bg);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.fm-index-notice-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.fm-index-cost {
+  padding: 12px 14px;
+  border-radius: var(--radius, 8px);
+  border: 1px solid transparent;
+  margin-bottom: 16px;
+}
+
+.fm-index-cost.is-ok {
+  background: color-mix(in srgb, var(--live) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--live) 35%, transparent);
+}
+
+.fm-index-cost.is-ok .fm-index-cost-icon {
+  color: color-mix(in srgb, var(--live) 75%, var(--fg));
+}
+
+.fm-index-cost.is-short {
+  background: color-mix(in srgb, var(--sb-alert-red) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--sb-alert-red) 35%, transparent);
+}
+
+.fm-index-cost.is-short .fm-index-cost-icon {
+  color: color-mix(in srgb, var(--sb-alert-red) 60%, var(--fg));
+}
+
+.fm-index-short {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--sb-alert-red) 25%, transparent);
+}
+
+.fm-index-short-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--sb-alert-red) 60%, var(--fg));
 }
 
 .fm-modal-box {
@@ -1284,6 +1460,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* F450: the preview's header. On a desktop it is one row, as before: the name group takes what the buttons leave and
+   ends the name with an ellipsis. The phone layout is with the other phone rules (section 7). */
+.fm-preview-head-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.fm-preview-head-name > svg {
+  flex-shrink: 0;
+}
+
+.fm-preview-head-size {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.fm-preview-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .fm-modal-body {
@@ -1327,7 +1530,8 @@
 .fm-dropzone-active {
   position: absolute;
   inset: 0;
-  background: rgba(1, 46, 161, 0.08);
+  /* F450: near-opaque, so the list underneath no longer runs through the "Drop files here" text. */
+  background: color-mix(in srgb, var(--accent-soft, #e8eef8) 94%, transparent);
   border: 2px dashed var(--accent, #012ea1);
   border-radius: 8px;
   z-index: 40;
@@ -1372,7 +1576,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  background: var(--panel-head, #faf8f5);
+  /* F450: --panel-head is no site token, so the head stayed near-white in the dark theme. */
+  background: var(--bg, #f8f5ef);
   border-bottom: 1px solid var(--line, #e4ddd4);
   user-select: none;
 }
@@ -1399,7 +1604,11 @@
   gap: 6px;
 }
 
-.fm-queue-btn {
+/* F450: the panel's markup uses .fm-queue-btn-icon, .fm-queue-btn-action, .fm-queue-item-content and the
+   .fm-queue-progress-* names; this sheet styled other names, so those buttons drew as bare browser buttons and the
+   progress bar did not draw. Each rule now names both. */
+.fm-queue-btn,
+.fm-queue-btn-icon {
   background: transparent;
   border: 1px solid transparent;
   color: var(--muted, #666);
@@ -1412,7 +1621,8 @@
   transition: background 0.15s, color 0.15s;
 }
 
-.fm-queue-btn:hover {
+.fm-queue-btn:hover,
+.fm-queue-btn-icon:hover {
   background: var(--line, #e4ddd4);
   color: var(--fg, #1a1918);
 }
@@ -1442,12 +1652,14 @@
   flex-shrink: 0;
 }
 
-.fm-queue-item-details {
+.fm-queue-item-details,
+.fm-queue-item-content {
   flex: 1;
   min-width: 0;
 }
 
-.fm-queue-item-top {
+.fm-queue-item-top,
+.fm-queue-item-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1456,6 +1668,7 @@
 }
 
 .fm-queue-item-name {
+  min-width: 0;
   font-size: 13px;
   font-weight: 500;
   color: var(--fg, #1a1918);
@@ -1470,13 +1683,15 @@
   flex-shrink: 0;
 }
 
-.fm-queue-item-progress {
+.fm-queue-item-progress,
+.fm-queue-progress-wrap {
   width: 100%;
   margin-top: 4px;
   margin-bottom: 4px;
 }
 
-.fm-progress-bar-bg {
+.fm-progress-bar-bg,
+.fm-queue-progress-bar {
   width: 100%;
   height: 4px;
   background: var(--line, #e4ddd4);
@@ -1484,7 +1699,8 @@
   overflow: hidden;
 }
 
-.fm-progress-bar-fill {
+.fm-progress-bar-fill,
+.fm-queue-progress-fill {
   height: 100%;
   background: var(--accent, #012ea1);
   transition: width 0.15s ease-out;
@@ -1513,7 +1729,8 @@
   flex-shrink: 0;
 }
 
-.fm-queue-action-btn {
+.fm-queue-action-btn,
+.fm-queue-btn-action {
   background: transparent;
   border: none;
   padding: 4px;
@@ -1526,9 +1743,58 @@
   transition: background 0.15s, color 0.15s;
 }
 
-.fm-queue-action-btn:hover {
+.fm-queue-action-btn:hover,
+.fm-queue-btn-action:hover {
   background: var(--line, #e4ddd4);
   color: var(--fg, #1a1918);
+}
+
+.fm-queue-item-title-row {
+  justify-content: flex-start;
+}
+
+.fm-queue-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fm-queue-progress-bar {
+  flex: 1;
+}
+
+.fm-queue-percent,
+.fm-queue-status-text {
+  font-size: 11px;
+  color: var(--muted, #6b686e);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-queue-status-text {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fm-queue-status-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-queue-status-text.failed {
+  color: #dc2626;
+}
+
+.fm-queue-pill-renamed {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: var(--radius-full, 9999px);
+  background: var(--accent-soft, #e8eef8);
+  color: var(--accent, #123db5);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 /* ─── Trash Banner (Legacy support) ───────────────────────────────────────── */
@@ -1956,6 +2222,20 @@
 }
 
 @media (max-width: 768px) {
+  /* F450: the phone's bottom bar (mobileNav.css, 56 px, z-index 900) now stays on screen; the upload queue sits
+     above it rather than under it. */
+  .fm-upload-queue-panel {
+    right: 12px;
+    bottom: calc(56px + var(--sab, 0px) + 12px);
+    max-width: calc(100vw - 24px);
+  }
+
+  /* F450: the AI button in the bottom bar opens the chat full screen over the work area (mobileNav.css); the file
+     manager steps aside for it and is back when the chat is dismissed. */
+  .terminal.ai-open > .files-workbench-overlay {
+    display: none;
+  }
+
   .fm-modal-backdrop {
     padding: 8px !important;
   }
@@ -1965,6 +2245,28 @@
   }
   .fm-preview-frame {
     height: 60dvh !important;
+  }
+
+  /* F450: at 390 px the buttons left the file name one letter. The header wraps: the name (ellipsised) and the close
+     button share the first row, Ask AI and Download split the second. */
+  .fm-preview-head {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .fm-preview-head-actions {
+    display: contents;
+  }
+  .fm-preview-head-name {
+    flex: 1 1 calc(100% - 56px);
+  }
+  .fm-preview-head-close {
+    order: 1;
+    flex: none;
+  }
+  .fm-preview-head-btn {
+    order: 2;
+    flex: 1 1 0;
+    justify-content: center;
   }
   .fm-preview-grid-wrap {
     max-height: 52dvh !important;

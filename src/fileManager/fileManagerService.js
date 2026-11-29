@@ -14,6 +14,7 @@ import { sessionUser, subscribeLocalIdentity } from '../lib/userStore.js';
 import {
   MAX_FILE_SIZE_BYTES,
   STORAGE_TIER_QUOTA_BYTES,
+  INDEXABLE_TYPES_LABEL,
   isPdfMimeType,
 } from '../types/fileManager.ts';
 
@@ -129,6 +130,24 @@ export function formatBytes(bytes) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
+const UPLOADABLE_TYPES_SENTENCE = `The file manager takes files AI can read: ${INDEXABLE_TYPES_LABEL}.`;
+const MAX_NAMED_UNSUPPORTED = 5;
+
+/**
+  * F453: the one notice shown when files of other types are left out of an upload. It names them (the first five, then
+ * a count) and says what is taken.
+ *
+ * @param {string[]} names
+ * @returns {string}
+ */
+export function unsupportedUploadMessage(names = []) {
+  const count = names.length;
+  const shown = names.slice(0, MAX_NAMED_UNSUPPORTED).join(', ');
+  const more = count > MAX_NAMED_UNSUPPORTED ? ` and ${count - MAX_NAMED_UNSUPPORTED} more` : '';
+  const head = count === 1 ? '1 file was not uploaded' : `${count} files were not uploaded`;
+  return `${head}: ${shown}${more}. ${UPLOADABLE_TYPES_SENTENCE}`;
+}
+
 /**
  * Normalizes raw backend or transport errors into user-friendly messages (Phase 5).
  *
@@ -141,6 +160,12 @@ export function normalizeFileManagerError(err) {
   const code = (err && typeof err === 'object' && err.code) ? String(err.code) : '';
   const details = (err && typeof err === 'object' && err.details) ? String(err.details) : '';
   const combined = `${msg} ${code} ${details}`.toLowerCase();
+
+  // F453: user_file_prepare_upload refuses a name AI cannot read (SQLSTATE 22023, `unsupported_file_type: ...`). Checked
+  // first: 22023 below otherwise reads as "too large", and the refused name could hold any other keyword.
+  if (combined.includes('unsupported_file_type')) {
+    return `This file was not uploaded. ${UPLOADABLE_TYPES_SENTENCE}`;
+  }
 
   // Credits exhausted
   if (
