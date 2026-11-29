@@ -89,9 +89,10 @@ a reading, not a measurement. The gate's raw replies are outside the repository,
 - **Carrying it forward on a text turn.** When the topic is not empty the server itself writes it into the ledger it
   returns, as the entry "current topic", so the next turn sees it whether or not the model recorded it.
 - **Carrying it forward on a range turn (a shared session).** A range turn ignores the browser's ledger and seed by
-  design. The server seeds the ledger for the call with the topic of the newest saved shared claim of the session
-  that has one. A turn that saves no claim leaves no topic behind on this path. Which claim is newest follows
-  `spoken_at`, which the browser sends; the topic itself is always the server's.
+  design. The server seeds the ledger for the call from its own rows: the saved shared claim with a topic that sits
+  nearest before this turn in the video, by the position the server holds. A turn that saves no claim leaves no
+  topic behind on this path. The seed does not follow `spoken_at`, which the browser sends: a far-future value
+  would otherwise make one turn's topic the seed for the rest of the session (security review, 2026-11-30).
 - A held claim that a later turn resolves takes that turn's topic, or keeps its own when the turn has none.
 
 ### D2. Self-contained check
@@ -102,9 +103,11 @@ and offers it again).
 
 ### D3. Extraction sees what it has already extracted
 
-The user message gains `<already_extracted>`: the 12 newest saved claims of the session, each clipped to 240
-characters. It lists original claims only (not re-check rows), of any status except `needs_context` (held claims are
-listed separately, as today), shared claims for a range turn and private ones for a text turn. The prompt says not
+The user message gains `<already_extracted>`: the 12 newest saved claims of the session from earlier turns, each
+clipped to 240 characters. It lists original claims only (not re-check rows), of any status except `needs_context`
+(held claims are listed separately, as today), shared claims for a range turn and private ones for a text turn.
+Claims saved from this same turn are left out: when the browser retries a turn whose answer was lost, the function
+must get those claims back from the model to return them (code review, 2026-11-30). The prompt says not
 to return the same fact again in other words. It is data inside a tag, like the rest of the message.
 
 ### D4. The checker receives the topic
@@ -246,7 +249,7 @@ Limits of the gate:
 
 - `supabase/functions/factcheck/`: `prompts.ts`, `extract.ts`, `check.ts` (the topic argument and one comment),
   `store.ts`, `types.ts`, `testkit.ts`, and the tests `prompts_test.ts`, `extract_test.ts`, `check_test.ts`,
-  `recheck_test.ts`, with `__fixtures__/`.
+  `recheck_test.ts`, `store_test.ts`, `share_test.ts`, with `__fixtures__/`.
 - `supabase/migrations/20261130090000_factcheck_claim_topic.sql`, `supabase/tests/factcheck_claim_topic.sql`,
   `supabase/tests/run.sh` (one entry).
 - `src/shell/factcheck/timeline.js`, `claimPdf.js`, `claimExport.js` and their tests.
@@ -257,7 +260,8 @@ Limits of the gate:
 - No change to the browser's session code, the panel, `PastSessions`, `LiveTvPage.jsx` or the controller (pull
   request 277 is changing several of those).
 - No new label, no change to verdict rules, no second model call, no change of model.
-- The topic is not shown to users and is not returned by any response.
+- The topic is not shown to users. It is returned only inside the extraction ledger, to the session's owner, which
+  the browser stores and sends back and never displays; no other response carries it.
 - No sharing for pasted links, no reuse of results.
 - No flag: the previous function version is the rollback.
 
@@ -279,7 +283,10 @@ Limits of the gate:
   gate's reading of every topic, and by the topic being in the claim row for review.
 - **An injected topic lasts longer than an injected claim.** Speech can steer the topic, and the topic now carries
   forward to later claims, on a shared session through the stored seed. It cannot start a new line in the check
-  prompt (new lines become spaces) or close a tag (`<` and `>` are removed). The security review reads this path.
+  prompt (control characters are removed) or close a tag (`<` and `>` are removed), and the seed follows the video
+  position the server holds, so the browser cannot choose which turn's topic lasts. The security review (2026-11-30)
+  found no critical or high issue; what remains is that one wrong or spoken topic shapes the wording of later claims
+  until the subject changes, which D7 accepts.
 - **The topic may steer the checker towards the programme's own coverage.** Seen here (70 of 75 Supported). The
   second gate reports how often a verdict that becomes Supported rests only on the programme itself; that number
   goes to the owner with F446 and is not a pass rule.

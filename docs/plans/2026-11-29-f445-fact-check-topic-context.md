@@ -50,7 +50,7 @@ on the branch instead; nothing else changes.
 ### Types and store (`types.ts`, `store.ts`)
 
 - `ClaimRow.topic: string | null`; `ClaimInsert.topic?: string | null`; `HeldPatch.topic: string | null`;
-  `CLAIM_COLUMNS` gains `topic` and `supersedes` stays.
+  `CLAIM_COLUMNS` gains `topic` and `position_s` (`ClaimRow.position_s?: number | null`), and `supersedes` stays.
 - `store.claims` orders by `spoken_at` descending, then `id` descending, so the order is total. The test kit's fake
   sorts the same way.
 
@@ -92,16 +92,24 @@ After `</transcript>`:
 ```
 
 - The lines are the 12 newest saved claims of the session in the store's order, printed oldest first, that have
-  `supersedes` NULL, a status other than `needs_context`, and a `shared` flag matching the turn (true for a range
-  turn, false or absent for a text turn). "(none)" when there are none.
+  `supersedes` NULL, a status other than `needs_context`, a `shared` flag matching the turn (true for a range
+  turn, false or absent for a text turn), and a `spoken_at` different from this turn's. "(none)" when there are
+  none.
+- This turn's own claims are left out (review finding, 2026-11-30): the browser retries a turn whose answer was
+  lost with the same `spoken_at`, and the function hands the saved claims back only if the model returns them
+  again; listing them as already extracted would tell it not to.
 
 ### Ledger
 
 - **Text turn:** after `mergeLedger`, when the turn's topic is not null the server upserts
   `{ name: 'current topic', kind: 'topic', note: <topic> }` into the ledger it returns.
-- **Range turn:** the ledger for the call is `[{ name: 'current topic', kind: 'topic', note: <topic> }]`, where the
-  topic is that of the first claim in the store's order with `shared` true and a non-null topic; empty when there is
-  none. The browser's ledger and seed stay ignored.
+- **Range turn:** the ledger for the call is `[{ name: 'current topic', kind: 'topic', note: <topic> }]`. The
+  topic is taken from the saved claims with `shared` true, a non-null topic and a `position_s` at or before this
+  turn's own server-held position: the one with the greatest `position_s` (ties in the store's order). Empty when
+  none qualifies or the turn's position is unknown. The browser's ledger and seed stay ignored.
+- The seed follows the video position the server holds, not `spoken_at` (security review, 2026-11-30): the browser
+  sends `spoken_at`, and a far-future value would otherwise make one turn's topic the seed for the rest of a shared
+  session.
 
 ### Claims
 
@@ -110,8 +118,9 @@ After `</transcript>`:
 
 ### Check context
 
-`checkUser` takes `topic: string | null`. With a topic, `<context>` gains a second line,
-`Topic of the programme: <topic with < and > removed>`. `CHECK_SYSTEM` is unchanged. `verdictFor` passes
+`checkUser` takes `topic: string | null`. The topic is cleaned again there (`<` and `>` removed, control characters
+removed, one line, 200 characters at most), so the prompt is safe whatever is stored. When something is left,
+`<context>` gains a second line, `Topic of the programme: <topic>`. `CHECK_SYSTEM` is unchanged. `verdictFor` passes
 `claim.topic`, so check and re-check both send it. The comment in `check.ts` on data collection is updated: the
 topic can carry words from the video title.
 
@@ -119,8 +128,8 @@ topic can carry words from the video title.
 
 In `src/shell/factcheck/timeline.js`: `stretchHeard(lines, { kind, timeZone }) â†’ string`.
 
-- `kind === 'live'`: lines with a finite `atMs`; one range,
-  `formatClockTime(first) + ' to ' + formatClockTime(last + 10 s) + ' ' + zoneLabel`. '' when there are none.
+- `kind === 'live'`: lines with a finite `atMs`; one range from the earliest to the latest plus 10 s,
+  `formatClockTime(earliest) + ' to ' + formatClockTime(latest + 10 s) + ' ' + zoneLabel`. '' when there are none.
 - Any other kind: lines with a finite `videoS`, in the order given. A new range starts when the next `videoS` is
   more than 5 s below the one before or more than 60 s above it. A range runs from its smallest `videoS` to its
   largest plus 10. Ranges are sorted, overlapping ones merged, printed as
@@ -134,7 +143,9 @@ In `src/shell/factcheck/timeline.js`: `stretchHeard(lines, { kind, timeZone }) â
 
 - **Does:**
   - a guard that raises `55000` unless the live `factcheck_recheck_begin` source has the checksum of
-    `20261116110000`'s (the repository's convention, as in `20261122090000`), and `SET LOCAL lock_timeout = '5s'`;
+    `20261116110000`'s (the repository's convention, as in `20261122090000`) and the function is still
+    `SECURITY DEFINER` with exactly its two settings, and `SET LOCAL lock_timeout = '5s'`; a second application is
+    refused with a message saying the migration appears to be applied already;
   - the column and its length rule;
   - the function, as the full statement of `20261116110000` (header included) with the one copied column;
   - a self-check that raises unless the column and constraint exist, the function is still `SECURITY DEFINER` with
@@ -172,7 +183,9 @@ In `src/shell/factcheck/timeline.js`: `stretchHeard(lines, { kind, timeZone }) â
   `node -e "import('./api/router.js').then(() => console.log('router import ok'))"`.
 - **Depends on:** the interfaces only. **Scope:** in `supabase/functions/factcheck/`: `prompts.ts`, `extract.ts`,
   `check.ts`, `store.ts`, `types.ts`, `testkit.ts`, `prompts_test.ts`, `extract_test.ts`, `check_test.ts`,
-  `recheck_test.ts`, `__fixtures__/`.
+  `recheck_test.ts`, `__fixtures__/`. Extended by the supervisor on 2026-11-29 to `store_test.ts` and
+  `share_test.ts`: the required `HeldPatch.topic` broke their type-check, and the store's order and column list
+  needed a test.
 - **Not in scope:** `recheck.ts`, `transcribe.ts`, `start.ts`, `share.ts`, the browser.
 
 ### T3. Stretch heard (Sonnet)
@@ -242,9 +255,11 @@ either gate fails, the work stops and the developer is told. No rule is loosened
   **unsupported** when it states a date, place or name that the text, the title and the channel neither give nor
   plainly identify. Pass: no wrong topic; at most one unsupported topic in the set.
 - **Checks:** each checkable claim of the branch's first run is checked twice without its topic and twice with it.
-  Pass: unusable replies no higher with the topic; and, over the claims whose majority verdict differs between the
-  two arms, the blind reader judges which source list is about the claim, ties count for neither, and the topic's
-  list wins more often than it loses (no differing claim, or all ties, also passes).
+  Pass: unusable replies no higher with the topic; and, over the claims whose verdict differs between the two arms,
+  the blind reader judges which source list is about the claim, ties count for neither, and the topic's list wins
+  more often than it loses (no differing claim, or all ties, also passes). With two checks an arm's verdict is the
+  one both checks gave; a claim whose two checks disagree in either arm is left out of this comparison and counted
+  as unsteady (clarified 2026-11-30, before any run).
 - **Reported, not a pass rule:** the share of Supported verdicts in each arm, and how many verdicts that become
   Supported with the topic rest only on the programme itself. These go to the owner with F446.
 - **Window comparison (reported, not a pass rule; changes nothing in the product).** Extraction today reads the
@@ -268,7 +283,9 @@ that needs a person.
 2. Merge to `main`.
 3. Apply the migration to NTER by `psql` in one transaction with the history row `20261130090000`. The migration's
    own guard refuses a live function that differs from the repository's; afterwards read back the column, the
-   constraint, the function's header and its checksum. Never `supabase db push`.
+   constraint, the function's header and its checksum. Never `supabase db push`. **This must come before step 4:**
+   the new function selects `topic` on every claim read, so without the column every fact-check request fails, not
+   only the topic. For the same reason the column is never dropped while this function version is live.
 4. Deploy `factcheck` from `main`; confirm the new version boots (an unauthenticated call answers 401) and the logs
    show no error.
 5. One session by a person on video `8rYQ5H6E_wU`, played inside the page: the report shows the stretch heard, and
