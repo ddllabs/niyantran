@@ -7513,6 +7513,19 @@ tr.close-soon { color: #6d675f; }
   white-space: nowrap;
 }
 .ai-v2-file-cover.full { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+/* F431: an attached private file that is not indexed offers to index it, under its note. */
+.ai-v2-file-index {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #1d4ed8;
+  font: 600 12px/1.3 var(--font-ui);
+  cursor: pointer;
+}
+.ai-v2-file-index:disabled { opacity: 0.5; cursor: default; }
 /* A module is not a record: amber, and a grid icon rather than a page. */
 .ai-v2-file-cover.module { border-color: #fde68a; background: #fffbeb; color: #b45309; }
 .ai-v2-files li.module svg { color: #b45309; }

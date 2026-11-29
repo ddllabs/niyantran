@@ -2,8 +2,15 @@ import { FileText, Layers, X } from 'lucide-react';
 import { isModuleAttachment } from '../lib/aiDrop.js';
 import CorpusCapability from '../shell/CorpusCapability.jsx';
 import { fileMessage } from '../lib/fileText.js';
+import { indexEstimateCredits } from '../fileManager/fileManagerService.js';
 
-export default function AttachmentTray({ attachments, indexedKeys, locked, onRemove, lang }) {
+const INDEXING = /^indexing_(queued|extracting|chunking)$/;
+
+/**
+ * F431: `privateStatus` maps a private file's id to its index state (fileManagerService.fetchFileReadiness). The AI
+ * reads a private file only once it is indexed, so an unindexed one says so and offers to index it.
+ */
+export default function AttachmentTray({ attachments, indexedKeys, locked, onRemove, lang, privateStatus, onIndexFile }) {
   const hi = lang === 'hi';
   if (!attachments.length) return null;
   const file = a => {
@@ -12,7 +19,13 @@ export default function AttachmentTray({ attachments, indexedKeys, locked, onRem
     const title = subject || a.title;
     // F178: why a file was not sent, and what was cut, in text a touch reader can read (not only a tooltip).
     const notSent = a.kind === 'file' && a.error ? fileMessage(a.error, lang) : '';
-    const note = a.note ? fileMessage(a.note, lang) : '';
+    const ready = a.kind === 'private_file' ? privateStatus?.[a.file_id] : null;
+    const unread = Boolean(ready) && ready.index_status !== 'indexed';
+    const indexing = unread && INDEXING.test(ready.index_status || '');
+    const note = a.note ? fileMessage(a.note, lang)
+      : indexing ? (hi ? 'इंडेक्स हो रही है — पूरी होने पर AI इसे पढ़ सकेगा।' : 'Indexing — the AI can read it once this finishes.')
+      : unread ? (hi ? 'अभी पढ़ी नहीं जा सकती — इंडेक्स होने तक AI केवल इसका नाम देखता है।' : 'Not readable yet — the AI sees only its name until it is indexed.')
+      : '';
     const name = <span title={title}>{title}</span>;
     const messageId = `ai-file-msg-${a.id}`;
     return <li key={a.id} className={module ? 'module' : undefined}>
@@ -21,6 +34,11 @@ export default function AttachmentTray({ attachments, indexedKeys, locked, onRem
         ? <div className="ai-v2-file-main">
           {name}
           <small id={messageId} role="note" className={notSent ? 'ai-v2-file-msg not-sent' : 'ai-v2-file-msg'}>{notSent}{notSent && note ? ' ' : ''}{note}</small>
+          {unread && !indexing && onIndexFile ? (
+            <button type="button" className="ai-v2-file-index" disabled={locked} onClick={() => onIndexFile(a.file_id)}>
+              {hi ? `AI के लिए इंडेक्स करें (लगभग ${indexEstimateCredits(ready)} क्रेडिट)` : `Index for AI (about ${indexEstimateCredits(ready)} credits)`}
+            </button>
+          ) : null}
         </div>
         : name}
       {a.kind === 'file' && a.error ? <em className="ai-v2-file-cover not-sent">{hi ? 'नहीं भेजा' : 'Not sent'}</em> : null}

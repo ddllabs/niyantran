@@ -25,8 +25,10 @@ import {
   Building2,
   AlertCircle,
   Filter,
+  MessageSquarePlus,
 } from 'lucide-react';
 import './fileManager.css';
+import { FM_FILES_DND } from './fileManagerService.js';
 import { useFileManager } from './useFileManager.js';
 import StorageUsageGauge from './StorageUsageGauge.jsx';
 import DriveBreadcrumbs from './DriveBreadcrumbs.jsx';
@@ -115,6 +117,7 @@ export default function FileManagerShell({ onClose } = {}) {
     handleDownload,
     handleBulkDownload,
     handleChatWithFile,
+    handleChatWithFiles,
   } = useFileManager();
 
   const fileInputRef = useRef(null);
@@ -124,6 +127,30 @@ export default function FileManagerShell({ onClose } = {}) {
   const [indexConfirmTarget, setIndexConfirmTarget] = useState(null);
   const [isBulkIndexConfirmOpen, setIsBulkIndexConfirmOpen] = useState(false);
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
+
+  // F431: files dragged out of the list start a chat with them. The file manager covers the chat panel, so while files
+  // are dragged an "Ask AI" target shows on the right edge, where the panel sits; dropping there opens a new chat
+  // scoped to them. A dragged selected file carries the whole selection.
+  const [draggedFiles, setDraggedFiles] = useState(null);
+  const [aiDropOver, setAiDropOver] = useState(false);
+  const handleFileDragStart = (e, file) => {
+    const chosen = selectedFileIds.includes(file.id) ? files.filter((f) => selectedFileIds.includes(f.id)) : [file];
+    setDraggedFiles(chosen);
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData(FM_FILES_DND, JSON.stringify(chosen.map((f) => f.id)));
+    e.dataTransfer.setData('text/plain', chosen.map((f) => f.name).join(', '));
+  };
+  const handleFileDragEnd = () => {
+    setDraggedFiles(null);
+    setAiDropOver(false);
+  };
+  const handleAiDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const chosen = draggedFiles;
+    handleFileDragEnd();
+    if (chosen?.length) handleChatWithFiles(chosen);
+  };
 
   // Drag and Drop files onto workspace
   const handleDragEnter = (e) => {
@@ -506,6 +533,8 @@ export default function FileManagerShell({ onClose } = {}) {
           onDownloadFile={handleDownload}
           onIndexFile={(f) => setIndexConfirmTarget(f)}
           onChatWithFile={handleChatWithFile}
+          onFileDragStart={handleFileDragStart}
+          onFileDragEnd={handleFileDragEnd}
           onRenameItem={openRenameModal}
           onTrashItem={(item, kind) => handleSoftDelete([item.id], kind)}
           onRestoreItem={(item, kind) => handleRestore([item.id], kind)}
@@ -514,12 +543,34 @@ export default function FileManagerShell({ onClose } = {}) {
         />
       </main>
 
+      {/* F431: while files are dragged, the target that starts a chat with them, where the AI panel sits. */}
+      {draggedFiles?.length ? (
+        <div
+          className={`fm-ai-drop${aiDropOver ? ' over' : ''}`}
+          role="region"
+          aria-label="Drop to ask AI about these files"
+          data-testid="fm-ai-drop"
+          onDragEnter={(e) => { e.preventDefault(); setAiDropOver(true); }}
+          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setAiDropOver(false); }}
+          onDrop={handleAiDrop}
+        >
+          <MessageSquarePlus size={22} aria-hidden="true" />
+          <strong>Drop to ask AI</strong>
+          <span>
+            A new chat about {draggedFiles.length === 1 ? draggedFiles[0].name : `${draggedFiles.length} files`}
+          </span>
+        </div>
+      ) : null}
+
       {/* ─── Floating Multi-Selection Action Bar ─────────────────────────────── */}
       <DriveBulkBar
         selectedCount={selectedCount}
         totalSizeBytes={totalSelectedSizeBytes}
         view={view}
         hasPdfFiles={hasSelectedPdf}
+        selectedFileCount={selectedFileIds.length}
+        onChatWithFiles={() => handleChatWithFiles(files.filter((f) => selectedFileIds.includes(f.id)))}
         onIndex={() => setIsBulkIndexConfirmOpen(true)}
         onMove={() => setIsMoveModalOpen(true)}
         onDownload={handleBulkDownload}

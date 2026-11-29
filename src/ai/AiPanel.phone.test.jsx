@@ -52,3 +52,13 @@ it('desktop: the header actions, the Focus row and the composer model are as bef
   expect(html.indexOf('class="ai-v2-focus"')).toBeLessThan(tools);
   expect(html.slice(tools)).toContain('ai-v2-model-btn');
 });
+
+// F431: a seed's private files, one (Ask AI) or several (New chat with selected, or a drop on Ask AI).
+import { seedPrivateFiles } from './AiPanel.jsx';
+it('seedPrivateFiles maps one file or several to private-file attachments', () => {
+  const a = { id: 'a', name: 'a.pdf', mime_type: 'application/pdf', size_bytes: 1 };
+  const b = { id: 'b', name: 'b.docx', mime_type: 'x', size_bytes: 2 };
+  expect(seedPrivateFiles({ file: a })).toEqual([{ kind: 'private_file', file_id: 'a', title: 'a.pdf', mime_type: 'application/pdf', size_bytes: 1 }]);
+  expect(seedPrivateFiles({ files: [a, b, null, {}] }).map((x) => x.file_id)).toEqual(['a', 'b']);
+  expect(seedPrivateFiles({ row: {} })).toEqual([]);
+});

@@ -7,6 +7,7 @@
  */
 
 import {
+  MessageSquarePlus,
   Sparkles,
   FolderInput,
   Download,
@@ -25,6 +26,8 @@ import { formatBytes } from './fileManagerService.js';
  *   hasPdfFiles?: boolean,
  *   busy?: boolean,
  *   onIndex: () => void,
+ *   onChatWithFiles?: () => void,
+ *   selectedFileCount?: number,
  *   onMove: () => void,
  *   onDownload: () => void,
  *   onTrash: () => void,
@@ -40,6 +43,8 @@ export default function DriveBulkBar({
   hasPdfFiles = false,
   busy = false,
   onIndex,
+  onChatWithFiles,
+  selectedFileCount = 0,
   onMove,
   onDownload,
   onTrash,
@@ -88,6 +93,19 @@ export default function DriveBulkBar({
         </>
       ) : (
         <>
+          {onChatWithFiles && selectedFileCount > 0 ? (
+            <button
+              type="button"
+              className="fm-btn fm-btn-primary"
+              onClick={onChatWithFiles}
+              disabled={busy}
+              title="Start a new AI chat scoped to the selected files"
+            >
+              <MessageSquarePlus size={14} />
+              <span>New chat with selected</span>
+            </button>
+          ) : null}
+
           {hasPdfFiles && (
             <button
               type="button"
