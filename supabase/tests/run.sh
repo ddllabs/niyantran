@@ -359,6 +359,12 @@ chain() {
     factcheck_claim_topic)
       chain factcheck_lines
       FILES+=("$(as_non_superuser 20261130090000_factcheck_claim_topic.sql)") ;;
+    # F480: a fact-check session that runs until the user stops it. The claim-topic chain (the whole fact-check chain, the
+    # 20 and 30 minute lengths included), then the open-ended migration, as a non-superuser. The vacuity check drops the
+    # last: factcheck_start has no p_open_ended and the first assertion fails.
+    factcheck_open_ended)
+      chain factcheck_claim_topic
+      FILES+=("$(as_non_superuser 20261201090000_factcheck_open_ended.sql)") ;;
     persona_global)
       chain persona_prompts
       FILES+=("$(as_non_superuser 20261027192031_persona_global_rollout.sql)") ;;

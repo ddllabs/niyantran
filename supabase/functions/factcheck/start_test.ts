@@ -192,3 +192,97 @@ Deno.test('the refusal text names every length, for a bad request and for the SQ
   assertEquals(got.error, text);
   assertEquals(got.reason, 'bad_minutes');
 });
+
+// F480: a session that runs until the user stops it.
+const OPEN_ANSWER = {
+  ok: true,
+  session_id: SESSION,
+  credits_per_minute: 500,
+  credits_held: 2500,
+  ends_at: '2026-11-16T10:05:00Z',
+  open_ended: true,
+  minutes_bought: 5,
+  block_minutes: 5,
+  max_minutes: 180,
+};
+
+Deno.test('F480: open_ended true without minutes starts an open-ended session with p_open_ended and no minutes', async () => {
+  const h = harness();
+  h.rpcResult.factcheck_start = { data: OPEN_ANSWER, error: null };
+  const { minutes: _omit, ...without } = body({ open_ended: true });
+  const res = await handleFactcheck(jsonRequest(without), h.deps);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), {
+    session_id: SESSION,
+    credits_per_minute: 500,
+    credits_held: 2500,
+    ends_at: '2026-11-16T10:05:00Z',
+    open_ended: true,
+    minutes_bought: 5,
+    block_minutes: 5,
+    max_minutes: 180,
+  });
+  assertEquals(h.rpcCalls, [{
+    name: 'factcheck_start',
+    args: {
+      p_user: USER,
+      p_video_id: 'RJfqzUWZ0Bw',
+      p_channel_id: 'aaj-tak',
+      p_video_kind: 'live',
+      p_start_position_s: null,
+      p_minutes: null,
+      p_is_admin: true,
+      p_expected_cpm: null,
+      p_open_ended: true,
+    },
+  }]);
+});
+
+Deno.test('F480: a fixed start sends no p_open_ended and passes the new answer fields through when SQL gives them', async () => {
+  const h = harness();
+  h.rpcResult.factcheck_start = {
+    data: { ...OPEN_ANSWER, open_ended: false, minutes_bought: 10, credits_held: 5000 },
+    error: null,
+  };
+  const res = await handleFactcheck(jsonRequest(body({ open_ended: false })), h.deps);
+  assertEquals(res.status, 200);
+  const got = await res.json();
+  assertEquals([got.open_ended, got.minutes_bought, got.block_minutes, got.max_minutes], [false, 10, 5, 180]);
+  assertEquals('p_open_ended' in h.rpcCalls[0].args, false);
+  assertEquals(h.rpcCalls[0].args.p_minutes, 10);
+});
+
+Deno.test('F480: both, neither, or a non-boolean open_ended is a 400 bad_minutes that never reaches the database', async () => {
+  const { minutes: _omit, ...noMinutes } = body();
+  const bad: Record<string, unknown>[] = [
+    body({ open_ended: true }),
+    body({ open_ended: true, minutes: 5 }),
+    body({ open_ended: true, minutes: null }),
+    noMinutes,
+    { ...noMinutes, open_ended: false },
+    { ...noMinutes, open_ended: 'true' },
+    { ...noMinutes, open_ended: 1 },
+    { ...noMinutes, open_ended: null },
+    body({ open_ended: 'yes' }),
+    body({ open_ended: 0 }),
+    body({ minutes: 3 }),
+  ];
+  for (const o of bad) {
+    const h = harness();
+    const res = await handleFactcheck(jsonRequest(o), h.deps);
+    assertEquals(res.status, 400, JSON.stringify(o));
+    assertEquals((await res.json()).reason, 'bad_minutes', JSON.stringify(o));
+    assertEquals(h.rpcCalls, [], JSON.stringify(o));
+  }
+});
+
+Deno.test('F480: a malformed added field in the start answer is a 500', async () => {
+  for (
+    const extra of [{ open_ended: 'true' }, { minutes_bought: '5' }, { block_minutes: null }, { max_minutes: 1.5 }]
+  ) {
+    const h = harness();
+    h.rpcResult.factcheck_start = { data: { ...OPEN_ANSWER, ...extra }, error: null };
+    const { minutes: _omit, ...without } = body({ open_ended: true });
+    assertEquals((await handleFactcheck(jsonRequest(without), h.deps)).status, 500, JSON.stringify(extra));
+  }
+});
