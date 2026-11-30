@@ -214,6 +214,8 @@
 
 - [ ] **F478 — Lower-priority findings from the 2026-11-30 security audit.** *Ready to build; none is exploitable for data today.* (1) The `user-files` bucket has no MIME allowlist; the type is enforced only in `user_file_prepare_upload`. (2) `document_files_read` is `USING true` without the restrictive serving policy the other document tables carry; it exposes storage paths of unpublished documents, not their bytes (the `corpus` bucket has no storage policies). (3) `server/sourceExtract.mjs` checks a host's DNS and then fetches separately, so the address can change between the two (DNS rebinding); pin the resolved address. (4) `db_size` and `feed_admin_status` are executable by any signed-in user and check the caller inside; a revoke would be tidier. The audit found nothing critical: RLS is on for every public table, the file-manager, fact-check, chat, credit and billing tables are owner-only or closed to the browser, and no secret is in the client bundle.
 
+- [ ] **F482 — Admin Users tab: sign-up and last-active dates, newest first, 7, 15 and 30 day presets.** *In build 2026-12-01 on `task/f482-admin-users-dates`; not released.* Asked for by the developer. [Spec](../specs/2026-12-01-admin-users-dates.md). Needs one migration on NTER (`admin_user_directory`, service role only).
+
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -222,7 +224,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F481 used by the other agent of 2026-11-30, F482 on for that agent) and goes in the
+- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F482 used by the other agent of 2026-11-30, F483 on for that agent) and goes in the
   right section.
 
 ## Frontend follow-up
