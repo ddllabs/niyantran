@@ -24,8 +24,9 @@
 --     row (its credits, and its expiry to the new end + 30 minutes) rise together; on a refusal nothing changes. The answer
 --     adds, for an open-ended session, open_ended, minutes_bought, credits_held and extend ('extended', 'insufficient',
 --     'ceiling'; absent when no extension was due). seconds_left is counted from the end after any extension. A fixed session's
---     answer is unchanged. While credit writes are paused (55000 from the credit functions) the extension is refused as
---     'insufficient' and the piece is still accepted.
+--     answer is unchanged. While credit writes are paused (55000 from the credit functions), or the credit epoch row is held
+--     past the credit functions' 5 s lock timeout (55P03), the extension is refused as 'insufficient' and the piece is still
+--     accepted; a later piece tries again. Any other error from the credit functions fails the call, as before.
 --
 -- Lock order. Settle and start take the wallet row (private.credit_refresh), then the session row, then the session's hold row.
 -- An extension needs the wallet, so a transcribe touch that may extend (read first without a lock) takes the wallet first, then
@@ -42,11 +43,18 @@
 -- The drift guard refuses (55000) to run over a factcheck_start whose source is neither the one left by
 -- 20261120090000_factcheck_session_lengths_20_30.sql (md5 3932b5a554b1da43590ecb3e712452e1, eight arguments) nor this
 -- migration's own (md5 0d3f9498d7b6bea7b34488959d56476c, nine arguments), and over a factcheck_touch whose source is neither the one in
--- 20261116090000_factcheck.sql (md5 67d03d1e7190599508fee0a51ba6a294) nor this migration's own (md5 18b621c06551ed428955da7a8d985249). Applying it
+-- 20261116090000_factcheck.sql (md5 67d03d1e7190599508fee0a51ba6a294) nor this migration's own (md5 27eef23354cc95a085c4899d143c959c). Applying it
 -- twice is a no-op.
 --
 -- RELEASE ORDER: this migration BEFORE the factcheck Edge function that sends p_open_ended, and that before the browser that
--- offers "Until I stop". The current function (no p_open_ended) and browser keep working against the migrated database.
+-- offers "Until I stop". The current function (no p_open_ended) and browser keep working against the migrated database. The
+-- file ends with notify pgrst, 'reload schema', so PostgREST drops the eight-argument signature from its cache at once.
+--
+-- OWNER: factcheck_start is dropped and created again, so after the apply it belongs to the role that applied it, while
+-- factcheck_touch (replaced) keeps its owner. Apply as the role that owns factcheck_start now, and check before and after
+-- that the owner is the same (the SECURITY DEFINER functions run as their owner):
+--   select p.oid::regprocedure, p.proowner::regrole from pg_proc p
+--   where p.pronamespace = 'public'::regnamespace and p.proname in ('factcheck_start', 'factcheck_touch');
 --
 -- Down (rollback), as the migrating role, in this order: the browser, then the Edge function, then (a), (b), then (c). The
 -- steps are independent; none is wrapped around another. The column stays; nothing reads it once (a) and (b) are done, and an
@@ -86,7 +94,7 @@ BEGIN
       coalesce(v_old, 'missing'), coalesce(v_new, 'missing') USING ERRCODE = '55000';
   END IF;
   SELECT md5(p.prosrc) INTO v_touch FROM pg_proc p WHERE p.oid = to_regprocedure('public.factcheck_touch(uuid,uuid,text)');
-  IF v_touch IS NULL OR v_touch NOT IN ('67d03d1e7190599508fee0a51ba6a294', '18b621c06551ed428955da7a8d985249') THEN
+  IF v_touch IS NULL OR v_touch NOT IN ('67d03d1e7190599508fee0a51ba6a294', '27eef23354cc95a085c4899d143c959c') THEN
     RAISE EXCEPTION 'factcheck_open_ended: public.factcheck_touch differs from the version this migration was written against (source md5 %); review it before applying',
       coalesce(v_touch, 'missing') USING ERRCODE = '55000';
   END IF;
@@ -256,7 +264,13 @@ BEGIN
         PERFORM private.credit_config();
         PERFORM private.credit_refresh(p_user, now());
         v_wallet := true;
-      EXCEPTION WHEN SQLSTATE '55000' THEN
+      EXCEPTION WHEN OTHERS THEN
+        -- F480: credit writes paused (55000), or the credit epoch row held past the 5 s lock timeout (55P03, a conversion or
+        -- factcheck_video_remove): no extension now, the piece is still accepted. A handler for SQLSTATE '55000' would match
+        -- the whole class 55, so the two codes are tested exactly and anything else is raised again.
+        IF SQLSTATE NOT IN ('55000', '55P03') THEN
+          RAISE;
+        END IF;
         v_wallet := false;
       END;
     END IF;
@@ -362,5 +376,7 @@ BEGIN
   RETURN v_answer;
 END;
 $$;
+
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

@@ -371,6 +371,51 @@ $$;
 SELECT pg_temp.rejected(format('UPDATE public.factcheck_sessions SET minutes_bought = 25 WHERE user_id = %L', pg_temp.u(41)),
   '23514', 'a fixed session cannot hold an open-ended length');
 
+-- 12b. Credit writes paused: the piece is accepted, the extension refused as 'insufficient', nothing changes; once writes
+--      resume, the next piece extends. (The 55P03 lock timeout on the credit epoch row is the same path; it needs a second
+--      session, so factcheck_open_ended_concurrency.sh covers it.)
+SELECT pg_temp.mkuser(60, 1000);
+DO $$
+DECLARE u uuid := pg_temp.u(60); sid uuid := (pg_temp.so(pg_temp.u(60)) ->> 'session_id')::uuid; r jsonb;
+BEGIN
+  UPDATE private.credit_epoch SET paused = true WHERE id;
+  PERFORM pg_temp.at(sid, 30);
+  r := pg_temp.tt(u, sid);
+  PERFORM pg_temp.assert_true(r = '{"ok": true, "seconds_left": 30, "open_ended": true, "minutes_bought": 5, "credits_held": 10, "extend": "insufficient"}'::jsonb
+    AND (pg_temp.sess(sid)).minutes_bought = 5 AND (pg_temp.hold(u)).credits = 10 AND (pg_temp.sess(sid)).last_activity_at = now(),
+    'credit writes paused: the piece is accepted and not extended: ' || r::text);
+  UPDATE private.credit_epoch SET paused = false WHERE id;
+  r := pg_temp.tt(u, sid);
+  PERFORM pg_temp.assert_true(r ->> 'extend' = 'extended' AND (pg_temp.hold(u)).credits = 20, 'writes resumed: the next piece extends: ' || r::text);
+END;
+$$;
+
+-- 12c. A hold in another credit unit: the price is added in the hold's unit and compared in the current one. With the hold's
+--      inr_per_credit at twice the current, its 10 credits count as 20 now and the extension's 10 cost 20 now.
+SELECT pg_temp.mkuser(61, 35);   -- 35 - 20 held = 15 < 20
+SELECT pg_temp.mkuser(62, 40);   -- 40 - 20 held = 20: enough
+DO $$
+DECLARE u uuid; sid uuid; r jsonb; v_rate numeric := (SELECT inr_per_credit FROM public.credit_settings WHERE id);
+BEGIN
+  u := pg_temp.u(61); sid := (pg_temp.so(u) ->> 'session_id')::uuid;
+  UPDATE public.credit_holds SET inr_per_credit = 2 * v_rate WHERE user_id = u;
+  PERFORM pg_temp.at(sid, 30);
+  r := pg_temp.tt(u, sid);
+  PERFORM pg_temp.assert_true(r ->> 'extend' = 'insufficient' AND (pg_temp.hold(u)).credits = 10,
+    'hold in a unit worth double: 15 available now does not cover 20 now: ' || r::text);
+  u := pg_temp.u(62); sid := (pg_temp.so(u) ->> 'session_id')::uuid;
+  UPDATE public.credit_holds SET inr_per_credit = 2 * v_rate WHERE user_id = u;
+  PERFORM pg_temp.at(sid, 30);
+  r := pg_temp.tt(u, sid);
+  PERFORM pg_temp.assert_true(r ->> 'extend' = 'extended' AND (r ->> 'credits_held')::numeric = 20 AND (pg_temp.hold(u)).credits = 20
+    AND (pg_temp.hold(u)).inr_per_credit = 2 * v_rate, 'hold in a unit worth double: 20 available now covers it; 10 added in the hold''s unit: ' || r::text);
+  UPDATE public.factcheck_sessions SET started_at = now() - interval '7 minutes 30 seconds', last_activity_at = now() WHERE id = sid;
+  r := public.factcheck_settle(u, sid);
+  PERFORM pg_temp.assert_true((r ->> 'minutes_used')::int = 8 AND (r ->> 'credits_charged')::numeric = 32 AND (r ->> 'balance')::numeric = 8,
+    'settled in the current unit: 8 minutes x 2 in the hold''s unit = 32 now: ' || r::text);
+END;
+$$;
+
 -- 13. The functions' shape and grants ----------------------------------------------------------------------------------------------
 SELECT pg_temp.assert_true(to_regprocedure('public.factcheck_start(uuid,text,text,text,numeric,integer,boolean,numeric)') IS NULL,
   'the old eight-argument factcheck_start is gone (no ambiguous overload)');
@@ -403,7 +448,7 @@ $$;
 SELECT pg_temp.assert_true((SELECT md5(p.prosrc) = '0d3f9498d7b6bea7b34488959d56476c' FROM pg_proc p
   WHERE p.oid = 'public.factcheck_start(uuid,text,text,text,numeric,integer,boolean,numeric,boolean)'::regprocedure),
   'factcheck_start source is the one whose md5 the migration records');
-SELECT pg_temp.assert_true((SELECT md5(p.prosrc) = '18b621c06551ed428955da7a8d985249' FROM pg_proc p
+SELECT pg_temp.assert_true((SELECT md5(p.prosrc) = '27eef23354cc95a085c4899d143c959c' FROM pg_proc p
   WHERE p.oid = 'public.factcheck_touch(uuid,uuid,text)'::regprocedure),
   'factcheck_touch source is the one whose md5 the migration records');
 ROLLBACK;
