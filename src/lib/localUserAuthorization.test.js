@@ -74,6 +74,10 @@ function profileDirectory() {
   const row = { user_id: TARGET_ID, email: 'local@example.test', first_name: 'Local', last_name: null, persona: null, role: 'user', plan: 'explorer', status: 'active', created_at: '2026-09-01T00:00:00Z', password: 'fixture-secret' };
   const directory = { writes: [], failure: null };
   directory.client = {
+    // F482: the list comes from admin_user_directory(); any other RPC (the credit unit) is refused here.
+    rpc: vi.fn(async (name) => (name === 'admin_user_directory' && !directory.failure
+      ? { data: { total: 1, users: [{ ...row, last_sign_in_at: null, last_active_at: null }] }, error: null }
+      : { data: null, error: { message: directory.failure || 'not stubbed' } })),
     from: vi.fn((table) => {
       expect(table).toBe('user_profiles');
       let patch = null;
