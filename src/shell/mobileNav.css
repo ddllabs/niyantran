@@ -221,6 +221,13 @@
     display: none !important;
   }
 
+  /* F479: with the panel bar hidden, the chat body would land in the bar's auto row and shrink to its
+     content, leaving the message box mid-screen. One full-height row keeps it at the bottom. */
+  .terminal.ai-open .side-panel > .cov > .cov-chat,
+  .terminal.mobile-ai-view .side-panel > .cov > .cov-chat {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
   /* Prevent bottom nav from obscuring composer when AI is open */
   .terminal.ai-open .mobile-bottom-nav,
   .terminal.mobile-ai-view .mobile-bottom-nav {
