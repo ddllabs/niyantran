@@ -128,7 +128,7 @@ export function createFactCheckController({
   // F480: each open-ended notice is said once, when the session first carries it.
   function noteNotices(state, prev) {
     const said = [];
-    if (state.lowCreditsLeft != null && prev.lowCreditsLeft == null) said.push(lowCreditsNoticeText(state.lowCreditsLeft));
+    if (state.lowCredits === true && prev.lowCredits !== true) said.push(lowCreditsNoticeText(state.secondsLeft));
     if (state.ceilingNotice === true && prev.ceilingNotice !== true) said.push(THREE_HOUR_NOTICE);
     if (said.length) announcement = said.join(' ');
   }

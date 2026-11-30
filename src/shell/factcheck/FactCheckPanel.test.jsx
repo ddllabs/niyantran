@@ -675,14 +675,17 @@ describe('open-ended session (F480)', () => {
     expect(text(html)).not.toMatch(/Credits are running low|ends at 3 hours| min · /);
   });
   it('shows each notice while the open-ended session runs', () => {
-    const t1 = text(render(view(open({ status: 'running', lowCreditsLeft: 95 }))));
+    const t1 = text(render(view(open({ status: 'running', lowCredits: true, secondsLeft: 95 }))));
     expect(t1).toContain('Credits are running low. This check ends in 1:35.');
+    // it counts down with the live clock, and is gone when the flag is cleared
+    expect(text(render(view(open({ status: 'running', lowCredits: true, secondsLeft: 94 }))))).toContain('This check ends in 1:34.');
+    expect(text(render(view(open({ status: 'running', lowCredits: false, secondsLeft: 94 }))))).not.toContain('Credits are running low');
     expect(t1).not.toContain('ends at 3 hours');
     const t2 = text(render(view(open({ status: 'running', ceilingNotice: true }))));
     expect(t2).toContain('This check ends at 3 hours.');
   });
   it('shows no notice once it has ended (the summary is unchanged)', () => {
-    const t = text(render(view(open({ status: 'ended', endReason: 'user', lowCreditsLeft: 95, ceilingNotice: true, final: { minutes_used: 13, credits_charged: 6500, balance: 100 } }))));
+    const t = text(render(view(open({ status: 'ended', endReason: 'user', lowCredits: true, ceilingNotice: true, final: { minutes_used: 13, credits_charged: 6500, balance: 100 } }))));
     expect(t).not.toContain('Credits are running low');
     expect(t).toContain('Used 13 minutes');
   });

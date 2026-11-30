@@ -463,10 +463,14 @@ describe('open-ended session (F480)', () => {
     t.controller.choose();
     t.session().emit({ status: 'running', openEnded: true });
     expect(t.last().announcement).toBe('');
-    t.session().emit({ lowCreditsLeft: 95 });
+    t.session().emit({ lowCredits: true, secondsLeft: 95 });
     expect(t.last().announcement).toBe('Credits are running low. This check ends in 1:35.');
     t.session().emit({ secondsLeft: 90 });
     expect(t.last().announcement).toBe('Credits are running low. This check ends in 1:35.');
+    // credits came back and ran low again: said again, once, at the seconds then left
+    t.session().emit({ lowCredits: false, secondsLeft: 400 });
+    t.session().emit({ lowCredits: true, secondsLeft: 40 });
+    expect(t.last().announcement).toBe('Credits are running low. This check ends in 0:40.');
     t.session().emit({ ceilingNotice: true });
     expect(t.last().announcement).toBe('This check ends at 3 hours.');
   });
