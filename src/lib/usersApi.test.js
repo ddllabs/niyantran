@@ -115,13 +115,16 @@ function directoryRpc(state, args) {
   if (state.fail === 'directory') return { data: null, error: { message: 'private-provider-detail', code: 'XX000' } };
   if (state.directoryData !== undefined) return { data: state.directoryData, error: null };
   const { p_search: search, p_by: by, p_days: days, p_limit: limit, p_offset: offset } = args;
-  const refused = !['signup', 'active'].includes(by) || ![null, 7, 15, 30].includes(days)
+  const refused = !['signup', 'active'].includes(by) || ![null, 1, 7, 15, 30].includes(days)
     || !Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0;
   if (refused) return { data: null, error: { message: 'bad argument', code: '22023' } };
   const text = String(search ?? '').trim().toLowerCase();
   const key = (row) => (by === 'active' ? row.last_active_at : row.created_at) ?? null;
   let hits = state.rows.filter((row) => !text || ['email', 'first_name', 'last_name'].some((c) => String(row[c] ?? '').toLowerCase().includes(text)));
-  if (days !== null) hits = hits.filter((row) => key(row) !== null && Date.parse(key(row)) >= Date.now() - days * 86_400_000);
+  // 1 is today in India (midnight Asia/Kolkata, UTC+05:30); 7, 15 and 30 are rolling days.
+  const IST = 5.5 * 3_600_000;
+  const since = days === 1 ? Math.floor((Date.now() + IST) / 86_400_000) * 86_400_000 - IST : Date.now() - (days ?? 0) * 86_400_000;
+  if (days !== null) hits = hits.filter((row) => key(row) !== null && Date.parse(key(row)) >= since);
   hits.sort((a, b) => {
     const [x, y] = [key(a), key(b)];
     if (x !== y) {
@@ -886,6 +889,8 @@ describe('GET /api/users order and presets', () => {
   it.each([
     ['by=signup', 'signup', null],
     ['by=active', 'active', null],
+    ['days=1', 'signup', 1],
+    ['by=active&days=1', 'active', 1],
     ['days=7', 'signup', 7],
     ['days=15', 'signup', 15],
     ['days=30', 'signup', 30],
@@ -911,7 +916,7 @@ describe('GET /api/users order and presets', () => {
 
   it.each([
     ['by', 'Active'], ['by', 'ACTIVE'], ['by', ''], ['by', 'newest'], ['by', 'created'], ['by', ' signup'], ['by', 'signup '],
-    ['days', '0'], ['days', '1'], ['days', '14'], ['days', '31'], ['days', '-7'], ['days', '07'], ['days', '7.0'], ['days', '+7'],
+    ['days', '0'], ['days', '2'], ['days', '01'], ['days', '1.0'], ['days', '24h'], ['days', '14'], ['days', '31'], ['days', '-7'], ['days', '07'], ['days', '7.0'], ['days', '+7'],
     ['days', ' 7'], ['days', ''], ['days', 'all'], ['days', '30d'], ['days', '1e1'], ['days', '0x7'],
   ])('refuses %s=%j with 400 and reads nothing', async (name, value) => {
     const { admin, deps } = setup();
