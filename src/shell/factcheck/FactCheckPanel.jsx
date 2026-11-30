@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
-  COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
+  BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
 } from './factCheckText.js';
 import { CoveredBanner, Parts } from './FactCheckParts.jsx';
 import { formatPosition, partModel } from './factCheckShare.js';
@@ -648,9 +648,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       {s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}
       <RunningNotices s={s} live={live} />
       {(live || s.status === 'ended') && s.budgetReached ? (
-        <p className="fc-notice" role="note">
-          The checking limit for this session was reached. The transcript continues; later claims are not checked.
-        </p>
+        <p className="fc-notice" role="note">{s.status === 'ended' ? BUDGET_ENDED_TEXT : BUDGET_PAUSED_TEXT}</p>
       ) : null}
       {showWork && gaps ? (
         <p className="fc-notice" role="note">Some audio could not be processed; the transcript has gaps.</p>

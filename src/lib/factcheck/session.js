@@ -16,9 +16,11 @@
 // Claim fail_reason: null | no_label | bad_label | label_conflict | no_sources (status error only).
 // endReason: user | browser | time | silent | server | off | error | price_changed | <caller's reason>
 //   (off: the server switched the feature off; the session is stopped and charged as used)
-// budgetReached (state): the server's extract/check budget for this session was used up (429
-//   reason budget, never retried). Later checks/extracts are not sent; their claims end as
-//   unchecked and their turns count in droppedTurns. Transcription goes on.
+// budgetReached (state): the server refused an extract or check for budget (429 reason budget). F481: that is a
+//   pause, not the end: the allowance grows with every minute charged. The refused work waits (an extract batch
+//   goes back to the front of its queue, a claim stays pending), extract and check calls pause for
+//   LIMITS.budgetPauseMs and then go on, and nothing counts as dropped. The flag is true while the pause lasts
+//   and until a later extract or check succeeds. Transcription goes on.
 // error.sessionId (start refused with 409 already_active): the session still active on the
 //   server; stopOrphan(sessionId) stops it.
 //
@@ -58,6 +60,7 @@ export const LIMITS = Object.freeze({
   retriesTransient: 2,    // network failure, timeout or 5xx: waits 0.5 s, 1 s
   maxRetryAfterMs: 30000,
   failureLimit: 3,        // consecutive failed calls before the session gives up
+  budgetPauseMs: 30000,   // F481: extract and check calls wait this long after a budget refusal
   callTimeoutMs: 45000,
   startTimeoutMs: 20000,  // the server start must answer within this
   drainMs: 100000,        // the server allows extract/check for 120 s after the end
@@ -144,8 +147,9 @@ export function createFactCheckSession({
     const anchors = new Map();
     const storedSeqs = new Set(); // seqs the server stored (answered stored: true)
     let lastSample = null;        // player position when the previous piece was cut
-    let noMoreChecks = false;
-    let noMoreExtracts = false;
+    let budgetPaused = false;    // F481: the last extract or check was refused for budget and none has succeeded since
+    let pauseUntil = 0;          // no extract or check call is made before this time
+    let pauseTimer = null;
     let failures = 0;
     let dead = false;            // stop sending work; ignore late results
     let cancelled = false;
@@ -201,7 +205,7 @@ export function createFactCheckSession({
       transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
       claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
-      skippedPieces: skipped, droppedTurns: dropped, budgetReached: noMoreChecks || noMoreExtracts, shareable, final, endReason, endDetail, error: error && { ...error },
+      skippedPieces: skipped, droppedTurns: dropped, budgetReached: budgetPaused, shareable, final, endReason, endDetail, error: error && { ...error },
     });
 
     // ---- bookkeeping for "is everything finished" ----
@@ -404,8 +408,18 @@ export function createFactCheckSession({
     }
 
     // ---- extraction (one call at a time, paced, queued turns merged) ----
+    // F481: a refusal for budget pauses extract and check calls; the timer pumps both again when it ends.
+    const pausedNow = () => now() < pauseUntil;
+    function pauseForBudget() {
+      budgetPaused = true;
+      pauseUntil = now() + LIMITS.budgetPauseMs;
+    }
+    function armPause() {
+      if (pauseTimer !== null || !pausedNow()) return;
+      pauseTimer = timers.setTimeout(() => { pauseTimer = null; pumpExtract(); pumpChecks(); }, pauseUntil - now());
+    }
+    const budgetOk = () => { if (!pausedNow()) budgetPaused = false; };
     function enqueueExtract(turn) {
-      if (noMoreExtracts) { dropped++; return; }
       const recent = history.slice(-LIMITS.recentTurns);
       history.push(turn.text);
       jobStart();
@@ -414,6 +428,7 @@ export function createFactCheckSession({
     }
     function pumpExtract() {
       if (dead || extracting || !extractQueue.length) return;
+      if (pausedNow()) { armPause(); return; }
       const wait = draining ? 0 : lastExtractAt + extractGapMs - now();
       if (wait > 0) {
         if (paceTimer === null) paceTimer = timers.setTimeout(() => { paceTimer = null; pumpExtract(); }, wait);
@@ -444,26 +459,27 @@ export function createFactCheckSession({
         turn: ranged ? { piece_from: seqs[0] + 1, piece_to: seqs.at(-1) + 1, ...when } : { text: turn.text, ...when },
         recent: batch[0].recent, ledger, seed,
       };
+      let requeued = false;
       try {
         const r = await retrying(signal => client.extract({ ...payload, signal }));
         if (!dead) {
           succeeded();
+          budgetOk();
           if (r && r.ledger !== undefined) ledger = r.ledger;
           for (const c of r?.claims || []) takeClaim(c, where);
         }
       } catch (e) {
         if (!dead) {
-          dropped += batch.length;
           if (e?.status === 429 && e.reason === 'budget') {
-            noMoreExtracts = true;
-            const queued = extractQueue.splice(0).length;
-            dropped += queued;
-            jobDone(queued);
-          } else failed('extract', e);
+            // F481: the same turns go back to the front and are sent again after the pause.
+            extractQueue.unshift(...batch);
+            pauseForBudget();
+            requeued = true;
+          } else { dropped += batch.length; failed('extract', e); }
         }
       }
       extracting = false;
-      jobDone(batch.length);
+      if (!requeued) jobDone(batch.length);
       pumpExtract();
       publish();
     }
@@ -487,7 +503,7 @@ export function createFactCheckSession({
           lineSeqs: [...where.lineSeqs], atMs: where.atMs, videoS: where.videoS,
         });
       }
-      if (c.status === 'pending' && !noMoreChecks) {
+      if (c.status === 'pending') {
         checkQueued.add(c.id);
         jobStart();
         checkQueue.push(c.id);
@@ -497,7 +513,7 @@ export function createFactCheckSession({
 
     // ---- checks ----
     function pumpChecks() {
-      if (noMoreChecks) jobDone(checkQueue.splice(0).length); // stay pending; unchecked at the end
+      if (pausedNow() && checkQueue.length && !dead) { armPause(); return; }
       while (!dead && checksRunning < LIMITS.checkConcurrency && checkQueue.length) {
         checksRunning++;
         void checkJob(checkQueue.shift());
@@ -505,10 +521,12 @@ export function createFactCheckSession({
     }
     async function checkJob(id) {
       const claim = claims.get(id);
+      let requeued = false;
       try {
         const r = await retrying(signal => client.check({ session_id: sessionId, claim_id: id, signal }));
         if (!dead) {
           succeeded();
+          budgetOk();
           Object.assign(claim, {
             status: r.status ?? 'checked', verdict: r.verdict ?? null, reason: r.reason ?? null,
             sources: Array.isArray(r.sources) ? r.sources : [], checked_at: r.checked_at ?? null,
@@ -517,12 +535,16 @@ export function createFactCheckSession({
         }
       } catch (e) {
         if (!dead) {
-          if (e?.status === 429 && e.reason === 'budget') { claim.status = 'unchecked'; noMoreChecks = true; }
-          else { claim.status = 'error'; failed('check', e); }
+          if (e?.status === 429 && e.reason === 'budget') {
+            // F481: the claim stays pending, first in line again, and is checked after the pause.
+            checkQueue.unshift(id);
+            pauseForBudget();
+            requeued = true;
+          } else { claim.status = 'error'; failed('check', e); }
         }
       }
       checksRunning--;
-      jobDone();
+      if (!requeued) jobDone();
       pumpChecks();
       publish();
     }
@@ -575,6 +597,7 @@ export function createFactCheckSession({
         endDetail = detail;
         if (stopFailure && !error) error = stopFailure;
         dead = true;
+        if (pauseTimer !== null) { timers.clearTimeout(pauseTimer); pauseTimer = null; }
         for (const c of claims.values()) if (c.status === 'pending') c.status = 'unchecked';
         setStatus(error ? 'error' : 'ended');
       })();
@@ -588,6 +611,7 @@ export function createFactCheckSession({
         if (paceTimer !== null) { timers.clearTimeout(paceTimer); paceTimer = null; }
         for (const turn of builder.flush()) enqueueExtract(turn);
         pumpExtract();
+        pumpChecks();
         await whenIdle();
       }
       timers.clearTimeout(id);

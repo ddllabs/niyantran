@@ -384,11 +384,20 @@ describe('claim cards', () => {
 });
 
 describe('budget, switched off, orphan and honest statuses', () => {
-  const BUDGET = 'The checking limit for this session was reached. The transcript continues; later claims are not checked.';
-  it('shows the budget notice while running and in the ended summary, not otherwise', () => {
-    expect(text(render(view({ status: 'running', budgetReached: true })))).toContain(BUDGET);
-    expect(text(render(view({ status: 'ended', endReason: 'time', budgetReached: true })))).toContain(BUDGET);
-    expect(text(render(view({ status: 'running' })))).not.toContain('checking limit');
+  const PAUSED = 'Checking is briefly paused: this session reached its limit for now. It resumes within a minute.';
+  const WAS_PAUSED = 'Checking was paused: this session reached its limit for now, so some claims may not have been checked.';
+  it('says checking is briefly paused while running, and in the past tense in the ended summary, not otherwise', () => {
+    expect(text(render(view({ status: 'running', budgetReached: true })))).toContain(PAUSED);
+    expect(text(render(view({ status: 'ended', endReason: 'time', budgetReached: true })))).toContain(WAS_PAUSED);
+    expect(text(render(view({ status: 'ended', endReason: 'time', budgetReached: true })))).not.toContain('resumes within a minute');
+    expect(text(render(view({ status: 'running' })))).not.toContain('paused');
+    expect(text(render(view({ status: 'running', budgetReached: true })))).not.toContain('transcript has gaps');
+  });
+  it('the gaps notice means audio: it shows for skipped pieces or dropped turns only', () => {
+    const GAPS = 'Some audio could not be processed; the transcript has gaps.';
+    expect(text(render(view({ status: 'running', skippedPieces: 1 })))).toContain(GAPS);
+    expect(text(render(view({ status: 'running', droppedTurns: 1 })))).toContain(GAPS);
+    expect(text(render(view({ status: 'running', budgetReached: true })))).not.toContain(GAPS);
   });
   it('explains the off end reason', () => {
     expect(text(render(view({ status: 'ended', endReason: 'off' })))).toContain('Fact-check was switched off. You were charged only for the time used.');
