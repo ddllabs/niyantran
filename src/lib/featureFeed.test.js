@@ -14,7 +14,7 @@ vi.mock('./archiveFeed.js', async (importOriginal) => ({
   }),
 }));
 
-import { fetchFeature, fetchFeaturePage } from './featureFeed.js';
+import { FEATURE_FEED_TIMEOUT_MS, fetchFeature, fetchFeaturePage } from './featureFeed.js';
 
 const TIER = 'national';
 const FEATURE = 'Cabinet Decisions';
@@ -162,6 +162,71 @@ describe('fetchFeaturePage (F156)', () => {
     globalThis.fetch = vi.fn();
     expect(await fetchFeaturePage({ tier: TIER, feature: FEATURE, page: 1 })).toBeNull();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+// F460: one request is bounded, so a stalled answer ends as a failure instead of an endless spinner.
+describe('requestFeatureFeed time limit (F460)', () => {
+  const originalFetch = globalThis.fetch;
+  const originalAny = AbortSignal.any;
+  const BILLS = 'Bill Passage Probability Index';
+  // A request that never answers; it fails with the signal's reason when the signal aborts.
+  const stalledFetch = () => vi.fn((_url, init = {}) => new Promise((_resolve, reject) => {
+    const end = () => reject(init.signal.reason);
+    if (init.signal.aborted) end();
+    else init.signal.addEventListener('abort', end, { once: true });
+  }));
+  beforeEach(() => { archive.fetch = vi.fn(async () => STORED); });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    AbortSignal.any = originalAny;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('exports the limit', () => {
+    expect(FEATURE_FEED_TIMEOUT_MS).toBe(20000);
+  });
+
+  it('a stalled request resolves as a failure (null page) once the limit passes', async () => {
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => original(10));
+    globalThis.fetch = stalledFetch();
+    expect(await fetchFeaturePage({ tier: TIER, feature: BILLS, page: 1 })).toBeNull();
+  });
+
+  it('a caller abort still rejects with AbortError', async () => {
+    globalThis.fetch = stalledFetch();
+    const ac = new AbortController();
+    const pending = fetchFeaturePage({ tier: TIER, feature: BILLS, page: 1, signal: ac.signal });
+    ac.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  describe('where AbortSignal.any is missing (older Safari)', () => {
+    beforeEach(() => { AbortSignal.any = undefined; vi.useFakeTimers(); });
+
+    it('a stalled request resolves as a failure after the limit, with its timer cleared on success', async () => {
+      globalThis.fetch = stalledFetch();
+      const pending = fetchFeaturePage({ tier: TIER, feature: BILLS, page: 1 });
+      await vi.advanceTimersByTimeAsync(FEATURE_FEED_TIMEOUT_MS - 1);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toBeNull();
+      globalThis.fetch = vi.fn(async () => response({ ok: true, paged: true, rows: [] }));
+      await fetchFeaturePage({ tier: TIER, feature: BILLS, page: 1 });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('a caller abort still rejects with AbortError and leaves no timer behind', async () => {
+      globalThis.fetch = stalledFetch();
+      const ac = new AbortController();
+      const pending = fetchFeaturePage({ tier: TIER, feature: BILLS, page: 1, signal: ac.signal });
+      const check = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      ac.abort();
+      await check;
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
 
