@@ -216,6 +216,8 @@
 
 - [ ] **F480 — Live TV fact-check: a session that runs until the user stops it.** *Built 2026-12-01 on `task/f480-factcheck-open-ended`, independently reviewed, all checks green; not released. Release steps, each on the developer's go: apply `20261201090000_factcheck_open_ended` to NTER by `psql` (check the function owner before and after, as its header says), deploy `factcheck`, merge. Then a real session on Chrome on a computer through one extension.* The client asked for a check started and stopped by a button, beside the fixed lengths. Approved by the developer on 2026-12-01 with a three-hour ceiling: a rolling hold of 5 minutes at a time, extended while credits allow, charged by whole minutes used. [Spec](../specs/2026-12-01-fact-check-open-ended-session.md), [plan](2026-12-01-fact-check-open-ended-session.md). Known limits: the expiry sweep can settle a session in the instant it is being extended (the charge is still whole minutes used; fixed sessions have the same window); the checker remembers the 30 most recent claims, so a claim repeated much later can appear twice.
 
+- [ ] **F481 — Live TV fact-check: a session stopped finding claims after eight minutes.** *Fixed 2026-12-01 on `task/f480-factcheck-open-ended` with F480 (`7e93bdc1`, and the browser commit beside it); not released.* Reported by the developer from a 30-minute live session that showed "The checking limit for this session was reached" and "Some audio could not be processed". Read on NTER, read-only: the session's extract counter stood at 26, `model_call_logs` shows 3, 3, 4, 3, 4, 4, 3, 3 extract calls a minute, and the function log has one 429 at 08:12:19 UTC; all 92 transcriptions succeeded. Cause: the browser may extract every 10 seconds (6 a minute) while `factcheck_touch` allowed 3 a minute charged plus 2, and the browser took the one refusal as final, dropping the turns it held (which raised the audio notice). Fix: the allowance is 6 a minute plus 4 (in F480's migration, so it reaches NTER with it), and a refusal pauses extract and check calls for 30 seconds and retries the same turns. The check allowance (8 a minute plus 4) is unchanged.
+
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -224,7 +226,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F480 used by the other agent of 2026-11-30, F481 on for that agent) and goes in the
+- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F481 used by the other agent of 2026-11-30, F482 on for that agent) and goes in the
   right section.
 
 ## Frontend follow-up

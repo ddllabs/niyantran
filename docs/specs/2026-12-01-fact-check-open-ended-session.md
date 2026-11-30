@@ -70,6 +70,14 @@ out, or until three hours, whichever comes first. The fixed lengths behave exact
 - Deno tests for the start validation and the passed-through fields; Vitest for the picker, the meter and the notices.
 - `npm run lint`, `npm test`, the Deno suite, `npm run build`, and the SQL fixtures pass.
 
+## Added the same day: the extract allowance (F481)
+
+Found from a live session on 2026-12-01 and shipped with this change because both replace `factcheck_touch`. The
+function's extract allowance was 3 a minute charged plus 2, while the browser may extract every 10 seconds; a normal
+session on dense speech outran it and the browser treated the refusal as final. The allowance is now 6 a minute plus 4,
+for fixed and open-ended sessions alike, and the browser pauses for 30 seconds and retries the same turns on a refusal.
+The check allowance and the per-minute rate limits are unchanged.
+
 ## Scope and exclusions
 
 - **Write scope:** one new migration and one new fixture (with its `run.sh` entry), `supabase/functions/factcheck/`,
