@@ -45,3 +45,30 @@ it('F261 suggestions use the subject of a saved Parliamentary attachment',()=>{
  const follow=nodes(render()).find(n=>Array.isArray(n.props?.questions));
  expect(follow.props.questions.join(' ')).toContain('Flood management');expect(follow.props.questions.join(' ')).not.toContain('Member Name');
 });
+
+// F297: Attached with nothing attached searched no corpus; it searches the whole record (Broad), on any page.
+it('F297 Attached with nothing attached sends Broad focus, and says so', async () => {
+ vi.stubGlobal('localStorage', { getItem: () => 'attached', setItem: () => {} });
+ const send = async (p) => { h.i = 0; const tree = AiPanel(p); const form = nodes(tree).find(n => n.type === 'form'); await form.props.onSubmit({ preventDefault() {} }); };
+ await send({ ...props, selected: undefined });
+ expect(h.research.actions.send.mock.calls[0][0]).toMatchObject({ focus: 'broad', attachments: [], desk_context: { tier: 'national', feature: props.featureName } });
+ h.i = 0;
+ expect(label(AiPanel({ ...props, selected: undefined }))).toContain('Nothing is attached, so this question searches the whole record.');
+ await send({ ...props, selected: undefined, featureName: undefined, tab: 'home' });
+ expect(h.research.actions.send.mock.calls[1][0].focus).toBe('broad');
+});
+
+it('F297 Attached stays Attached with an attachment or a selected row; other focuses are unchanged', async () => {
+ const { emptyAttachedFocus } = await import('./AiPanel.jsx');
+ expect(emptyAttachedFocus('attached', { attachments: 1, selection: false })).toBe('attached');
+ expect(emptyAttachedFocus('attached', { attachments: 0, selection: true })).toBe('attached');
+ expect(emptyAttachedFocus('desk', { attachments: 0, selection: false })).toBe('desk');
+ expect(emptyAttachedFocus('attached', { attachments: 0, selection: false })).toBe('broad');
+});
+
+it('F297 a private file chip counts as an attachment, so Attached stays Attached', async () => {
+ const { emptyAttachedFocus, requestAttachments } = await import('./AiPanel.jsx');
+ const sent = requestAttachments([{ kind: 'private_file', file_id: 'f1', title: 'audit.pdf' }]);
+ expect(sent).toHaveLength(1);
+ expect(emptyAttachedFocus('attached', { attachments: sent.length, selection: false })).toBe('attached');
+});

@@ -50,6 +50,14 @@ export function seedPrivateFiles(seed) {
 /** F431: no private files attached, no states to show. */
 const EMPTY_STATUS = Object.freeze({});
 
+/**
+ * F297: the focus a question is sent with. Attached with nothing attached (no chip, no selected row) searched no corpus
+ * at all; it searches the whole record instead, as Broad does (developer decision, 2026-11-29).
+ */
+export function emptyAttachedFocus(focus, { attachments, selection }) {
+  return focus === 'attached' && !attachments && !selection ? 'broad' : focus;
+}
+
 export function closeCitationAndChat(closeViewer, onClose) {
   return () => {
     closeViewer();
@@ -822,10 +830,16 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     const sendFocus = selectionFocus(focus, selection ? `${current?.id || ''}|${contextKey}` : null, explicitFocusContext.current);
     if (sendFocus !== focus) { setFocus(sendFocus); setScopeNotice(''); }
     const sendsSelection = Boolean(selection && featureName);
+    const sentAttachments = requestAttachments(pins.filter((a) => !(sendsSelection && rowIsPinned([a], selected, tab, featureName))));
+    // F297: Attached with nothing attached searched nothing; it searches the whole record instead.
+    const requestFocus = emptyAttachedFocus(sendFocus, { attachments: sentAttachments.length, selection: sendsSelection });
+    if (requestFocus !== sendFocus) {
+      setScopeNotice(hi ? 'कुछ संलग्न नहीं है, इसलिए यह प्रश्न पूरे रिकॉर्ड में खोजता है।' : 'Nothing is attached, so this question searches the whole record.');
+    }
     const body = {
       ...(current?.id ? { conversation_id: current.id } : {}),
       message: text,
-      focus: sendFocus,
+      focus: requestFocus,
       ...(modelChoice.modelId ? { model: modelChoice.modelId } : {}),
       // An explicit value always, including 'off': the server reads an omitted
       // field as its own default, so omission can no longer mean "no reasoning".
@@ -842,7 +856,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
         : {}),
       // The selected row's own chip is left out while the selection is sent: the
       // selection carries the same record and key, verified against desk_rows.
-      attachments: requestAttachments(pins.filter((a) => !(sendsSelection && rowIsPinned([a], selected, tab, featureName)))),
+      attachments: sentAttachments,
       ...(featureName || tab ? { desk_context: { tier: tab || '', ...(featureName ? { feature: featureName } : {}) } } : {}),
     };
 
