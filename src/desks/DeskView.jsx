@@ -326,7 +326,10 @@ export default function DeskView({
       setPaging(true);
     }
     const view = { tier, feature: featureName, q: pagedQ, sort: sort.key, dir: sort.dir, filter: vizFilter, answer: questionsDesk ? hasAnswerFilter : '' };
-    fetchFeaturePage({ ...view, page: page + 1, signal: ac.signal })
+    // F471: a page that failed is asked for once more before the desk gives up on it.
+    const askPage = () => fetchFeaturePage({ ...view, page: page + 1, signal: ac.signal });
+    askPage()
+      .then((answer) => (answer || ac.signal.aborted ? answer : askPage()))
       .catch((e) => {
         if (e?.name === 'AbortError' || ac.signal.aborted) throw e;
         if (featureName === LAW_LISTING_FEATURE) {
@@ -343,6 +346,12 @@ export default function DeskView({
         setPaging(false);
         const body = publicLawPage(featureName, answer);
         if (!body) {
+          // F471: a page is already on screen, so a failed page request keeps it (with the unavailable
+          // note) instead of loading the whole module.
+          if (!fresh) {
+            setErr(MODULE_UNAVAILABLE_TEXT);
+            return;
+          }
           // The API is not on this host or failed: the whole module, browsed here, as before.
           setPagedMode(false);
           return;
@@ -812,6 +821,7 @@ export default function DeskView({
           // F164: the detail is often the archive's own note; the reader gets plain words.
           <p className="banner" title={technicalTitle(dataState.detail, fallbackBanner)}>{fallbackBanner}</p>
         ) : null}
+        {err && feed && !shellState ? <p className="banner warn" role="status">{err}</p> : null}
         {(() => {
           const note = sensitiveNoteFor(featureName);
           if (!note || shellState) return null;

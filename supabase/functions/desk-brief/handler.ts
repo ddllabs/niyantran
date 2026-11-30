@@ -43,6 +43,9 @@ export const MAX_BODY_BYTES = 131_072;
 /** Below the Vercel proxy's own timeout, so the proxy sees this function's answer. */
 export const PROVIDER_TIMEOUT_MS = 50_000;
 export const TELEMETRY_TIMEOUT_MS = 1_500;
+/** Per-user caps on entry and substance briefs (F470); scope 'record' has its own in record.ts. */
+const RATE_COUNT_TIMEOUT_MS = 2_000;
+export const ENTRY_LIMITS = Object.freeze({ userPerMinute: 10, userPerDay: 200 });
 const MAX_CELL = 220;
 const MAX_FIELDS = 40;
 
@@ -90,6 +93,8 @@ export interface DeskBriefDeps {
   recordStore?: RecordBriefStore;
   /** RECORD_BRIEF_MODEL, honoured when model_pricing lists it as available. */
   recordModel?: string | null;
+  /** Count of this user's desk_brief provider calls since a time (F470). Absent or failing, the limit is skipped. */
+  recentBriefCalls?(userId: string, sinceIso: string): Promise<number>;
   now?: () => number;
   origins?: string[];
   providerTimeoutMs?: number;
@@ -604,6 +609,36 @@ async function readBody(req: Request): Promise<unknown> {
   }
 }
 
+/** Throws 429 over either window. Fails open: a missing, failing or slow counter never blocks a brief. */
+async function enforceEntryLimits(deps: DeskBriefDeps, userId: string, nowMs: number): Promise<void> {
+  if (!deps.recentBriefCalls) return;
+  const windows = [
+    { ms: 60_000, limit: ENTRY_LIMITS.userPerMinute },
+    { ms: 86_400_000, limit: ENTRY_LIMITS.userPerDay },
+  ];
+  for (const w of windows) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let count: number | null = null;
+    try {
+      count = await Promise.race([
+        Promise.resolve().then(() => deps.recentBriefCalls!(userId, new Date(nowMs - w.ms).toISOString())),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), deps.telemetryTimeoutMs ?? RATE_COUNT_TIMEOUT_MS);
+        }),
+      ]);
+    } catch {
+      count = null;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (typeof count !== 'number' || !Number.isFinite(count)) {
+      log('desk_brief.rate_check_failed', { window_ms: w.ms });
+      return;
+    }
+    if (count >= w.limit) throw new HttpError(429, 'Too many briefs. Try again later.');
+  }
+}
+
 export async function handleDeskBrief(req: Request, deps: DeskBriefDeps): Promise<Response> {
   const pre = preflight(req, deps.origins);
   if (pre) return pre;
@@ -617,6 +652,7 @@ export async function handleDeskBrief(req: Request, deps: DeskBriefDeps): Promis
       return json({ ok: true, ...(await handleRecord(deps, userId, raw as Record<string, unknown>)) }, 200, cors);
     }
     const input = parseRequest(raw);
+    await enforceEntryLimits(deps, userId, now());
 
     let model: string | null = null;
     try {

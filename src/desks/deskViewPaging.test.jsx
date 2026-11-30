@@ -3,7 +3,7 @@
 // whole module is loaded only when the paged API is not there.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const hooks = vi.hoisted(() => ({ index: 0, overrides: {}, setters: {}, runEffects: false }));
+const hooks = vi.hoisted(() => ({ index: 0, overrides: {}, setters: {}, runEffects: false, loadedFor: undefined, loadedUsed: false }));
 vi.mock('react', async (original) => ({ ...await original(),
   useState: (init) => {
     const i = hooks.index++;
@@ -11,7 +11,12 @@ vi.mock('react', async (original) => ({ ...await original(),
     return [i in hooks.overrides ? hooks.overrides[i] : typeof init === 'function' ? init() : init, hooks.setters[i]];
   },
   useEffect: (fn) => { if (hooks.runEffects) fn(); },
-  useMemo: (fn) => fn(), useRef: (v) => ({ current: v }), useDeferredValue: (v) => v,
+  useMemo: (fn) => fn(),
+  // F471: `loadedFor` is the first ref that starts as ''; a test can say a page is already on screen.
+  useRef: (v) => {
+    if (v === '' && hooks.loadedFor !== undefined && !hooks.loadedUsed) { hooks.loadedUsed = true; return { current: hooks.loadedFor }; }
+    return { current: v };
+  }, useDeferredValue: (v) => v,
 }));
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: null }));
 const api = vi.hoisted(() => ({ page: vi.fn(), whole: vi.fn() }));
@@ -21,6 +26,7 @@ import DeskView from './DeskView.jsx';
 import { openInDesk, pendingDeskRow } from '../ai/openRowSource.js';
 import { deskRowKey } from '../lib/deskRows.js';
 import { LAW_LISTING_FEATURE } from '../lib/pagedFeatures.js';
+import { MODULE_UNAVAILABLE_TEXT } from './moduleLiveRetry.js';
 
 // DeskView's useState order: q 0, sort 1, feed 2, err 3, loading 4, visibleKeys 5, reloadTick 6,
 // pageAt 7, hasAnswerFilter 8, pagedMode 9, pagedQ 10, paging 11.
@@ -34,7 +40,7 @@ const paged = (extra) => ({ ok: true, paged: true, prepared: true, feature: BILL
 
 function nodes(tree) { if (!tree || typeof tree !== 'object') return []; if (Array.isArray(tree)) return tree.flatMap(nodes); return [tree, ...nodes(tree.props?.children)]; }
 const text = (tree) => nodes(tree).flatMap((n) => [n.props?.children].flat()).filter((c) => typeof c === 'string' || typeof c === 'number').map(String);
-const render = (props = {}) => DeskView({ featureName: BILLS, tier: 'national', selected: null, onSelect: vi.fn(), onFeed: vi.fn(), onLoading: vi.fn(), ...props });
+const render = (props = {}) => (hooks.loadedUsed = false, DeskView({ featureName: BILLS, tier: 'national', selected: null, onSelect: vi.fn(), onFeed: vi.fn(), onLoading: vi.fn(), ...props }));
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const oldLawPage=()=>paged({tier:'judiciary',feature:LAW_LISTING_FEATURE,rows:[{id:'order',title:'Company order',availability:'indexed'}],total:1,
  columns:[{key:'title',label:'Title'},{key:'availability',label:'Text availability'}],
@@ -42,7 +48,7 @@ const oldLawPage=()=>paged({tier:'judiciary',feature:LAW_LISTING_FEATURE,rows:[{
  source:{adapter:'law-canonical',note:''}});
 
 beforeEach(() => {
-  hooks.index = 0; hooks.overrides = {}; hooks.setters = {}; hooks.runEffects = false;
+  hooks.index = 0; hooks.overrides = {}; hooks.setters = {}; hooks.runEffects = false; hooks.loadedFor = undefined; hooks.loadedUsed = false;
   api.page.mockReset(); api.whole.mockReset();
 });
 
@@ -213,4 +219,65 @@ it('reports an unavailable off-page target instead of silently keeping an unrela
   const onReveal = vi.fn();
   render({ onReveal }); await tick(); await tick();
   expect(onReveal).toHaveBeenCalledWith(null);
+});
+
+// F471: one failed page request is retried once; a page already on screen is kept, not swapped for the whole module.
+describe('a failed page request (F471)', () => {
+  it('is retried once, and the retry’s answer is shown', async () => {
+    const answer = paged();
+    api.page.mockResolvedValueOnce(null).mockResolvedValueOnce(answer);
+    hooks.runEffects = true;
+    const onFeed = vi.fn();
+    render({ onFeed });
+    await tick(); await tick();
+    expect(api.page).toHaveBeenCalledTimes(2);
+    expect(api.page.mock.calls[1][0]).toEqual(api.page.mock.calls[0][0]);
+    expect(onFeed).toHaveBeenCalledWith(answer);
+    expect(hooks.setters[9]).not.toHaveBeenCalled();
+    expect(api.whole).not.toHaveBeenCalled();
+  });
+
+  it('twice with a page on screen keeps that page and does not load the whole module', async () => {
+    const shown = paged();
+    api.page.mockResolvedValue(null);
+    hooks.runEffects = true;
+    hooks.loadedFor = 'undefined|0';
+    hooks.overrides = { 2: shown, 4: false };
+    const onFeed = vi.fn();
+    const tree = render({ onFeed });
+    await tick(); await tick();
+    expect(api.page).toHaveBeenCalledTimes(2);
+    expect(hooks.setters[9]).not.toHaveBeenCalled();
+    expect(api.whole).not.toHaveBeenCalled();
+    expect(hooks.setters[2]).not.toHaveBeenCalled();
+    expect(onFeed).not.toHaveBeenCalled();
+    expect(hooks.setters[11]).toHaveBeenLastCalledWith(false);
+    expect(hooks.setters[3]).toHaveBeenLastCalledWith(MODULE_UNAVAILABLE_TEXT);
+    // The rows already shown stay on screen.
+    expect(nodes(tree).filter((n) => n.type === 'tr' && n.props.onClick)).toHaveLength(100);
+  });
+
+  it('says so beside the rows that stay on screen', () => {
+    hooks.overrides = { 2: paged(), 3: MODULE_UNAVAILABLE_TEXT, 4: false };
+    const tree = render();
+    expect(text(tree)).toContain(MODULE_UNAVAILABLE_TEXT);
+    expect(nodes(tree).filter((n) => n.type === 'tr' && n.props.onClick)).toHaveLength(100);
+  });
+
+  it('twice on a fresh load falls back to the whole module, as before', async () => {
+    api.page.mockResolvedValue(null);
+    hooks.runEffects = true;
+    render();
+    await tick(); await tick();
+    expect(api.page).toHaveBeenCalledTimes(2);
+    expect(hooks.setters[9]).toHaveBeenCalledWith(false);
+  });
+
+  it('is not retried for the Law listing, whose own error handling stands', async () => {
+    api.page.mockRejectedValue(new Error('Law listings unavailable'));
+    hooks.runEffects = true;
+    render({ featureName: LAW_LISTING_FEATURE, tier: 'judiciary' });
+    await tick(); await tick();
+    expect(api.page).toHaveBeenCalledTimes(1);
+  });
 });

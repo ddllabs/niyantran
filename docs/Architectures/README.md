@@ -1,6 +1,6 @@
 # Niyantran Terminal — Master Architecture & Technical Documentation
 
-> **Status: Living.** Reconciled 2026-10-03 against the current checkout.
+> **Status: Living.** Reconciled 2026-10-03 against the current checkout; function count, CI status and the feed-store pointer corrected 2026-11-30 (F219). The diagram below still shows only nine functions.
 > Dated infrastructure versions and counts are maintained in [open-work](../plans/open-work.md).
 > Comprehensive architectural blueprints, data dictionaries, wire protocols, and security matrices for Niyantran Terminal (NTER).
 
@@ -86,8 +86,10 @@ The architecture is documented across six specialized volumes. Each volume cover
 | [**`02-database-schema-and-tables.md`**](./02-database-schema-and-tables.md) | **Database Schema & Entity Topology** | Mermaid ER diagram of the AI-backend tables and data dictionary (33 public tables observed on 2026-10-03, including page, storage, queue and corpus-audit tables), full data dictionary, indexing topology (half-precision HNSW cosine index, 204 MB since F22 on 2026-09-29, `pg_trgm` GIN, JSONB GIN, index-only window scans), RLS permissions matrix across roles. | Database Administrators, Backend Engineers |
 | [**`03-rag-and-sql-retrieval.md`**](./03-rag-and-sql-retrieval.md) | **Dual Retrieval Architecture: RAG & SQL** | Dual routing philosophy, post-mortem of D1 HNSW post-filtering bug (which dropped 98% of candidates) and B-tree pre-filter resolution (`20260922104646`), fair quota partitions, dynamic parameterized SQL, zero-spill window scans, cryptographic citation ladder (`ref:xxxxxx-n`). | Search Engineers, AI Architects |
 | [**`04-prompt-sandwich-and-agent-engine.md`**](./04-prompt-sandwich-and-agent-engine.md) | **Prompt Sandwich & Agent Engine** | Master Prompt Sandwich visual blueprint, 60,000-character rolling window algorithm (`windowMessages`), verbatim system prompt blocks (`ROLE`, `GROUNDING`, `TOOLS`, `DESK_GROUNDING_RULES`), tool wire payloads, strict JSON schema streaming decoder, citation auto-repair pass (`repair.ts`), `research_turns` concurrency mutex. | Prompt Engineers, Full-Stack AI Engineers |
-| [**`05-supabase-edge-functions.md`**](./05-supabase-edge-functions.md) | **Edge Functions & Shared Runtime** | Catalog of all nine functions (including `ingest-worker`, `admin-ingest` and `document-file`), Deno runtime configuration, bounded execution wrapper (`NETWORK_TIMEOUT_MS = 4_000`), key rotation architecture (`SUPABASE_SECRET_KEYS`), OOM crash prevention, shared library catalog (`_shared/`). | Platform Engineers, Cloud DevOps |
+| [**`05-supabase-edge-functions.md`**](./05-supabase-edge-functions.md) | **Edge Functions & Shared Runtime** | Catalog of all fourteen functions (including `ingest-worker`, `admin-ingest` and `document-file`), Deno runtime configuration, bounded execution wrapper (`NETWORK_TIMEOUT_MS = 4_000`), key rotation architecture (`SUPABASE_SECRET_KEYS`), OOM crash prevention, shared library catalog (`_shared/`). | Platform Engineers, Cloud DevOps |
 | [**`06-stored-procedures-and-rpcs.md`**](./06-stored-procedures-and-rpcs.md) | **Stored Procedures, RPCs & Security** | Catalog of the AI-backend stored procedures, the service-role functions added on 2026-09-28 and the plan-entitlement functions added on 2026-09-29, RPC Invocation Sandwich blueprint, B-tree vector pre-filtering, dynamic SQL assembly without `OR IS NULL`, 1536-dim vector assertion, `research_turns` lifecycle, pricing reconciliation, `search_path = ''` hardening audit, execution grant matrix. | Database Engineers, Security Auditors |
+
+**Not covered by the six volumes: the scheduled feed store.** Scheduled desk modules are served from records in NTER, not from the six volumes' pipelines. A `pg_cron` job posts to `POST /api/feeds/refresh` on the Vercel router (`api/router.js`, guarded by `x-feed-refresh-secret`), which runs `server/feedStore.mjs` with the loaders in `server/featureFeed.mjs` and writes `feed_items`, `feed_state`, `feed_runs` and `feed_daily`. The design is [ADR 0012](../decisions/0012-scheduled-feeds-records-first.md); the tables are in the `supabase/migrations/2026101*_feed_*.sql` files.
 
 ---
 
@@ -173,7 +175,7 @@ npm run build
 npm run test:sql
 ```
 
-`.github/workflows/ci.yml` runs lint, the build, both test suites and the SQL fixtures on every push. It is advisory: nothing is blocked on it.
+`.github/workflows/ci.yml` runs lint, the build, both test suites and the SQL fixtures on every push and pull request. Since 2026-10-21 both of its jobs are required before a merge to `main`, including for administrators, and Vercel domain assignment waits for them.
 
 `backend/sql/auth_schema.sql` is not the source of truth for the live schema: no migration creates it, and parts of it have drifted before. It is kept because `supabase/tests/run.sh` uses it, with `bootstrap_auth.sql`, to bootstrap the disposable fixture databases (section 23 deliberately duplicates migration 0012, which is where the vacuity check cuts it). Its header says the same. Read `information_schema.columns` on the live project before trusting a column in it (open-work F19).
 
