@@ -570,6 +570,139 @@ describe('UsersPage paging and search', () => {
   });
 });
 
+// F482: sign-up and last-active dates, newest first, and period presets.
+describe('UsersPage dates and period', () => {
+  const DATED = [
+    { ...USERS[1], createdAt: '2026-11-01T01:00:00Z', lastActiveAt: '2026-01-05T20:00:00Z', lastSignInAt: '2026-01-05T20:00:00Z' },
+    { ...USERS[2], createdAt: null, lastActiveAt: null, lastSignInAt: null },
+  ];
+  const pg = (extra = {}) => ({ page: 1, pageSize: 100, total: 2, query: '', by: 'signup', days: null, ...extra });
+  const markupOf = (users, paging) => renderToStaticMarkup(createElement(UsersPage, { users, onChange: () => {}, paging }));
+  const render = (props, presets = []) => {
+    hooks.capture = true;
+    hooks.presets = presets;
+    return UsersPage({ onChange: vi.fn(), ...props });
+  };
+  const periodButton = (tree, label) => find(tree, (n) => n.type === 'button' && n.props['data-period'] !== undefined && n.props.children === label);
+  const byButton = (tree, label) => find(tree, (n) => n.type === 'button' && n.props['data-by'] !== undefined && n.props.children === label);
+  const pressed = (tree) => {
+    const out = [];
+    (function walk(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.props?.['aria-pressed'] === true) out.push(n.props.children);
+      if (typeof n.type === 'function') walk(n.type(n.props)); else walk(n.props?.children);
+    })(tree);
+    return out;
+  };
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('adds Signed up and Last active columns after Email', () => {
+    const head = renderToStaticMarkup(createElement(UsersPage, { users: DATED, onChange: () => {}, paging: pg() })).match(/<thead>.*<\/thead>/)[0];
+    expect(head.match(/<th[^>]*>([^<]*)/g).map((h) => h.replace(/<th[^>]*>/, '').replace(' ↓', '').trim())).toEqual(expect.arrayContaining(['Name', 'Email', 'Signed up', 'Last active']));
+    expect(head.indexOf('Email')).toBeLessThan(head.indexOf('Signed up'));
+    expect(head.indexOf('Signed up')).toBeLessThan(head.indexOf('Last active'));
+    expect(head.indexOf('Last active')).toBeLessThan(head.indexOf('Type'));
+  });
+
+  it('shows each date in India time, with the full timestamp as its title', () => {
+    const markup = markupOf(DATED, pg());
+    expect(markup).toContain('1 Nov 2026');
+    // 20:00 UTC on the 5th is 01:30 on the 6th in India.
+    expect(markup).toContain('6 Jan 2026');
+    expect(markup).toMatch(/title="[^"]*1 Nov 2026[^"]*06:30[^"]*"/);
+    expect(markup).toMatch(/title="[^"]*6 Jan 2026[^"]*01:30[^"]*"/);
+  });
+
+  it('says how long ago when the last activity is recent, and not when it is old', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-08T20:00:00Z'));
+    const recent = markupOf(DATED, pg());
+    expect(recent).toContain('3d ago');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-06-08T20:00:00Z'));
+    expect(markupOf(DATED, pg())).not.toContain('ago');
+  });
+
+  it('shows Never for no activity and a dash for no sign-up date', () => {
+    const row = markupOf(DATED, pg()).split('bob@example.test')[1];
+    expect(row).toContain('Never');
+    expect(row).toContain('—');
+  });
+
+  it('defaults to Signed up and All, and presses the chosen ones', () => {
+    expect(pressed(render({ users: DATED, paging: pg() }))).toEqual(['Signed up', 'All']);
+    expect(pressed(render({ users: DATED, paging: { page: 1, pageSize: 100, total: 2, query: '' } }))).toEqual(['Signed up', 'All']);
+    expect(pressed(render({ users: DATED, paging: pg({ by: 'active', days: 15 }) }))).toEqual(['Last active', 'Last 15 days']);
+    const markup = markupOf(DATED, pg({ days: 7 }));
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Last 7 days/);
+    for (const label of ['All', 'Last 7 days', 'Last 15 days', 'Last 30 days', 'Signed up', 'Last active']) expect(markup).toContain(`>${label}</button>`);
+  });
+
+  it('offers Today between All and Last 7 days, pressed when chosen, sending days 1', async () => {
+    const markup = markupOf(DATED, pg({ days: 1 }));
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Today/);
+    const at = (label) => markup.indexOf(`>${label}</button>`);
+    expect(at('All')).toBeGreaterThan(-1);
+    expect(at('All')).toBeLessThan(at('Today'));
+    expect(at('Today')).toBeLessThan(at('Last 7 days'));
+    expect(markup).toContain('title="Since midnight, India time"');
+    const tree = render({ users: DATED, paging: pg({ query: 'ali' }) });
+    await periodButton(tree, 'Today').props.onClick();
+    expect(loadUsersPage).toHaveBeenCalledWith({ page: 1, q: 'ali', by: 'signup', days: 1 });
+  });
+
+  it('says the list is newest first', () => {
+    expect(markupOf(DATED, pg())).toMatch(/Newest first/);
+  });
+
+  it('loads page 1 with the search when a preset is chosen', async () => {
+    const tree = render({ users: DATED, paging: pg({ page: 3, query: 'ali' }) });
+    await periodButton(tree, 'Last 7 days').props.onClick();
+    expect(loadUsersPage).toHaveBeenCalledWith({ page: 1, q: 'ali', by: 'signup', days: 7 });
+    await periodButton(tree, 'All').props.onClick();
+    expect(loadUsersPage).toHaveBeenLastCalledWith({ page: 1, q: 'ali', by: 'signup', days: null });
+  });
+
+  it('loads page 1 with the search and the preset when By changes', async () => {
+    const tree = render({ users: DATED, paging: pg({ page: 2, query: 'ali', days: 30 }) });
+    await byButton(tree, 'Last active').props.onClick();
+    expect(loadUsersPage).toHaveBeenCalledWith({ page: 1, q: 'ali', by: 'active', days: 30 });
+  });
+
+  it('keeps by and days when paging', async () => {
+    const tree = render({ users: DATED, paging: pg({ page: 2, total: 250, by: 'active', days: 15 }) });
+    find(tree, (n) => n.type === 'button' && String(n.props.className).includes('adm-pager-next')).props.onClick();
+    expect(loadUsersPage).toHaveBeenCalledWith({ page: 3, q: '', by: 'active', days: 15 });
+  });
+
+  it('keeps by and days when searching', () => {
+    vi.useFakeTimers();
+    const tree = render({ users: DATED, paging: pg({ by: 'active', days: 7 }) });
+    find(tree, (n) => n.type === 'input' && n.props.type === 'search').props.onChange({ target: { value: 'bo' } });
+    vi.advanceTimersByTime(400);
+    expect(loadUsersPage).toHaveBeenCalledWith({ page: 1, q: 'bo', by: 'active', days: 7 });
+    vi.useRealTimers();
+  });
+
+  it('counts and pages by the filtered total', () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ ...USERS[1], id: `f-${i}`, email: `f${i}@example.test` }));
+    const markup = markupOf(many, pg({ total: 130, days: 7 }));
+    expect(markup).toContain('1–100 of 130');
+    expect(markup).not.toMatch(/adm-pager-next[^>]*disabled=""|disabled=""[^>]*adm-pager-next/);
+    expect(markupOf(many.slice(0, 30), pg({ page: 2, total: 130, days: 7 }))).toContain('101–130 of 130');
+  });
+
+  it('says plainly when nobody is in the period', () => {
+    expect(markupOf([], pg({ total: 0, days: 7 }))).toContain('No users signed up in the last 7 days.');
+    expect(markupOf([], pg({ total: 0, by: 'active', days: 30 }))).toContain('No users active in the last 30 days.');
+    expect(markupOf([], pg({ total: 0, days: 1 }))).toContain('No users signed up today.');
+    expect(markupOf([], pg({ total: 0, by: 'active', days: 1 }))).toContain('No users active today.');
+    expect(markupOf([], pg({ total: 0, days: 1, query: 'zz' }))).toContain('No users signed up today match this search.');
+    expect(markupOf([], pg({ total: 0 }))).toContain('No users yet.');
+    expect(markupOf([], pg({ total: 0, query: 'zzz' }))).toContain('No users match this search.');
+  });
+});
+
 // F147: the overview counts the directory, of which it holds only the page on screen.
 describe('OverviewPage user count', () => {
   const overview = (users, total) => {

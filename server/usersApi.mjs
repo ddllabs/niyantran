@@ -1,10 +1,13 @@
 /**
  * Admin user directory, backed by Supabase `public.user_profiles`.
  *
- *   GET   /api/users?page=N&q=text
- *                              internal admin: one page of 100 profiles, oldest
- *                              first, optionally those whose email or name
- *                              contains the text; { ok, users, page, pageSize, total }
+ *   GET   /api/users?page=N&q=text&by=signup|active&days=1|7|15|30
+ *                              internal admin: one page of 100 profiles, newest
+ *                              sign-up (or last activity) first, optionally those
+ *                              whose email or name contains the text and whose
+ *                              chosen date is today (India time, days=1) or
+ *                              within the last 7, 15 or 30 days;
+ *                              { ok, users, page, pageSize, total, by, days } (F482)
  *   PATCH /api/users/:userId   internal admin: { active?: boolean, type?: persona }
  *                              or { plan: free|plus|pro|max, planEnd?: date|null }
  *   POST  /api/users/:userId/credits
@@ -41,7 +44,10 @@ const MAX_REASON_LENGTH = 500;
 export const USERS_PAGE_SIZE = 100;
 const PAGE_NUMBER = /^[1-9]\d{0,5}$/;
 const MAX_SEARCH_LENGTH = 100;
-const SEARCH_COLUMNS = ['email', 'first_name', 'last_name'];
+// F482: the order and the period presets of the directory, exactly as sent.
+const DIRECTORY_ORDERS = new Set(['signup', 'active']);
+// F482: 1 is today in India (from midnight Asia/Kolkata); the database works out the day.
+const DIRECTORY_DAYS = new Map([['1', 1], ['7', 7], ['15', 15], ['30', 30]]);
 
 function json(res, body, status = 200) {
   res.statusCode = status;
@@ -104,6 +110,12 @@ export async function authorizeLocalUser(req, res, { admin = false, clientForTok
  * leaves. `credits` is { balance, debt } (null for each when the wallet read
  * failed); left out, the credit fields are left out too rather than shown as 0.
  */
+// F482: an ISO date, or null when there is none or it cannot be read.
+function isoOrNull(value) {
+  const at = typeof value === 'string' && value ? Date.parse(value) : NaN;
+  return Number.isFinite(at) ? new Date(at).toISOString() : null;
+}
+
 function directoryUser(row, credits) {
   const email = String(row.email || '').trim().toLowerCase();
   const name = [row.first_name, row.last_name].filter(Boolean).join(' ').trim() || email.split('@')[0];
@@ -129,6 +141,9 @@ function directoryUser(row, credits) {
     status: row.status,
     role: row.role,
     createdAt: row.created_at,
+    // F482: only the directory list carries these; a row read by id gives null.
+    lastSignInAt: isoOrNull(row.last_sign_in_at),
+    lastActiveAt: isoOrNull(row.last_active_at),
     ...(credits ? { creditBalance: credits.balance, creditDebt: credits.debt, creditUnitVersion: credits.unitVersion } : {}),
   };
 }
@@ -234,60 +249,45 @@ function queryParam(url, req, name) {
   return typeof value === 'string' ? value : null;
 }
 
-/** { page, search } for a valid request, or { error }. Page 1 and no search when they are not sent. */
+/**
+ * { page, search, by, days } for a valid request, or { error }. Page 1, no search, sign-up order and no preset when
+ * they are not sent.
+ */
 function directoryRequest(url, req) {
   const rawPage = queryParam(url, req, 'page');
   if (rawPage !== null && !PAGE_NUMBER.test(rawPage)) return { error: 'The page must be a whole number from 1' };
   const search = (queryParam(url, req, 'q') ?? '').trim();
   if (search.length > MAX_SEARCH_LENGTH) return { error: `The search can be at most ${MAX_SEARCH_LENGTH} characters` };
-  return { page: rawPage === null ? 1 : Number(rawPage), search };
+  const by = queryParam(url, req, 'by') ?? 'signup';
+  if (!DIRECTORY_ORDERS.has(by)) return { error: 'The order must be signup or active' };
+  const rawDays = queryParam(url, req, 'days');
+  if (rawDays !== null && !DIRECTORY_DAYS.has(rawDays)) return { error: 'The period must be 1 (today), 7, 15 or 30 days' };
+  return { page: rawPage === null ? 1 : Number(rawPage), search, by, days: rawDays === null ? null : DIRECTORY_DAYS.get(rawDays) };
 }
 
 /**
- * The PostgREST `or` filter for a search, or null when there is nothing to
- * look for. The text is data, never syntax:
- *   - `*` is PostgREST's wildcard and cannot be matched literally, so it is
- *     left out; the text is matched as "contains" anyway;
- *   - `%`, `_` and `\` are LIKE's own wildcards and escape, so each is
- *     escaped with a backslash and matches itself;
- *   - the value is double-quoted, with `"` and `\` backslash-escaped, so a
- *     comma, parenthesis, dot or colon cannot end it or start another clause.
+ * F482: the search text as admin_user_directory() takes it, or null for none. The function matches it as "contains"
+ * with every character literal; `*` is left out, as it always was here (it was PostgREST's wildcard).
  */
-export function directoryFilter(search) {
+function directorySearch(search) {
   const text = String(search ?? '').replaceAll('*', '').trim();
-  if (!text) return null;
-  const pattern = `*${text.replace(/[\\%_]/g, '\\$&')}*`;
-  const quoted = `"${pattern.replace(/[\\"]/g, '\\$&')}"`;
-  return SEARCH_COLUMNS.map((column) => `${column}.ilike.${quoted}`).join(',');
+  return text || null;
 }
 
-const outOfRange = (result) => result?.error?.code === 'PGRST103' || result?.status === 416;
-
-async function listUsers(res, deps, { page, search }) {
+async function listUsers(res, deps, { page, search, by, days }) {
   try {
     const client = adminClientFrom(deps);
-    const filter = directoryFilter(search);
-    const from = (page - 1) * USERS_PAGE_SIZE;
-    let query = client.from('user_profiles').select(PROFILE_COLUMNS, { count: 'exact' });
-    if (filter) query = query.or(filter);
-    // created_at alone can tie; the id keeps every user on exactly one page.
-    const read = await query
-      .order('created_at', { ascending: true })
-      .order('user_id', { ascending: true })
-      .range(from, from + USERS_PAGE_SIZE - 1);
-    let rows = read.data;
-    let total = read.count;
-    if (outOfRange(read)) {
-      // A page past the end is not an error: an empty page with the real total.
-      let counted = client.from('user_profiles').select('user_id', { count: 'exact', head: true });
-      if (filter) counted = counted.or(filter);
-      const head = await counted;
-      if (head.error) throw new Error('Directory read failed');
-      rows = [];
-      total = head.count;
-    } else if (read.error || !Array.isArray(rows)) {
-      throw new Error('Directory read failed');
-    }
+    // F482: one call answers the page and the total; a page past the end is an empty page with the real total.
+    const read = await client.rpc('admin_user_directory', {
+      p_search: directorySearch(search),
+      p_by: by,
+      p_days: days,
+      p_limit: USERS_PAGE_SIZE,
+      p_offset: (page - 1) * USERS_PAGE_SIZE,
+    });
+    const rows = read.data?.users;
+    const total = read.data?.total;
+    if (read.error || !Array.isArray(rows)) throw new Error('Directory read failed');
     if (!Number.isInteger(total) || total < 0) throw new Error('Directory count failed');
     const walletOf = await walletsFor(client, rows.map((row) => row.user_id));
     return json(res, {
@@ -296,6 +296,8 @@ async function listUsers(res, deps, { page, search }) {
       page,
       pageSize: USERS_PAGE_SIZE,
       total,
+      by,
+      days,
     });
   } catch {
     return json(res, { ok: false, error: 'The user directory is unavailable' }, 503);

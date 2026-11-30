@@ -365,6 +365,14 @@ chain() {
     factcheck_open_ended)
       chain factcheck_claim_topic
       FILES+=("$(as_non_superuser 20261201090000_factcheck_open_ended.sql)") ;;
+    # F482: the admin user directory with sign-up and last-active dates. The inr_plans chain (user_profiles with its plan
+    # columns, model_call_logs), analytics_events, the directory migration, then its 24-hour preset, both as a non-superuser.
+    # The vacuity check drops the last: p_days 1 is refused and the fixture fails. The last migration's drift guard refuses
+    # unless the first left exactly its own source.
+    admin_user_directory)
+      chain inr_plans
+      FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201120000_admin_user_directory.sql)"
+              "$(as_non_superuser 20261201130000_admin_user_directory_one_day.sql)") ;;
     persona_global)
       chain persona_prompts
       FILES+=("$(as_non_superuser 20261027192031_persona_global_rollout.sql)") ;;

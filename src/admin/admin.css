@@ -656,6 +656,21 @@ input.admin-credits-field[type='number'] { width: 90px; }
   background: #fff;
   color: var(--adm-black);
 }
+.adm-users-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  flex: 1 1 100%;
+}
+.adm-seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.adm-seg-label { font: 600 12px var(--adm-ui); color: var(--adm-muted); }
+.adm-seg-btn { height: 30px; padding: 0 12px; box-shadow: none; }
+.adm-btn.ghost.adm-seg-btn[aria-pressed='true'] { background: var(--adm-black); color: #fff; border-color: var(--adm-black); }
+.adm-users-order { margin: 0; }
+.adm-muted { color: var(--adm-muted); }
+.adm-date-ago { color: var(--adm-muted); }
+.adm-table td span[title] { white-space: nowrap; }
 .adm-pager {
   display: flex;
   flex-wrap: wrap;

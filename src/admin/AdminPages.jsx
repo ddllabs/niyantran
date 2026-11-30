@@ -361,6 +361,27 @@ function planDate(iso) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
+// F482: dates on the Users tab, in India time like the plan dates.
+const RECENT_MS = 30 * 24 * 3600 * 1000;
+const USER_PERIODS = [{ days: null, label: 'All' }, { days: 1, label: 'Today', title: 'Since midnight, India time' }, { days: 7, label: 'Last 7 days' }, { days: 15, label: 'Last 15 days' }, { days: 30, label: 'Last 30 days' }];
+const USER_ORDERS = [{ by: 'signup', label: 'Signed up' }, { by: 'active', label: 'Last active' }];
+
+function fullStamp(iso) {
+  return `${new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })} IST`;
+}
+
+function dateCell(iso, empty, withAgo) {
+  const at = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(at)) return <span className="adm-muted">{empty}</span>;
+  const ago = withAgo && Date.now() - at < RECENT_MS ? formatAgo(at) : '';
+  return (
+    <span title={fullStamp(iso)}>
+      {planDate(iso)}
+      {ago ? <span className="adm-date-ago">{` · ${ago}`}</span> : null}
+    </span>
+  );
+}
+
 /** The plan as /api/users reports it: effective plan, status and end. */
 function planSummary(u) {
   const name = PLAN_NAMES[u.plan] || String(u.plan || 'free');
@@ -394,7 +415,15 @@ function rangeText(paging, shown) {
   return `${first ? `${COUNT.format(first)}–${COUNT.format(last)}` : '0'} of ${COUNT.format(total)}`;
 }
 
-// `paging` is { page, pageSize, total, query } of the page on screen; the store keeps it.
+/** What an empty list says: the search, the period, or neither. */
+function emptyText(query, by, days) {
+  if (days) {
+    return `No users ${by === 'active' ? 'active' : 'signed up'} ${days === 1 ? 'today' : `in the last ${days} days`}${query ? ' match this search' : ''}.`;
+  }
+  return query ? 'No users match this search.' : 'No users yet.';
+}
+
+// `paging` is { page, pageSize, total, query, by, days } of the page on screen; the store keeps it.
 export function UsersPage({ users, onChange, paging = usersPaging() }) {
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -413,17 +442,21 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
 
   // Another page, or another search (from its first page). The store keeps the page it
   // shows, so an edit below refreshes that same page.
-  async function showPage(page, q) {
+  // F482: by and days stay as they are unless a control changes them.
+  async function showPage(page, q, by = paging.by, days = paging.days) {
     clearTimeout(searchTimer.current);
     loads.current += 1;
     setLoading(true);
     setErr('');
-    const res = await loadUsersPage({ page, q });
+    const res = await loadUsersPage({ page, q, by, days });
     loads.current -= 1;
     setLoading(loads.current > 0);
     if (!res.ok) setErr('The user list could not be loaded. Check the connection and try again.');
     onChange();
   }
+
+  const shownBy = paging.by === 'active' ? 'active' : 'signup';
+  const shownDays = paging.days ?? null;
 
   function typeSearch(value) {
     setSearchText(value);
@@ -537,6 +570,39 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
           }}
           name="user-search"
         />
+        <div className="adm-users-filters">
+          <div className="adm-seg" role="group" aria-label="Order and period by">
+            <span className="adm-seg-label">By:</span>
+            {USER_ORDERS.map((o) => (
+              <button
+                key={o.by}
+                type="button"
+                className="adm-btn ghost adm-seg-btn"
+                data-by={o.by}
+                aria-pressed={shownBy === o.by}
+                onClick={() => { void showPage(1, searchText, o.by, shownDays); }}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <div className="adm-seg" role="group" aria-label="Period">
+            {USER_PERIODS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="adm-btn ghost adm-seg-btn"
+                data-period={p.days ?? 'all'}
+                title={p.title}
+                aria-pressed={shownDays === p.days}
+                onClick={() => { void showPage(1, searchText, shownBy, p.days); }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <span className="adm-hint adm-users-order">Newest first</span>
+        </div>
         <div className="adm-pager" role="group" aria-label="Pages of users">
           <span className="adm-pager-range" aria-live="polite">
             {rangeText(paging, users.length)}
@@ -566,6 +632,8 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
               <tr>
                 <th>Name</th>
                 <th>Email</th>
+                <th aria-sort={shownBy === 'signup' ? 'descending' : undefined}>{shownBy === 'signup' ? 'Signed up ↓' : 'Signed up'}</th>
+                <th aria-sort={shownBy === 'active' ? 'descending' : undefined}>{shownBy === 'active' ? 'Last active ↓' : 'Last active'}</th>
                 <th>Type</th>
                 <th>Plan</th>
                 <th>Credits</th>
@@ -576,8 +644,8 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
             <tbody>
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="adm-empty">
-                    {paging.query ? 'No users match this search.' : 'No users yet.'}
+                  <td colSpan={9} className="adm-empty">
+                    {emptyText(paging.query, shownBy, shownDays)}
                   </td>
                 </tr>
               ) : null}
@@ -588,6 +656,8 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
                   <tr key={u.id}>
                     <td className="feat">{u.name}</td>
                     <td>{u.email}</td>
+                    <td>{dateCell(u.createdAt, '—', false)}</td>
+                    <td>{dateCell(u.lastActiveAt, 'Never', true)}</td>
                     <td>
                       <select
                         className="adm-inline-select"

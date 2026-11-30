@@ -28,9 +28,9 @@ function profileRows() {
   // Deliberately out of order, and carrying columns the directory must not
   // expose (a provider that ignores the column list must not leak them).
   return [
-    { id: 'p-3', user_id: OWNER_ID, email: 'owner@example.test', first_name: 'Olu', last_name: 'Owner', persona: null, role: 'owner', plan: 'max', plan_status: 'active', plan_period_end: null, plan_source: 'manual', status: 'active', created_at: '2026-09-03T00:00:00Z', phone_number: '+91-private', password: 'must-not-leak' },
-    { id: 'p-1', user_id: ADMIN_ID, email: 'admin@example.test', first_name: 'Ada', last_name: null, persona: 'corporate_affairs', role: 'admin', plan: 'free', plan_status: 'free', plan_period_end: null, plan_source: null, status: 'active', created_at: '2026-09-01T00:00:00Z', phone_number: '+91-private', password: 'must-not-leak' },
-    { id: 'p-2', user_id: ALICE_ID, email: 'alice@example.test', first_name: null, last_name: null, persona: 'upsc_aspirant', role: 'user', plan: 'pro', plan_status: 'active', plan_period_end: '2099-01-01T00:00:00Z', plan_source: 'payment', status: 'suspended', created_at: '2026-09-02T00:00:00Z', phone_number: '+91-private', password: 'must-not-leak' },
+    { id: 'p-3', user_id: OWNER_ID, email: 'owner@example.test', first_name: 'Olu', last_name: 'Owner', persona: null, role: 'owner', plan: 'max', plan_status: 'active', plan_period_end: null, plan_source: 'manual', status: 'active', created_at: '2026-09-03T00:00:00Z', last_sign_in_at: null, last_active_at: '2026-11-20T09:30:00.25+00:00', phone_number: '+91-private', password: 'must-not-leak' },
+    { id: 'p-1', user_id: ADMIN_ID, email: 'admin@example.test', first_name: 'Ada', last_name: null, persona: 'corporate_affairs', role: 'admin', plan: 'free', plan_status: 'free', plan_period_end: null, plan_source: null, status: 'active', created_at: '2026-09-01T00:00:00Z', last_sign_in_at: '2026-11-29T08:00:00.123456+00:00', last_active_at: '2026-11-29T08:00:00.123456+00:00', phone_number: '+91-private', password: 'must-not-leak' },
+    { id: 'p-2', user_id: ALICE_ID, email: 'alice@example.test', first_name: null, last_name: null, persona: 'upsc_aspirant', role: 'user', plan: 'pro', plan_status: 'active', plan_period_end: '2099-01-01T00:00:00Z', plan_source: 'payment', status: 'suspended', created_at: '2026-09-02T00:00:00Z', last_sign_in_at: null, last_active_at: null, phone_number: '+91-private', password: 'must-not-leak' },
   ];
 }
 
@@ -105,6 +105,38 @@ function moreProfiles(n, { prefix = 'user' } = {}) {
   }));
 }
 
+/**
+ * F482: public.admin_user_directory() as migration 20261201120000 defines it, over the in-memory rows. A row's
+ * last_sign_in_at and last_active_at stand for what the function reads from auth.users and the activity tables (the SQL
+ * fixture proves those); search is "contains", ignoring case, every character literal. Rows come back whole, so the
+ * route's own allowlist is what keeps any other column from leaving.
+ */
+function directoryRpc(state, args) {
+  if (state.fail === 'directory') return { data: null, error: { message: 'private-provider-detail', code: 'XX000' } };
+  if (state.directoryData !== undefined) return { data: state.directoryData, error: null };
+  const { p_search: search, p_by: by, p_days: days, p_limit: limit, p_offset: offset } = args;
+  const refused = !['signup', 'active'].includes(by) || ![null, 1, 7, 15, 30].includes(days)
+    || !Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0;
+  if (refused) return { data: null, error: { message: 'bad argument', code: '22023' } };
+  const text = String(search ?? '').trim().toLowerCase();
+  const key = (row) => (by === 'active' ? row.last_active_at : row.created_at) ?? null;
+  let hits = state.rows.filter((row) => !text || ['email', 'first_name', 'last_name'].some((c) => String(row[c] ?? '').toLowerCase().includes(text)));
+  // 1 is today in India (midnight Asia/Kolkata, UTC+05:30); 7, 15 and 30 are rolling days.
+  const IST = 5.5 * 3_600_000;
+  const since = days === 1 ? Math.floor((Date.now() + IST) / 86_400_000) * 86_400_000 - IST : Date.now() - (days ?? 0) * 86_400_000;
+  if (days !== null) hits = hits.filter((row) => key(row) !== null && Date.parse(key(row)) >= since);
+  hits.sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    if (x !== y) {
+      if (x === null) return 1;
+      if (y === null) return -1;
+      if (Date.parse(x) !== Date.parse(y)) return Date.parse(y) - Date.parse(x);
+    }
+    return a.user_id < b.user_id ? -1 : 1;
+  });
+  return { data: { total: hits.length, users: hits.slice(offset, offset + limit).map((row) => ({ ...row })) }, error: null };
+}
+
 /** In-memory public.user_profiles behind a PostgREST-shaped builder. */
 function profilesAdmin(rows = profileRows()) {
   const state = { rows, calls: [], fail: null, wallets: [], adjust: null };
@@ -119,6 +151,7 @@ function profilesAdmin(rows = profileRows()) {
         const unit = state.unitReads?.shift() ?? 'credit-paise-v2';
         return { data: { unit_version: unit, inr_per_credit: unit === 'credit-paise-v2' ? 0.01 : 0.1 }, error: null };
       }
+      if (name === 'admin_user_directory') return directoryRpc(state, args);
       if (name === 'admin_adjust_credits_v2') {
         // The function's result shape (migration 20261014200000).
         return { data: state.adjust || { ok: true, repeated: false, request_id: args.p_request_id, kind: args.p_kind, credits: args.p_credits, lot_id: 'lot-1', expires_at: '2027-10-14T00:00:00Z', balance: 1250.5 }, error: null };
@@ -209,6 +242,7 @@ function profilesAdmin(rows = profileRows()) {
     grants: () => state.calls.filter((call) => call.op === 'rpc' && call.name === 'grant_manual_plan'),
     adjustments: () => state.calls.filter((call) => call.op === 'rpc' && call.name === 'admin_adjust_credits_v2'),
     walletReads: () => state.calls.filter((call) => call.op === 'wallets'),
+    directoryCalls: () => state.calls.filter((call) => call.op === 'rpc' && call.name === 'admin_user_directory'),
   };
 }
 
@@ -244,16 +278,18 @@ beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('GET /api/users', () => {
-  it('returns user_profiles oldest first in the directory shape, with no password or other column', async () => {
+  it('returns the directory newest sign-up first in the directory shape, with the two dates and no password or other column', async () => {
     const { deps } = setup();
     const response = await invoke(request('GET', '/api/users'), deps);
     expect(response.status).toBe(200);
     expect(response.body.ok).toBe(true);
+    // F482: every other field is what it was before the dates; the dates are ISO strings or null.
     expect(response.body.users).toEqual([
-      { id: ADMIN_ID, name: 'Ada', email: 'admin@example.test', type: 'analyst', personaId: 'analyst', plan: 'free', ...FREE, ...NO_CREDITS, active: true, status: 'active', role: 'admin', createdAt: '2026-09-01T00:00:00Z' },
-      { id: ALICE_ID, name: 'alice', email: 'alice@example.test', type: 'student', personaId: 'student', plan: 'pro', ...ALICE_PLAN, ...NO_CREDITS, active: false, status: 'suspended', role: 'user', createdAt: '2026-09-02T00:00:00Z' },
-      { id: OWNER_ID, name: 'Olu Owner', email: 'owner@example.test', type: null, personaId: null, plan: 'max', ...OWNER_PLAN, ...NO_CREDITS, active: true, status: 'active', role: 'owner', createdAt: '2026-09-03T00:00:00Z' },
+      { id: OWNER_ID, name: 'Olu Owner', email: 'owner@example.test', type: null, personaId: null, plan: 'max', ...OWNER_PLAN, ...NO_CREDITS, active: true, status: 'active', role: 'owner', createdAt: '2026-09-03T00:00:00Z', lastSignInAt: null, lastActiveAt: '2026-11-20T09:30:00.250Z' },
+      { id: ALICE_ID, name: 'alice', email: 'alice@example.test', type: 'student', personaId: 'student', plan: 'pro', ...ALICE_PLAN, ...NO_CREDITS, active: false, status: 'suspended', role: 'user', createdAt: '2026-09-02T00:00:00Z', lastSignInAt: null, lastActiveAt: null },
+      { id: ADMIN_ID, name: 'Ada', email: 'admin@example.test', type: 'analyst', personaId: 'analyst', plan: 'free', ...FREE, ...NO_CREDITS, active: true, status: 'active', role: 'admin', createdAt: '2026-09-01T00:00:00Z', lastSignInAt: '2026-11-29T08:00:00.123Z', lastActiveAt: '2026-11-29T08:00:00.123Z' },
     ]);
+    expect(response.body).toMatchObject({ page: 1, pageSize: 100, total: 3, by: 'signup', days: null });
     const raw = JSON.stringify(response.body);
     expect(raw).not.toContain('password');
     expect(raw).not.toContain('must-not-leak');
@@ -273,7 +309,7 @@ describe('GET /api/users', () => {
 
   it('answers 503 without provider detail when the directory read fails', async () => {
     const { admin, deps } = setup();
-    admin.state.fail = 'select';
+    admin.state.fail = 'directory';
     const response = await invoke(request('GET', '/api/users'), deps);
     expect(response.status).toBe(503);
     expect(JSON.stringify(response.body)).not.toContain('private-provider-detail');
@@ -317,7 +353,7 @@ describe('PATCH /api/users/:userId', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       ok: true,
-      user: { id: ALICE_ID, name: 'alice', email: 'alice@example.test', type: 'student', personaId: 'student', plan: 'pro', ...ALICE_PLAN, active: false, status: 'suspended', role: 'user', createdAt: '2026-09-02T00:00:00Z' },
+      user: { id: ALICE_ID, name: 'alice', email: 'alice@example.test', type: 'student', personaId: 'student', plan: 'pro', ...ALICE_PLAN, active: false, status: 'suspended', role: 'user', createdAt: '2026-09-02T00:00:00Z', lastSignInAt: null, lastActiveAt: null },
     });
     expect(admin.writes()).toHaveLength(1);
     expect(admin.writes()[0].patch).toEqual({ status: 'suspended' });
@@ -590,12 +626,11 @@ describe('GET /api/users paging', () => {
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ ok: true, page: 1, pageSize: 100, total: 250 });
     expect(response.body.users).toHaveLength(100);
-    const read = admin.state.calls.find((c) => c.op === 'select');
-    expect(read.count).toBe('exact');
-    expect([read.from, read.to]).toEqual([0, 99]);
+    expect(admin.directoryCalls()).toHaveLength(1);
+    expect(admin.directoryCalls()[0].args).toEqual({ p_search: null, p_by: 'signup', p_days: null, p_limit: 100, p_offset: 0 });
   });
 
-  it('keeps the order of the directory (oldest first) across pages, with no user twice', async () => {
+  it('keeps the order of the directory (newest first) across pages, with no user twice', async () => {
     const { deps } = setup({}, [...profileRows(), ...moreProfiles(247)]);
     const pages = [];
     for (const page of [1, 2, 3]) pages.push((await invoke(request('GET', `/api/users?page=${page}`), deps)).body);
@@ -604,35 +639,36 @@ describe('GET /api/users paging', () => {
     const all = pages.flatMap((p) => p.users);
     expect(new Set(all.map(idOf)).size).toBe(250);
     const created = all.map((u) => u.createdAt);
-    expect(created).toEqual([...created].sort());
-    expect(all.slice(0, 3).map((u) => u.email)).toEqual(['admin@example.test', 'alice@example.test', 'owner@example.test']);
+    expect(created).toEqual([...created].sort().reverse());
+    expect(all.slice(-3).map((u) => u.email)).toEqual(['owner@example.test', 'alice@example.test', 'admin@example.test']);
   });
 
   it('breaks ties in the creation time by id, so a page boundary never repeats or skips a user', async () => {
     const rows = moreProfiles(150).map((r) => ({ ...r, created_at: '2026-10-01T00:00:00Z' }));
-    const { admin, deps } = setup({}, rows);
-    await invoke(request('GET', '/api/users?page=2'), deps);
-    expect(admin.state.calls.find((c) => c.op === 'select').orders.map((o) => o.column)).toEqual(['created_at', 'user_id']);
+    const { deps } = setup({}, rows);
+    const pages = [];
+    for (const page of [1, 2]) pages.push((await invoke(request('GET', `/api/users?page=${page}`), deps)).body.users.map(idOf));
+    expect(pages.flat()).toEqual(rows.map((r) => r.user_id).sort());
   });
 
   it('asks for exactly the rows of the page', async () => {
     const { admin, deps } = setup({}, [...profileRows(), ...moreProfiles(247)]);
     await invoke(request('GET', '/api/users?page=3'), deps);
-    const read = admin.state.calls.find((c) => c.op === 'select');
-    expect([read.from, read.to]).toEqual([200, 299]);
+    expect(admin.directoryCalls()[0].args).toMatchObject({ p_limit: 100, p_offset: 200 });
   });
 
   it('answers an empty list with the total for a page past the end, not an error', async () => {
-    const { deps } = setup({}, [...profileRows(), ...moreProfiles(247)]);
+    const { admin, deps } = setup({}, [...profileRows(), ...moreProfiles(247)]);
     const response = await invoke(request('GET', '/api/users?page=9'), deps);
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ ok: true, users: [], page: 9, pageSize: 100, total: 250 });
+    expect(admin.directoryCalls()[0].args).toMatchObject({ p_offset: 800 });
   });
 
   it('answers page 1 of an empty directory', async () => {
     const { deps } = setup({}, []);
     const response = await invoke(request('GET', '/api/users'), deps);
-    expect(response.body).toEqual({ ok: true, users: [], page: 1, pageSize: 100, total: 0 });
+    expect(response.body).toEqual({ ok: true, users: [], page: 1, pageSize: 100, total: 0, by: 'signup', days: null });
   });
 
   it.each(['0', '-1', '1.5', 'abc', '1e2', '', ' 2', '2 ', '0x10', '+3', '0001', '1000000'])('refuses the page %j with 400 and reads nothing', async (page) => {
@@ -669,7 +705,7 @@ describe('GET /api/users paging', () => {
 
   it('answers 503 without provider detail when the count or the page cannot be read', async () => {
     const { admin, deps } = setup();
-    admin.state.fail = 'select';
+    admin.state.fail = 'directory';
     const response = await invoke(request('GET', '/api/users?page=2&q=ali'), deps);
     expect(response.status).toBe(503);
     expect(JSON.stringify(response.body)).not.toContain('private-provider-detail');
@@ -737,14 +773,15 @@ describe('GET /api/users search', () => {
     expect(emails((await search('   alice  ')).response)).toEqual(['alice@example.test']);
     const { response, admin } = await search('    ');
     expect(response.body.total).toBe(9);
-    expect(admin.state.calls.find((c) => c.op === 'select').or).toBeNull();
+    expect(admin.directoryCalls()[0].args.p_search).toBeNull();
+    expect((await search('   alice  ')).admin.directoryCalls()[0].args.p_search).toBe('alice');
   });
 
   it('reports the total of the matches, not of the directory', async () => {
     const { response } = await search('example.test');
     expect(response.body.total).toBe(9);
     const none = (await search('nobody-by-this-name')).response;
-    expect(none.body).toEqual({ ok: true, users: [], page: 1, pageSize: 100, total: 0 });
+    expect(none.body).toEqual({ ok: true, users: [], page: 1, pageSize: 100, total: 0, by: 'signup', days: null });
   });
 
   it('pages the matches of a search', async () => {
@@ -797,7 +834,8 @@ describe('GET /api/users search', () => {
     // Not a wildcard in the middle either: al*ce is "alce", which no one has.
     const middle = await search('al*ce');
     expect(emails(middle.response)).toEqual([]);
-    expect(parseOrFilter(middle.admin.state.calls.find((c) => c.op === 'select').or)[0].value).toBe('*alce*');
+    expect(middle.admin.directoryCalls()[0].args.p_search).toBe('alce');
+    expect((await search('*')).admin.directoryCalls()[0].args.p_search).toBeNull();
   });
 
   it.each([
@@ -810,22 +848,19 @@ describe('GET /api/users search', () => {
     '\\",email.ilike.*,\\"',
     'x%,email.ilike.%',
     'name;drop table user_profiles',
-  ])('keeps %j inside one value: no extra clause, no extra row', async (q) => {
+  ])('passes %j whole as the one search argument: no extra row', async (q) => {
     const { response, admin } = await search(q);
     expect(response.status).toBe(200);
     expect(response.body.users).toEqual([]);
     expect(response.body.total).toBe(0);
-    const sent = admin.state.calls.find((c) => c.op === 'select').or;
-    // Always the same three clauses (email, first name, last name), each one quoted whole.
-    const clauses = parseOrFilter(sent);
-    expect(clauses.map((c) => c.column)).toEqual(['email', 'first_name', 'last_name']);
-    expect(new Set(clauses.map((c) => c.value)).size).toBe(1);
-    expect(sent.startsWith('email.ilike."*')).toBe(true);
+    // F482: the text is a bound argument of the function, never part of a filter string.
+    expect(admin.directoryCalls()).toHaveLength(1);
+    expect(admin.directoryCalls()[0].args.p_search).toBe(q.replaceAll('*', '').trim());
   });
 
-  it('sends the search only as the or() filter, never in another filter or on a write', async () => {
+  it('sends the search only as the function argument, never as a table read or on a write', async () => {
     const { admin } = await search('x,role.eq.owner');
-    expect(admin.state.calls.filter((c) => c.op === 'select' && c.filters.length)).toEqual([]);
+    expect(admin.state.calls.filter((c) => c.op === 'select')).toEqual([]);
     expect(admin.writes()).toEqual([]);
   });
 
@@ -839,6 +874,110 @@ describe('GET /api/users search', () => {
     const { deps } = setup({}, SEARCHABLE());
     const response = await invoke(request('GET', '/api/users?page=5&q=example.test'), deps);
     expect(response.body).toMatchObject({ users: [], page: 5, total: 9 });
+  });
+});
+
+// F482: sign-up and last-active dates, the order and the period presets.
+describe('GET /api/users order and presets', () => {
+  it('defaults to sign-up order and no preset', async () => {
+    const { admin, deps } = setup();
+    const response = await invoke(request('GET', '/api/users?page=1'), deps);
+    expect(response.body).toMatchObject({ ok: true, by: 'signup', days: null });
+    expect(admin.directoryCalls()[0].args).toEqual({ p_search: null, p_by: 'signup', p_days: null, p_limit: 100, p_offset: 0 });
+  });
+
+  it.each([
+    ['by=signup', 'signup', null],
+    ['by=active', 'active', null],
+    ['days=1', 'signup', 1],
+    ['by=active&days=1', 'active', 1],
+    ['days=7', 'signup', 7],
+    ['days=15', 'signup', 15],
+    ['days=30', 'signup', 30],
+    ['by=active&days=7', 'active', 7],
+    ['by=active&days=15', 'active', 15],
+    ['by=active&days=30', 'active', 30],
+    ['by=signup&days=30&page=2&q=ali', 'signup', 30],
+  ])('passes %s to the function and answers with it', async (query, by, days) => {
+    const { admin, deps } = setup();
+    const response = await invoke(request('GET', `/api/users?${query}`), deps);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ ok: true, by, days });
+    expect(admin.directoryCalls()).toHaveLength(1);
+    expect(admin.directoryCalls()[0].args).toMatchObject({ p_by: by, p_days: days, p_limit: 100 });
+  });
+
+  it('orders by last active, newest first, never-active last, when by=active', async () => {
+    const { deps } = setup();
+    const response = await invoke(request('GET', '/api/users?by=active'), deps);
+    expect(response.body.users.map((u) => u.id)).toEqual([ADMIN_ID, OWNER_ID, ALICE_ID]);
+    expect(response.body.users.map((u) => u.lastActiveAt)).toEqual(['2026-11-29T08:00:00.123Z', '2026-11-20T09:30:00.250Z', null]);
+  });
+
+  it.each([
+    ['by', 'Active'], ['by', 'ACTIVE'], ['by', ''], ['by', 'newest'], ['by', 'created'], ['by', ' signup'], ['by', 'signup '],
+    ['days', '0'], ['days', '2'], ['days', '01'], ['days', '1.0'], ['days', '24h'], ['days', '14'], ['days', '31'], ['days', '-7'], ['days', '07'], ['days', '7.0'], ['days', '+7'],
+    ['days', ' 7'], ['days', ''], ['days', 'all'], ['days', '30d'], ['days', '1e1'], ['days', '0x7'],
+  ])('refuses %s=%j with 400 and reads nothing', async (name, value) => {
+    const { admin, deps } = setup();
+    const response = await invoke(request('GET', `/api/users?${name}=${encodeURIComponent(value)}`), deps);
+    expect(response.status).toBe(400);
+    expect(response.body.ok).toBe(false);
+    expect(admin.state.calls).toEqual([]);
+  });
+
+  it('checks the caller before it judges by and days', async () => {
+    const { deps } = setup({ role: 'user', admin: false });
+    expect((await invoke(request('GET', '/api/users?by=bad&days=bad'), deps)).status).toBe(403);
+    expect(deps.adminClient).not.toHaveBeenCalled();
+  });
+
+  it('answers the filtered total and an empty page past the end under a preset', async () => {
+    const rows = moreProfiles(5).map((r, i) => ({ ...r, last_active_at: new Date(Date.now() - (i + 1) * 86_400_000).toISOString() }));
+    const inactive = profileRows().map((r) => ({ ...r, last_sign_in_at: null, last_active_at: null }));
+    const { admin, deps } = setup({}, [...inactive, ...rows]);
+    const first = await invoke(request('GET', '/api/users?by=active&days=7'), deps);
+    expect(first.body).toMatchObject({ total: 5, page: 1, by: 'active', days: 7 });
+    expect(first.body.users).toHaveLength(5);
+    const past = await invoke(request('GET', '/api/users?by=active&days=7&page=2'), deps);
+    expect(past.status).toBe(200);
+    expect(past.body).toMatchObject({ ok: true, users: [], total: 5, page: 2, by: 'active', days: 7 });
+    expect(admin.directoryCalls()[1].args).toMatchObject({ p_offset: 100 });
+  });
+
+  it('gives an unparseable date as null, never as a made-up date', async () => {
+    const rows = profileRows();
+    Object.assign(rows[1], { last_sign_in_at: 'not a date', last_active_at: '' });
+    const { deps } = setup({}, rows);
+    const response = await invoke(request('GET', '/api/users'), deps);
+    expect(response.body.users.find((u) => u.id === ADMIN_ID)).toMatchObject({ lastSignInAt: null, lastActiveAt: null });
+  });
+
+  it.each([
+    ['no answer', null],
+    ['no users array', { total: 3 }],
+    ['a total that is not a whole number', { total: '3', users: [] }],
+    ['a negative total', { total: -1, users: [] }],
+  ])('answers 503 for %s from the function', async (_label, data) => {
+    const { admin, deps } = setup();
+    admin.state.directoryData = data;
+    const response = await invoke(request('GET', '/api/users'), deps);
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({ ok: false, error: 'The user directory is unavailable' });
+  });
+
+  it('no longer reads user_profiles directly for the list', async () => {
+    const { admin, deps } = setup();
+    await invoke(request('GET', '/api/users?q=ali&by=active&days=30'), deps);
+    expect(admin.state.calls.filter((c) => c.op === 'select')).toEqual([]);
+    expect(admin.directoryCalls()).toHaveLength(1);
+  });
+
+  it('gives an edited row the two dates as null (the list carries them)', async () => {
+    const { deps } = setup();
+    const response = await invoke(request('PATCH', `/api/users/${ALICE_ID}`, { active: true }), deps);
+    expect(response.status).toBe(200);
+    expect(response.body.user).toMatchObject({ id: ALICE_ID, createdAt: '2026-09-02T00:00:00Z', lastSignInAt: null, lastActiveAt: null });
   });
 });
 
@@ -1099,12 +1238,13 @@ describe('api/router.js /api/users', () => {
     const res = vercelResponse();
     const req = {
       ...vercelRequest('GET', 'users', undefined, { authorization: 'Bearer verified-token' }),
-      url: '/api/router?__route=users&page=3&q=team',
-      query: { __route: 'users', page: '3', q: 'team' },
+      url: '/api/router?__route=users&page=3&q=team&by=active',
+      query: { __route: 'users', page: '3', q: 'team', by: 'active' },
     };
     await routerHandler(req, res);
     expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ ok: true, page: 3, pageSize: 100, total: 240 });
+    expect(res.body).toMatchObject({ ok: true, page: 3, pageSize: 100, total: 240, by: 'active', days: null });
+    expect(admin.directoryCalls()[0].args).toEqual({ p_search: 'team', p_by: 'active', p_days: null, p_limit: 100, p_offset: 200 });
     expect(res.body.users).toHaveLength(40);
     expect(res.body.users.every((u) => u.email.startsWith('team'))).toBe(true);
   });
