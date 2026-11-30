@@ -638,3 +638,52 @@ describe('F349 review: the new-session button needs a known price', () => {
     expect(render(endedWith({ available: true, creditsPerMinute: 500, userId: 'u1' }))).toMatch(/data-fc="again"/);
   });
 });
+
+// F480: "Until I stop" in the picker, the meter while it runs, and the two notices.
+describe('open-ended session (F480)', () => {
+  const open = (over = {}) => ({ openEnded: true, minutesBought: 15, creditsPerMinute: 500, creditsHeld: 7500, secondsLeft: 15 * 60 - 12 * 60 - 30, ...over });
+  it('offers Until I stop after the fixed lengths, with the ceiling price and the block held at a time', () => {
+    const html = render(view({ status: 'choosing' }, { balance: 20000 }));
+    const t = text(html);
+    expect(t).toMatch(/30 minutes\s*15,000 credits.*Until I stop/);
+    expect(html.match(/<button[^>]*data-minutes="\d+"[^>]*>/g)).toHaveLength(7);
+    const btn = html.match(/<button[^>]*data-open-ended="true"[^>]*>/)[0];
+    expect(btn).not.toMatch(/disabled/);
+    expect(btn).toMatch(/aria-pressed="false"/);
+    expect(t).not.toContain('Up to 3 hours');
+  });
+  it('keeps 5 minutes as the default selection', () => {
+    const html = render(view({ status: 'choosing' }, { balance: 20000 }));
+    expect(html.match(/<button[^>]*data-minutes="5"[^>]*>/)[0]).toMatch(/aria-pressed="true"/);
+    expect(text(html)).toContain('Start 5 minutes · 2,500 credits');
+  });
+  it('is disabled with the reason when one 5 minute block is not affordable', () => {
+    const html = render(view({ status: 'choosing' }, { balance: 2000 }));
+    expect(html.match(/<button[^>]*data-open-ended="true"[^>]*>/)[0]).toMatch(/disabled/);
+    expect(text(html)).toMatch(/Until I stop\s*Needs 2,500 credits; you have 2,000/);
+    expect(render(view({ status: 'choosing' }, { balance: 2500 })).match(/<button[^>]*data-open-ended="true"[^>]*>/)[0]).not.toMatch(/disabled/);
+  });
+  it('shows a meter in place of the countdown while it runs, and no block bar', () => {
+    const html = render(view(open({ status: 'running' })));
+    expect(text(html)).toContain('13 min · 6,500 credits');
+    expect(text(html)).not.toMatch(/\d:\d\d left/);
+    expect(html).not.toContain('Block time used');
+  });
+  it('a fixed session keeps its countdown and none of the new notices', () => {
+    const html = render(view({ status: 'running', minutesBought: 5, secondsLeft: 200, creditsPerMinute: 500 }));
+    expect(text(html)).toContain('3:20 left');
+    expect(text(html)).not.toMatch(/Credits are running low|ends at 3 hours| min · /);
+  });
+  it('shows each notice while the open-ended session runs', () => {
+    const t1 = text(render(view(open({ status: 'running', lowCreditsLeft: 95 }))));
+    expect(t1).toContain('Credits are running low. This check ends in 1:35.');
+    expect(t1).not.toContain('ends at 3 hours');
+    const t2 = text(render(view(open({ status: 'running', ceilingNotice: true }))));
+    expect(t2).toContain('This check ends at 3 hours.');
+  });
+  it('shows no notice once it has ended (the summary is unchanged)', () => {
+    const t = text(render(view(open({ status: 'ended', endReason: 'user', lowCreditsLeft: 95, ceilingNotice: true, final: { minutes_used: 13, credits_charged: 6500, balance: 100 } }))));
+    expect(t).not.toContain('Credits are running low');
+    expect(t).toContain('Used 13 minutes');
+  });
+});

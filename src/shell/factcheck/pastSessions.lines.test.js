@@ -27,10 +27,10 @@ describe('fetchSessionLines', () => {
     expect(out).toEqual({ ok: true, rows: [row(0, 'a')] });
   });
 
-  it('asks for as many rows as the largest session can have (12 a minute for 30 minutes, plus 20)', async () => {
+  it('asks for as many rows as the largest session can have (12 a minute for 180 minutes, plus 20)', async () => {
     const client = fakePastClient(() => ({ data: [] }));
     await fetchSessionLines({ client, sessionId: 's1' });
-    expect(LINE_CAP).toBe(380);
+    expect(LINE_CAP).toBe(2180);
     expect(callArgs(client.log[0], 'range')).toEqual([0, LINE_CAP]);
   });
 

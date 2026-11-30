@@ -45,6 +45,11 @@ import { createTranscriber } from './transcriber.js';
 import { createTurnBuilder } from './pieces.js';
 import { applyPiece } from './transcriptLines.js';
 
+// F480: an open-ended session ("Until I stop"): the server holds one block at a time, up to a ceiling. The start answer
+// may carry both; these are the fallbacks and what the picker prices from. The three-hour notice comes 10 minutes
+// before the ceiling.
+export const OPEN_ENDED = Object.freeze({ blockMinutes: 5, maxMinutes: 180, noticeBeforeMinutes: 10 });
+
 export const LIMITS = Object.freeze({
   transcribeConcurrency: 2,
   checkConcurrency: 3,
@@ -87,6 +92,7 @@ export function createFactCheckSession({
   function idleState(status) {
     return {
       status, sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
+      openEnded: false, extend: null, lowCreditsLeft: null, ceilingNotice: false, maxMinutes: null,
       startedAt: null, videoKind: null,
       transcript: [], claims: [], silentFor: 0, skippedPieces: 0, droppedTurns: 0, budgetReached: false, shareable: false,
       final: null, endReason: null, endDetail: null, error: null,
@@ -116,6 +122,13 @@ export function createFactCheckSession({
     let sessionId = null;
     let creditsPerMinute = null;
     let creditsHeld = null;
+    // F480: the minutes held so far. A fixed session's never change; an open-ended one grows with each extension.
+    const openEnded = params.openEnded === true;
+    let minutesBought = openEnded ? OPEN_ENDED.blockMinutes : minutes;
+    let maxMinutes = openEnded ? OPEN_ENDED.maxMinutes : null;
+    let extend = null;           // the last extension answer on a reply: extended | insufficient | ceiling
+    let lowCreditsLeft = null;   // seconds left when the server first refused an extension for want of credits
+    let ceilingNotice = false;   // 10 minutes before the ceiling has passed
     let endsAt = null;
     let frozenLeft = null;
     let final = null;
@@ -171,14 +184,20 @@ export function createFactCheckSession({
     let latestEnd = 0;
 
     const left = () => (endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now()) / 1000)));
+    // F480: the three-hour notice, once, when the minutes elapsed reach the ceiling less the notice lead.
+    const noteElapsed = () => {
+      if (!openEnded || ceilingNotice || status !== 'running' || endsAt === null) return;
+      if (minutesBought * 60 - left() >= (maxMinutes - OPEN_ENDED.noticeBeforeMinutes) * 60) ceilingNotice = true;
+    };
     const setStatus = next => {
       status = next;
       if (next === 'ended' || next === 'error') resolveDone();
       publish();
     };
     const snapshot = () => ({
-      status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought: minutes, creditsPerMinute, creditsHeld,
-      secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutes * 60 : 0),
+      status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought, creditsPerMinute, creditsHeld,
+      secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutesBought * 60 : 0),
+      openEnded, extend, lowCreditsLeft, ceilingNotice, maxMinutes,
       transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
       claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
@@ -317,12 +336,14 @@ export function createFactCheckSession({
     async function transcribeJob(piece) {
       let text = null;
       let secondsLeft;
+      let grant = null;
       let failure = null;
       try {
         const r = await retrying(signal => transcriber.transcribe(forServer(piece), sessionId, { signal }));
         if (r?.stored === true) storedSeqs.add(piece.seq);
         text = typeof r?.text === 'string' ? r.text : '';
         secondsLeft = r?.secondsLeft;
+        grant = r;
         succeeded();
       } catch (e) { failure = e; }
       running--;
@@ -330,9 +351,18 @@ export function createFactCheckSession({
       if (failure) skipped++;
       results.set(piece.seq, { piece, text });
       applyReady();
-      if (typeof secondsLeft === 'number') {
+      // F480: a reply from before the latest extension (two pieces are in flight) must not pull the end back.
+      const stale = openEnded && typeof grant?.minutesBought === 'number' && grant.minutesBought < minutesBought;
+      if (openEnded && !stale) {
+        if (typeof grant?.minutesBought === 'number') minutesBought = grant.minutesBought;
+        if (typeof grant?.creditsHeld === 'number') creditsHeld = Math.max(creditsHeld ?? 0, grant.creditsHeld);
+        if (typeof grant?.extend === 'string') extend = grant.extend;
+      }
+      if (typeof secondsLeft === 'number' && !stale) {
         // seconds_left counts to the end of the block (not the grace after it)
         endsAt = now() + secondsLeft * 1000;
+        if (openEnded && grant?.extend === 'insufficient' && lowCreditsLeft === null) lowCreditsLeft = Math.max(0, Math.ceil(secondsLeft));
+        noteElapsed();
         if (secondsLeft <= 0 && !endPromise) void end('time');
       }
       if (failure) failed('transcribe', failure);
@@ -501,6 +531,7 @@ export function createFactCheckSession({
       tickTimer = null;
       if (status !== 'running') return;
       if (now() >= endsAt) { void end('time'); return; }
+      noteElapsed();
       publish();
       tickTimer = timers.setTimeout(tick, LIMITS.tickMs);
     }
@@ -586,7 +617,9 @@ export function createFactCheckSession({
       try {
         // Never retried: a second start could create a second session.
         res = await attempt(signal => client.start({
-          video_id: videoId, channel_id: channelId, video_kind: videoKind, start_position_s: startPositionS, minutes,
+          video_id: videoId, channel_id: channelId, video_kind: videoKind, start_position_s: startPositionS,
+          // F480: one or the other, never both.
+          ...(openEnded ? { open_ended: true } : { minutes }),
           expected_credits_per_minute: expectedCreditsPerMinute, signal,
         }), LIMITS.startTimeoutMs);
       } catch (e) {
@@ -602,6 +635,12 @@ export function createFactCheckSession({
       shareable = res.shareable === true;
       creditsPerMinute = res.credits_per_minute ?? null;
       creditsHeld = res.credits_held ?? null;
+      // F480: an open-ended session's first block, as the server holds it (a fixed session's is the length asked for).
+      if (openEnded) {
+        if (typeof res.minutes_bought === 'number' && res.minutes_bought > 0) minutesBought = res.minutes_bought;
+        else if (typeof res.block_minutes === 'number' && res.block_minutes > 0) minutesBought = res.block_minutes;
+        if (typeof res.max_minutes === 'number' && res.max_minutes > 0) maxMinutes = res.max_minutes;
+      }
       // F428: put the session on the server's clock. The server sets started_at and ends_at from one now()
       // (ends_at = started_at + minutes), and the saved transcript's line times are that started_at plus each
       // line's startMs. The client's own startedAt was taken before the start request, so it is earlier by the
@@ -609,10 +648,10 @@ export function createFactCheckSession({
       // fall just before its own saved line and link to the line before it. startMs values stay relative to
       // the capture start, so base + startMs means the same instant live and saved. An unreadable ends_at
       // keeps the client time.
-      const serverStart = typeof res.ends_at === 'string' ? Date.parse(res.ends_at) - minutes * 60000 : Number.NaN;
+      const serverStart = typeof res.ends_at === 'string' ? Date.parse(res.ends_at) - minutesBought * 60000 : Number.NaN;
       if (Number.isFinite(serverStart)) startedAt = serverStart;
       // The local clock rules until the first seconds_left arrives.
-      endsAt = now() + minutes * 60000;
+      endsAt = now() + minutesBought * 60000;
       // The user agreed to one price; a session started at another is ended at once (the server
       // normally refuses a mismatch before this point).
       if (typeof expectedCreditsPerMinute === 'number' && creditsPerMinute !== expectedCreditsPerMinute) {
