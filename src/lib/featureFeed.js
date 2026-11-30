@@ -75,7 +75,7 @@ async function fetchTransitLive(signal) {
   };
 }
 
-// F460: one request waits this long; a stalled answer then counts as a failure, not an endless spinner.
+// F471: one request waits this long; a stalled answer then counts as a failure, not an endless spinner.
 export const FEATURE_FEED_TIMEOUT_MS = 20000;
 
 // The caller's signal combined with the time limit. Without AbortSignal.any (older Safari) a plain
@@ -100,7 +100,7 @@ async function requestFeatureFeed(url, signal) {
     const body = await res.json().catch(() => null);
     return { ok: res.ok, status: res.status, body };
   } catch (err) {
-    // F460: only the caller's own abort throws; the time limit is an ordinary failure.
+    // F471: only the caller's own abort throws; the time limit is an ordinary failure.
     if (signal?.aborted) throw err?.name === 'AbortError' ? err : abortError();
     return { ok: false, status: 0, body: null };
   } finally {

@@ -372,7 +372,7 @@ Deno.test('F253 brief requests share model-aware prompt caching without changing
   }
 });
 
-// ---- per-user rate limit on entry and substance briefs (F459) --------------
+// ---- per-user rate limit on entry and substance briefs (F470) --------------
 
 function counter(answer: (userId: string, sinceIso: string) => number | Promise<number>) {
   const seen: { userId: string; sinceIso: string }[] = [];

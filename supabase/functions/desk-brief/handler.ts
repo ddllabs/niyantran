@@ -43,7 +43,7 @@ export const MAX_BODY_BYTES = 131_072;
 /** Below the Vercel proxy's own timeout, so the proxy sees this function's answer. */
 export const PROVIDER_TIMEOUT_MS = 50_000;
 export const TELEMETRY_TIMEOUT_MS = 1_500;
-/** Per-user caps on entry and substance briefs (F459); scope 'record' has its own in record.ts. */
+/** Per-user caps on entry and substance briefs (F470); scope 'record' has its own in record.ts. */
 const RATE_COUNT_TIMEOUT_MS = 2_000;
 export const ENTRY_LIMITS = Object.freeze({ userPerMinute: 10, userPerDay: 200 });
 const MAX_CELL = 220;
@@ -93,7 +93,7 @@ export interface DeskBriefDeps {
   recordStore?: RecordBriefStore;
   /** RECORD_BRIEF_MODEL, honoured when model_pricing lists it as available. */
   recordModel?: string | null;
-  /** Count of this user's desk_brief provider calls since a time (F459). Absent or failing, the limit is skipped. */
+  /** Count of this user's desk_brief provider calls since a time (F470). Absent or failing, the limit is skipped. */
   recentBriefCalls?(userId: string, sinceIso: string): Promise<number>;
   now?: () => number;
   origins?: string[];

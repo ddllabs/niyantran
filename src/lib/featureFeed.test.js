@@ -165,8 +165,8 @@ describe('fetchFeaturePage (F156)', () => {
   });
 });
 
-// F460: one request is bounded, so a stalled answer ends as a failure instead of an endless spinner.
-describe('requestFeatureFeed time limit (F460)', () => {
+// F471: one request is bounded, so a stalled answer ends as a failure instead of an endless spinner.
+describe('requestFeatureFeed time limit (F471)', () => {
   const originalFetch = globalThis.fetch;
   const originalAny = AbortSignal.any;
   const BILLS = 'Bill Passage Probability Index';

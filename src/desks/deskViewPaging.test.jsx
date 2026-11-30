@@ -12,7 +12,7 @@ vi.mock('react', async (original) => ({ ...await original(),
   },
   useEffect: (fn) => { if (hooks.runEffects) fn(); },
   useMemo: (fn) => fn(),
-  // F460: `loadedFor` is the first ref that starts as ''; a test can say a page is already on screen.
+  // F471: `loadedFor` is the first ref that starts as ''; a test can say a page is already on screen.
   useRef: (v) => {
     if (v === '' && hooks.loadedFor !== undefined && !hooks.loadedUsed) { hooks.loadedUsed = true; return { current: hooks.loadedFor }; }
     return { current: v };
@@ -221,8 +221,8 @@ it('reports an unavailable off-page target instead of silently keeping an unrela
   expect(onReveal).toHaveBeenCalledWith(null);
 });
 
-// F460: one failed page request is retried once; a page already on screen is kept, not swapped for the whole module.
-describe('a failed page request (F460)', () => {
+// F471: one failed page request is retried once; a page already on screen is kept, not swapped for the whole module.
+describe('a failed page request (F471)', () => {
   it('is retried once, and the retry’s answer is shown', async () => {
     const answer = paged();
     api.page.mockResolvedValueOnce(null).mockResolvedValueOnce(answer);

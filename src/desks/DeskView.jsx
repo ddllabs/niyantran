@@ -326,7 +326,7 @@ export default function DeskView({
       setPaging(true);
     }
     const view = { tier, feature: featureName, q: pagedQ, sort: sort.key, dir: sort.dir, filter: vizFilter, answer: questionsDesk ? hasAnswerFilter : '' };
-    // F460: a page that failed is asked for once more before the desk gives up on it.
+    // F471: a page that failed is asked for once more before the desk gives up on it.
     const askPage = () => fetchFeaturePage({ ...view, page: page + 1, signal: ac.signal });
     askPage()
       .then((answer) => (answer || ac.signal.aborted ? answer : askPage()))
@@ -346,7 +346,7 @@ export default function DeskView({
         setPaging(false);
         const body = publicLawPage(featureName, answer);
         if (!body) {
-          // F460: a page is already on screen, so a failed page request keeps it (with the unavailable
+          // F471: a page is already on screen, so a failed page request keeps it (with the unavailable
           // note) instead of loading the whole module.
           if (!fresh) {
             setErr(MODULE_UNAVAILABLE_TEXT);
