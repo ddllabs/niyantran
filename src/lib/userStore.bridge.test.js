@@ -78,7 +78,7 @@ describe('admin directory paging', () => {
   const urls = () => fetch.mock.calls.map(([url]) => url);
 
   it('starts on page 1 with no search, and says so before anything is loaded', () => {
-    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '' });
+    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '', by: 'signup', days: null });
   });
 
   it('asks for the page and the trimmed search it is given, and keeps what the server says about them', async () => {
@@ -88,7 +88,7 @@ describe('admin directory paging', () => {
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer token-a');
     expect(users).toHaveLength(100);
     expect(store.loadUsers()).toHaveLength(100);
-    expect(store.usersPaging()).toEqual({ page: 2, pageSize: 100, total: 250, query: 'ali' });
+    expect(store.usersPaging()).toEqual({ page: 2, pageSize: 100, total: 250, query: 'ali', by: 'signup', days: null });
   });
 
   it('encodes the search, so no character of it can become another parameter', async () => {
@@ -125,6 +125,60 @@ describe('admin directory paging', () => {
     fetch.mockClear();
     await store.hydrateUsersFromServer();
     expect(urls()).toEqual(['/api/users?page=2&q=ali']);
+  });
+
+  // F482: the order and the period of the directory.
+  it('sends by and days, and omits days for All and by for the default Signed up', async () => {
+    await store.loadUsersPage({ page: 1, q: 'ali', by: 'active', days: 7 });
+    await store.loadUsersPage({ page: 2, by: 'signup', days: 30 });
+    await store.loadUsersPage({ page: 1, by: 'active', days: null });
+    await store.loadUsersPage({ page: 1 });
+    expect(urls()).toEqual([
+      '/api/users?page=1&q=ali&by=active&days=7',
+      '/api/users?page=2&days=30',
+      '/api/users?page=1&by=active',
+      '/api/users?page=1',
+    ]);
+  });
+
+  it('holds by and days to the values the server accepts', async () => {
+    await store.loadUsersPage({ page: 1, by: 'name', days: 9 });
+    await store.loadUsersPage({ page: 1, by: 'active', days: '15' });
+    expect(urls()).toEqual(['/api/users?page=1', '/api/users?page=1&by=active&days=15']);
+  });
+
+  it('carries by and days in the paging, from the answer when it has them, else what was asked', async () => {
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, users: rows(2), page: 1, pageSize: 100, total: 2, by: 'active', days: 15 }) });
+    await store.loadUsersPage({ page: 1, by: 'signup', days: 7 });
+    expect(store.usersPaging()).toMatchObject({ by: 'active', days: 15, total: 2 });
+    fetch.mockResolvedValueOnce(answer(rows(2), 1, 2));
+    await store.loadUsersPage({ page: 1, by: 'active', days: 7 });
+    expect(store.usersPaging()).toMatchObject({ by: 'active', days: 7 });
+  });
+
+  it('keeps the dates exactly as the API sends them', async () => {
+    const dated = { id: 'd', email: 'd@example.test', createdAt: '2026-11-01T01:00:00Z', lastActiveAt: '2026-11-20T02:00:00Z', lastSignInAt: null };
+    fetch.mockResolvedValueOnce(answer([dated, { id: 'e', email: 'e@example.test' }], 1, 2));
+    const users = await store.hydrateUsersFromServer({ page: 1 });
+    expect(users[0]).toMatchObject({ createdAt: '2026-11-01T01:00:00Z', lastActiveAt: '2026-11-20T02:00:00Z', lastSignInAt: null });
+  });
+
+  it('reads the same page, search, by and days again after an edit', async () => {
+    fetch.mockResolvedValueOnce(answer([{ id: 'remote', email: 'remote@example.test' }], 2, 150));
+    await store.loadUsersPage({ page: 2, q: 'ali', by: 'active', days: 15 });
+    fetch.mockClear();
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, user: { id: 'remote' } }) });
+    fetch.mockResolvedValueOnce(answer([{ id: 'remote', email: 'remote@example.test' }], 2, 150));
+    expect(await store.setUserActive('remote', false)).toEqual({ ok: true });
+    expect(urls()).toEqual(['/api/users/remote', '/api/users?page=2&q=ali&by=active&days=15']);
+  });
+
+  it('forgets by and days on sign-out', async () => {
+    fetch.mockResolvedValueOnce(answer(rows(2), 1, 2));
+    await store.loadUsersPage({ page: 1, by: 'active', days: 7 });
+    auth.session = null;
+    auth.listener('SIGNED_OUT', null);
+    expect(store.usersPaging()).toMatchObject({ by: 'signup', days: null });
   });
 
   it('does not move to a page whose read failed', async () => {
@@ -177,7 +231,7 @@ describe('admin directory paging', () => {
     const users = await store.hydrateUsersFromServer({ page: 9 });
     expect(urls()).toEqual(['/api/users?page=9', '/api/users?page=3']);
     expect(users).toHaveLength(50);
-    expect(store.usersPaging()).toEqual({ page: 3, pageSize: 100, total: 250, query: '' });
+    expect(store.usersPaging()).toEqual({ page: 3, pageSize: 100, total: 250, query: '', by: 'signup', days: null });
   });
 
   it('does not step back when there are no users at all, or the last page is itself empty', async () => {
@@ -194,7 +248,7 @@ describe('admin directory paging', () => {
   it('accepts an answer that carries no paging, as the total of what it lists', async () => {
     fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, users: rows(3) }) });
     await store.hydrateUsersFromServer({ page: 1 });
-    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 3, query: '' });
+    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 3, query: '', by: 'signup', days: null });
   });
 
   it('goes back to page 1 with no search for another account, but not when the same account is announced again', async () => {
@@ -203,7 +257,7 @@ describe('admin directory paging', () => {
     auth.listener('SIGNED_IN', auth.session);
     expect(store.usersPaging()).toMatchObject({ page: 2, query: 'ali' });
     switchAccount('b');
-    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '' });
+    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '', by: 'signup', days: null });
   });
 
   it('forgets the page and the search on sign-out', async () => {
@@ -211,7 +265,7 @@ describe('admin directory paging', () => {
     await store.hydrateUsersFromServer({ page: 2, q: 'ali' });
     auth.session = null;
     auth.listener('SIGNED_OUT', null);
-    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '' });
+    expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '', by: 'signup', days: null });
     expect(store.loadUsers()).toEqual([]);
   });
 

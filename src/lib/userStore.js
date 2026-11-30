@@ -49,9 +49,11 @@ let lastFailure = null;
 const DIRECTORY_PAGE_SIZE = 100;
 const MAX_DIRECTORY_PAGE = 999999;
 const MAX_DIRECTORY_SEARCH = 100;
-const FIRST_PAGE = Object.freeze({ page: 1, q: '' });
+// F482: by is the date that orders the list (signup or active); days is the period (7, 15 or 30), null for all.
+const FIRST_PAGE = Object.freeze({ page: 1, q: '', by: 'signup', days: null });
+const DIRECTORY_PERIODS = [7, 15, 30];
 let directoryQuery = FIRST_PAGE;
-let directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0 };
+let directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0, by: 'signup', days: null };
 
 /**
  * 'transient' when the last identity check could not be answered (network,
@@ -89,7 +91,7 @@ function identityChanged(id, event = null) {
   // again (a tab refocus, a token refresh) keeps its place.
   if (id !== observedId) {
     directoryQuery = FIRST_PAGE;
-    directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0 };
+    directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0, by: 'signup', days: null };
   }
   observedId = id;
   identityEpoch += 1;
@@ -266,28 +268,42 @@ function publishUsers(users, identity) {
   return loadUsers();
 }
 
-/** The page and search, held to what the server accepts: a whole page number from 1, a search of at most 100 characters. */
+function cleanBy(by) {
+  return by === 'active' ? 'active' : 'signup';
+}
+
+function cleanDays(days) {
+  const n = Number(days);
+  return days != null && days !== '' && DIRECTORY_PERIODS.includes(n) ? n : null;
+}
+
+/** The page, search, order and period, held to what the server accepts: a whole page number from 1, a search of at most 100 characters. */
 function cleanDirectoryQuery(query) {
   const page = Number(query?.page);
   return {
     page: Number.isInteger(page) && page >= 1 && page <= MAX_DIRECTORY_PAGE ? page : 1,
     q: String(query?.q ?? '').trim().slice(0, MAX_DIRECTORY_SEARCH).trim(),
+    by: cleanBy(query?.by),
+    days: cleanDays(query?.days),
   };
 }
 
-function directoryUrl({ page, q }) {
+function directoryUrl({ page, q, by, days }) {
   const params = new URLSearchParams({ page: String(page) });
   if (q) params.set('q', q);
+  // F482: Signed up and All are the server's defaults, so they are not sent.
+  if (by === 'active') params.set('by', by);
+  if (days) params.set('days', String(days));
   return `/api/users?${params}`;
 }
 
-/** Which page of the admin directory is loaded: { page, pageSize, total, query }. */
+/** Which page of the admin directory is loaded: { page, pageSize, total, query, by, days }. */
 export function usersPaging() {
-  return { page: directoryQuery.page, pageSize: directoryMeta.pageSize, total: directoryMeta.total, query: directoryQuery.q };
+  return { page: directoryQuery.page, pageSize: directoryMeta.pageSize, total: directoryMeta.total, query: directoryQuery.q, by: directoryMeta.by, days: directoryMeta.days };
 }
 
 /**
- * One page of the admin directory. `query` is { page, q }; left out, the page on
+ * One page of the admin directory. `query` is { page, q, by, days }; left out, the page on
  * screen is read again. Resolves to { ok, superseded?, users }. A read that a newer
  * read or an edit overtook is `superseded` (not an error); the page and search
  * move only when their read succeeds.
@@ -326,7 +342,13 @@ async function readDirectory(query) {
         continue;
       }
       directoryQuery = wanted;
-      directoryMeta = { pageSize, total };
+      // F482: the answer's by and days when it has valid ones, else what was asked.
+      directoryMeta = {
+        pageSize,
+        total,
+        by: body.by === 'signup' || body.by === 'active' ? body.by : wanted.by,
+        days: body.days === undefined ? wanted.days : cleanDays(body.days),
+      };
       return { ok: true, users: publishUsers(body.users, identity) };
     }
   } catch (error) {
@@ -344,7 +366,7 @@ export async function hydrateUsersFromServer(query) {
 }
 
 /**
- * Show another page or search of the directory ({ page, q }). Resolves to { ok }:
+ * Show another page or search of the directory ({ page, q, by, days }). Resolves to { ok }:
  * false when it could not be loaded (the page on screen stays as it was); a read
  * that a newer one overtook is not a failure.
  */
