@@ -638,6 +638,19 @@ describe('UsersPage dates and period', () => {
     for (const label of ['All', 'Last 7 days', 'Last 15 days', 'Last 30 days', 'Signed up', 'Last active']) expect(markup).toContain(`>${label}</button>`);
   });
 
+  it('offers Today between All and Last 7 days, pressed when chosen, sending days 1', async () => {
+    const markup = markupOf(DATED, pg({ days: 1 }));
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Today/);
+    const at = (label) => markup.indexOf(`>${label}</button>`);
+    expect(at('All')).toBeGreaterThan(-1);
+    expect(at('All')).toBeLessThan(at('Today'));
+    expect(at('Today')).toBeLessThan(at('Last 7 days'));
+    expect(markup).toContain('title="Since midnight, India time"');
+    const tree = render({ users: DATED, paging: pg({ query: 'ali' }) });
+    await periodButton(tree, 'Today').props.onClick();
+    expect(loadUsersPage).toHaveBeenCalledWith({ page: 1, q: 'ali', by: 'signup', days: 1 });
+  });
+
   it('says the list is newest first', () => {
     expect(markupOf(DATED, pg())).toMatch(/Newest first/);
   });
@@ -682,6 +695,9 @@ describe('UsersPage dates and period', () => {
   it('says plainly when nobody is in the period', () => {
     expect(markupOf([], pg({ total: 0, days: 7 }))).toContain('No users signed up in the last 7 days.');
     expect(markupOf([], pg({ total: 0, by: 'active', days: 30 }))).toContain('No users active in the last 30 days.');
+    expect(markupOf([], pg({ total: 0, days: 1 }))).toContain('No users signed up today.');
+    expect(markupOf([], pg({ total: 0, by: 'active', days: 1 }))).toContain('No users active today.');
+    expect(markupOf([], pg({ total: 0, days: 1, query: 'zz' }))).toContain('No users signed up today match this search.');
     expect(markupOf([], pg({ total: 0 }))).toContain('No users yet.');
     expect(markupOf([], pg({ total: 0, query: 'zzz' }))).toContain('No users match this search.');
   });

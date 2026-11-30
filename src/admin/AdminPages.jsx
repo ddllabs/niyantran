@@ -363,7 +363,7 @@ function planDate(iso) {
 
 // F482: dates on the Users tab, in India time like the plan dates.
 const RECENT_MS = 30 * 24 * 3600 * 1000;
-const USER_PERIODS = [{ days: null, label: 'All' }, { days: 7, label: 'Last 7 days' }, { days: 15, label: 'Last 15 days' }, { days: 30, label: 'Last 30 days' }];
+const USER_PERIODS = [{ days: null, label: 'All' }, { days: 1, label: 'Today', title: 'Since midnight, India time' }, { days: 7, label: 'Last 7 days' }, { days: 15, label: 'Last 15 days' }, { days: 30, label: 'Last 30 days' }];
 const USER_ORDERS = [{ by: 'signup', label: 'Signed up' }, { by: 'active', label: 'Last active' }];
 
 function fullStamp(iso) {
@@ -418,7 +418,7 @@ function rangeText(paging, shown) {
 /** What an empty list says: the search, the period, or neither. */
 function emptyText(query, by, days) {
   if (days) {
-    return `No users ${by === 'active' ? 'active' : 'signed up'} in the last ${days} days${query ? ' match this search' : ''}.`;
+    return `No users ${by === 'active' ? 'active' : 'signed up'} ${days === 1 ? 'today' : `in the last ${days} days`}${query ? ' match this search' : ''}.`;
   }
   return query ? 'No users match this search.' : 'No users yet.';
 }
@@ -593,6 +593,7 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
                 type="button"
                 className="adm-btn ghost adm-seg-btn"
                 data-period={p.days ?? 'all'}
+                title={p.title}
                 aria-pressed={shownDays === p.days}
                 onClick={() => { void showPage(1, searchText, shownBy, p.days); }}
               >
