@@ -208,6 +208,20 @@
 
 - [ ] **F403 — A batch's spend ceiling equals its estimate, so a batch stops at its first overrun.** Found 2026-11-21 on the Industry v1.3 batch `6d13945e`. The close check in `supabase/migrations/20261115090000_batch_close_and_failure_count.sql` stops a batch when `v_spend >= b.est_cost_usd`, so the ceiling has no headroom. The runner's token estimate was also low for that PDF text: the real embedding token count was 58% above the estimate (193,724 against 122,326). The batch stopped at 24 of 26 jobs and needed a manual resume with its ceiling raised to US$0.01 (decision `F374-industry-v13b-resume-2026-11-21`). Suggested fix, either headroom on the ceiling (for example 1.5 times the estimate) or a better token estimate. *Not planned. 2026-11-21* 2026-11-22: hit again by all 4 corrigenda batches; each resumed with est_cost_usd 0.01 and an evidence file (`~/niyantran-eval-cache/corrigenda-load-2026-11-22/`). 2026-11-23: the 3 Budget OCR batches stopped 4 times in all (the 50-document batch twice: its documents were larger than planned); resumed at US$0.01, then US$0.05.
 
+- [ ] **F461 — Free credits can be farmed with repeated sign-ups.** *Waits on the owner. Found 2026-11-30 in the pre-launch security audit (read from code and the function source on NTER).* Each new account gets the Free grant, the grant is keyed by user, and the sign-up page sends no captcha token, so throwaway or plus-addressed emails each collect it. Options: turn on Supabase Auth's captcha (Turnstile) and send its token from the sign-up and sign-in pages; grant once per normalised email. The live Auth settings (email confirmation, captcha, rate limits, password rules) were not readable by the audit and should be read from the dashboard.
+
+- [ ] **F462 — Dictation has no per-user limit.** *Ready to build. Found 2026-11-30 in the same audit (read from code).* `transcribe-audio` checks an active account and an 8 MB body, then calls the paid provider; dictation is free by the owner's decision, so nothing bounds one account. Add a per-user daily cap, counted from `model_call_logs` as F459 does for desk briefs.
+
+- [ ] **F463 — The Vercel desk-brief cache takes its key from the caller.** *Ready to build. Found 2026-11-30 in the same audit (read from code, not executed).* `api/router.js` and `server/deskBrief.mjs` cache a brief under the `hash` the request sends, and the GET that reads it needs no sign-in, so a caller can store a brief made from a fabricated row under a real row's hash; it is served to others while that instance is warm. Compute the hash on the server from the row, or cache per user.
+
+- [ ] **F464 — The sign-in pages report failures wrongly.** *Ready to build; authentication is a sensitive scope, so it was left alone before launch. Found 2026-11-30 in the pre-launch bug sweep (read from code, none reproduced).* (1) `ForgotPasswordPage.jsx` shows "link sent" when `resetPasswordForEmail` fails on a rate limit or the mail service; only the unknown-email case should be masked. (2) `LoginPage.jsx` shows "Check your email and password" for a rate limit or a network failure. (3) `ResetPasswordPage.jsx` leaves the validating spinner up when `getSession()` rejects, and its listener clean-up is returned from an async function, so it never runs. (4) `SignupPage.jsx` shows "Network error" when a step after a successful `signUp` throws, and a retry then meets "already registered".
+
+- [ ] **F465 — Entitlement, credit and coverage lookups on a flaky connection.** *Ready to build. Found 2026-11-30 in the same sweep (read from code).* (1) `entitlementStore.js` retries a failed first `my_entitlement_manual` only when an earlier value exists, so a paid account can read as Free until the window is focused again. (2) `creditsStore.js` publishes a null unit when `credit_unit` fails, so the balance pill reads "unchecked"; keep the last known unit. (3) Every window focus runs about four RPCs with no throttle. (4) `corpusCoverage.js` clears its cache on every auth event, and supabase-js announces SIGNED_IN again on each tab refocus, so row badges reset and look up again; ignore events where the user is unchanged.
+
+- [ ] **F466 — `npm test` fails in a different file from run to run on the developer's machine.** *Ready to build. Seen 2026-11-30 (executed twice on `d3280a5c`): run 1 failed 4 tests in `src/lib/creditUsage.test.js`, run 2 failed 3 in `src/ai/AiPanel.scope.test.jsx`; each file passes alone, CI passed on the same commit, and a later full run on the F460 branch passed. The second run overlapped a `git pull` that changed `AiPanel.jsx`, so only the first failure is clean evidence.* Suspect state shared between files in the single-fork setup (`vitest.config.js`); see the browser-global isolation watch item.
+
+- [ ] **F467 — Lower-priority findings from the 2026-11-30 security audit.** *Ready to build; none is exploitable for data today.* (1) The `user-files` bucket has no MIME allowlist; the type is enforced only in `user_file_prepare_upload`. (2) `document_files_read` is `USING true` without the restrictive serving policy the other document tables carry; it exposes storage paths of unpublished documents, not their bytes (the `corpus` bucket has no storage policies). (3) `server/sourceExtract.mjs` checks a host's DNS and then fetches separately, so the address can change between the two (DNS rebinding); pin the resolved address. (4) `db_size` and `feed_admin_status` are executable by any signed-in user and check the caller inside; a revoke would be tidier. The audit found nothing critical: RLS is on for every public table, the file-manager, fact-check, chat, credit and billing tables are owner-only or closed to the browser, and no secret is in the client bundle.
+
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -216,7 +230,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next) and goes in the
+- A new finding gets the next free `F` number (F468 is next) and goes in the
   right section.
 
 ## Frontend follow-up
@@ -442,14 +456,6 @@ orientation list is compared item by item in the
   remain2/3; Growth16:00UTC timeout recovered on16:05 retry (not a new expected
   opportunity). Cron remains active every five minutes; no serving source above
   three failures. Detailed evidence in the existing cleanup execution record.
-
-- [ ] **F219. Reconcile living architecture claims with current implementation.** *Ready to build. 2026-11-10 (F299)*
-  The owner's orientation-list comparison on 2026-10-17 reconfirmed the architecture
-  index's nine-function claim/missing feed-store path and the schema chapter's
-  UUID `desk_rows` primary key, contrary to the composite migration key.
-  Reconcile current claims without rewriting dated execution snapshots; consult
-  rollout sections for current versions/counts. Separate documentation work,
-  not an additional M1/M2 or payment prerequisite. [Comparison](../research/2026-10-17-orientation-closure-comparison.md). 2026-11-15: `supabase/functions/` has 11 function folders and NTER has 11 functions deployed, so the nine-function claim is two short.
 
 ## UI follow-ups
 
