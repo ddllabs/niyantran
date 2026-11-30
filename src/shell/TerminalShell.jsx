@@ -732,9 +732,11 @@ export default function TerminalShell({ onLogout }) {
         aiOpen={Boolean(panel?.aiOpen)}
         filesOpen={Boolean(filesOpen)}
         accountOpen={Boolean(profileOpen || account)}
-        onDesk={onDesk}
-        onOpenDesks={() => setRailOpen((o) => !o)}
+        // F479: Home leaves the file manager and the account sheet; a desk change alone left them on screen.
+        onDesk={(id) => { setFilesOpen(false); setProfileOpen(false); onDesk(id); }}
+        onOpenDesks={() => { setProfileOpen(false); setRailOpen((o) => !o); }}
         onOpenAi={() => {
+          setProfileOpen(false);
           if (!panel?.aiOpen) {
             panel.act({ type: 'ai-open' });
           } else {
@@ -742,6 +744,7 @@ export default function TerminalShell({ onLogout }) {
           }
         }}
         onOpenFiles={() => {
+          setProfileOpen(false);
           setFilesOpen(true);
           if (typeof location !== 'undefined') location.hash = '#/files';
         }}
