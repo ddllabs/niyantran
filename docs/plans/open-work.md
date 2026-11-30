@@ -214,6 +214,8 @@
 
 - [ ] **F478 — Lower-priority findings from the 2026-11-30 security audit.** *Ready to build; none is exploitable for data today.* (1) The `user-files` bucket has no MIME allowlist; the type is enforced only in `user_file_prepare_upload`. (2) `document_files_read` is `USING true` without the restrictive serving policy the other document tables carry; it exposes storage paths of unpublished documents, not their bytes (the `corpus` bucket has no storage policies). (3) `server/sourceExtract.mjs` checks a host's DNS and then fetches separately, so the address can change between the two (DNS rebinding); pin the resolved address. (4) `db_size` and `feed_admin_status` are executable by any signed-in user and check the caller inside; a revoke would be tidier. The audit found nothing critical: RLS is on for every public table, the file-manager, fact-check, chat, credit and billing tables are owner-only or closed to the browser, and no secret is in the client bundle.
 
+- [ ] **F480 — Live TV fact-check: a session that runs until the user stops it.** *In build 2026-12-01 on `task/f480-factcheck-open-ended`; not released.* The client asked for a check started and stopped by a button, beside the fixed lengths. Approved by the developer on 2026-12-01 with a three-hour ceiling: a rolling hold of 5 minutes at a time, extended while credits allow, charged by whole minutes used. [Spec](../specs/2026-12-01-fact-check-open-ended-session.md), [plan](2026-12-01-fact-check-open-ended-session.md). Release needs the migration applied to NTER and the `factcheck` function deployed, each on the developer's go.
+
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -222,7 +224,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F479 used by the other agent of 2026-11-30, F480 on for that agent) and goes in the
+- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F480 used by the other agent of 2026-11-30, F481 on for that agent) and goes in the
   right section.
 
 ## Frontend follow-up
