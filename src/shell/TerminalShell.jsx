@@ -58,6 +58,7 @@ import RestrictedDeskRoute from './RestrictedDeskRoute.jsx';
 import { backFromRestrictedDesk, rememberDeskNavigation } from './deskRouteHistory.js';
 import MobileBottomNav from './MobileBottomNav.jsx';
 import MobileHeader from './MobileHeader.jsx';
+import MobileAccountSheet from './MobileAccountSheet.jsx';
 import './mobileNav.css';
 
 // The page code and the channel list are fetched together, before the page can ask: at load when the address is
@@ -436,6 +437,9 @@ export default function TerminalShell({ onLogout }) {
         aiOpen={Boolean(panel.aiOpen)}
         aiSlotRef={setAiBarSlot}
         onOpenNav={() => setRailOpen(true)}
+        onLiveTv={() => { setProfileOpen(false); goLiveTv(); }}
+        onWarmLiveTv={warmLiveTv}
+        liveTvOpen={Boolean(liveTvOpen)}
         lang={lang}
       />
       <header className="topbar">
@@ -634,7 +638,8 @@ export default function TerminalShell({ onLogout }) {
         </LazyView>
       ) : null}
       {(railOpen || (moduleNavigation && !account)) && <DeskRail tab={tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}
-        open={railOpen} onOpenChange={setRailOpen} />}
+        open={railOpen} onOpenChange={setRailOpen}
+        onLiveTv={() => { setProfileOpen(false); goLiveTv(); }} onWarmLiveTv={warmLiveTv} liveTvOpen={Boolean(liveTvOpen)} />}
       {moduleNavigation && !account && <DeskNav
         tab={tab}
         featureName={featureName}
@@ -702,6 +707,23 @@ export default function TerminalShell({ onLogout }) {
             setPersonaOpen(false);
             setUserTick((n) => n + 1);
           }}
+        />
+      ) : null}
+
+      {profileOpen ? (
+        <MobileAccountSheet
+          user={user}
+          planLabel={planLabel}
+          lang={lang}
+          onClose={() => setProfileOpen(false)}
+          onCredits={() => goAccount('credits')}
+          onFiles={() => {
+            setFilesOpen(true);
+            if (typeof location !== 'undefined') location.hash = '#/files';
+          }}
+          onChangePlan={() => setPlanPickerOpen(true)}
+          onChangePersona={() => setPersonaOpen(true)}
+          onLogout={doLogout}
         />
       ) : null}
 

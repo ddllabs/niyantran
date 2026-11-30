@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import MobileHeader from './MobileHeader.jsx';
 
 describe('MobileHeader', () => {
@@ -30,5 +30,30 @@ describe('MobileHeader', () => {
     const html = renderToStaticMarkup(<MobileHeader lang="hi" />);
     expect(html).toContain('aria-label="मोबाइल हेडर"');
     expect(html).toContain('aria-label="नेविगेशन मेनू खोलें"');
+  });
+
+  // F479: Live TV was only in the hidden desktop top bar, so phones could not reach it.
+  it('shows a Live TV button that calls onLiveTv, and marks it while Live TV is open (F479)', () => {
+    const find = (node, test) => {
+      if (!node || typeof node !== 'object') return null;
+      if (test(node)) return node;
+      for (const child of [node.props?.children].flat(Infinity)) { const hit = find(child, test); if (hit) return hit; }
+      return null;
+    };
+    const onLiveTv = vi.fn();
+    const tree = MobileHeader({ onLiveTv, lang: 'en' });
+    find(tree, (n) => n.type === 'button' && n.props['aria-label'] === 'Live TV').props.onClick();
+    expect(onLiveTv).toHaveBeenCalledOnce();
+    const closed = renderToStaticMarkup(<MobileHeader onLiveTv={onLiveTv} lang="en" />);
+    expect(closed).toContain('aria-label="Live TV"');
+    expect(closed).toContain('class="nter-mob-livetv"');
+    expect(closed).not.toContain('aria-current');
+    const open = renderToStaticMarkup(<MobileHeader onLiveTv={onLiveTv} liveTvOpen lang="en" />);
+    expect(open).toContain('aria-current="page"');
+    expect(renderToStaticMarkup(<MobileHeader onLiveTv={onLiveTv} lang="hi" />)).toContain('aria-label="लाइव टीवी"');
+  });
+
+  it('has no Live TV button while the AI chat is open (F479)', () => {
+    expect(renderToStaticMarkup(<MobileHeader aiOpen onLiveTv={() => {}} lang="en" />)).not.toContain('nter-mob-livetv');
   });
 });
