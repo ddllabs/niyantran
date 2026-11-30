@@ -4,6 +4,7 @@
 > Reflects the verified implementation in `supabase/functions/` (`research-chat/`, `ingest-documents/`, `refresh-model-pricing/`, `admin-models/`, `health/`, `desk-brief/`), `_shared/` library, `deno.json`, and database migrations `20260921115831` through `20260922104646`.
 > Corrected 2026-09-28: six functions (the `desk-brief` row and §9 added), deployed versions, the repair model (read from `AI_REPAIR_MODEL`), and the test counts.
 > Corrected 2026-09-29: preview-origin patterns in CORS (F8), the legacy key fallback removed (F9), the chunker's table rule (F12), and the deploy drift that F9 redeploys.
+> Corrected 2026-11-30 (F219): the catalog lists all fourteen functions, and CI is required, not advisory. Sections below the catalog still describe the first six functions in detail.
 
 ---
 
@@ -22,9 +23,14 @@ The server-side backend of Niyantran Terminal runs as a distributed suite of ser
 | **`ingest-worker`** | `ingest-worker/index.ts` | Cron/admin trigger | Worker secret | Leased PDF OCR jobs, direct Mistral extraction, OpenRouter embeddings, activation. | Bounded worker slices and fenced progress |
 | **`admin-ingest`** | `admin-ingest/index.ts` | Admin UI | Signed-in platform-admin check | Upload staging, job controls, record links, swap/delete and audit. | Private corpus storage |
 | **`document-file`** | `document-file/index.ts` | Signed-in reader | Caller RLS reads before service signing | Short-lived private PDF-part URLs for visible indexed documents. | No arbitrary-path signing |
+| **`transcribe-audio`** | `transcribe-audio/index.ts` | Browser dictation (HTTP POST) | `requireUser` + active account (`get_my_profile`) | Speech-to-text through OpenRouter; one `model_call_logs` row per call. | Dictation is free: the log row records cost only |
+| **`factcheck`** | `factcheck/index.ts` | Live TV fact-check page (HTTP POST, five actions) | `requireUser` + active account; origin checked | Transcribes audio pieces, extracts claims, checks them and stores the report (ADR 0015). | Fixed gate order; `factcheck_touch` (session check and rate limit) runs before any model call |
+| **`admin-personas`** | `admin-personas/index.ts` | Admin panel | `requireUser` + `persona_admin_access` | Reads, saves and restores persona prompts through the `persona_admin` RPC. | Version conflict answers 409; RPC calls bounded at 10 s |
+| **`budget-ocr`** | `budget-ocr/index.ts` | Cron or operator (HTTP POST) | `x-budget-ocr-secret` (at least 32 characters, else 503) | Claims queued budget documents, extracts text with Mistral OCR or the OpenRouter vision engine. | Fails closed before any claim when a secret or key is unset |
+| **`web-text`** | `web-text/index.ts` | `pg_cron` job `web-text`, every minute | `x-web-text-secret` (at least 32 characters, else 503) | Claims queued web pages and scrapes their text through Firecrawl for ingestion (F369). | Inert while its settings row is disabled; `WEB_TEXT_CLAIM_LIMIT` 1 to 5, default 2 |
 
-**Deployment state:** the October 3 read-only snapshot in
-[open-work](../plans/open-work.md) lists nine ACTIVE functions and exact versions.
+**Deployment state:** `supabase/functions/` holds fourteen functions (checked 2026-11-30); the table above
+has a row for each. The deployed list and exact versions are in [open-work](../plans/open-work.md), "Current state".
 The temporary pinned-entry deployments were superseded by the September 29 CLI
 redeploy (A1, `b60c0dc`); that task is done. Embeddings remain a shared module,
 not a separate deployed function.
@@ -465,7 +471,7 @@ deno test -A --config supabase/functions/deno.json supabase/functions/research-c
 deno test -A --config supabase/functions/deno.json supabase/functions/_shared/
 ```
 
-On 2026-09-28 the suite has **38** `*_test.ts` files, and the day's run passed **447** tests. `.github/workflows/ci.yml` runs the full command on every push (advisory).
+On 2026-09-28 the suite has **38** `*_test.ts` files, and the day's run passed **447** tests. `.github/workflows/ci.yml` runs the full command on every push; since 2026-10-21 its two jobs are required before a merge to `main`.
 
 ### Verified Baseline Benchmark (2026-09-22, historical)
 - **Total Deno Test Suites:** 17 files.

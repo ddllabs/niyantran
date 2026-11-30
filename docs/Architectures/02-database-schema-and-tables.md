@@ -161,10 +161,9 @@ erDiagram
     }
 
     desk_rows {
-        uuid id PK
-        text tier "national | state | law | economics | etc"
-        text feature "Sansad (Bills) | Cabinet Decisions | etc"
-        text row_key "scalar identity or h:FNV-1a fallback"
+        text tier PK "national | state | law | economics | etc"
+        text feature PK "Sansad (Bills) | Cabinet Decisions | etc"
+        text row_key PK "scalar identity or h:FNV-1a fallback"
         text document_key "bill:2006:16"
         jsonb row "Full structured row fields"
         text record_text "Sanitized text representation"
@@ -274,7 +273,7 @@ Stores discrete, embeddable passages with absolute offsets for the citation read
 
 #### 3. `public.desk_rows`
 Stores real-time intelligence feeds across 34 modules (e.g. Sansad Bills, Cabinet Decisions, Tribunals).
-- **`id`** (`uuid`, Primary Key, `DEFAULT gen_random_uuid()`).
+- **Primary key:** composite `(tier, feature, row_key)`. There is no `id` column (corrected 2026-11-30, F219; see `20260921000003_corpus_and_desk.sql`).
 - **`tier`** (`text`, `NOT NULL`): Navigation category: `national`, `state`, `law`, `economics`, `carbon`, `sports`, `entertainment`.
 - **`feature`** (`text`, `NOT NULL`): Module name: `Sansad (Bills)`, `Cabinet Decisions`, `Supreme Court Order & Judgment Feed`, etc.
 - **`row_key`** (`text`, `NOT NULL`): Deterministic pin-hash: `${tier}:${feature}:${rowPinKey}`.
@@ -283,7 +282,7 @@ Stores real-time intelligence feeds across 34 modules (e.g. Sansad Bills, Cabine
 - **`record_text`** (`text`, `NOT NULL`): Clean, sanitized string representation used for text search and LLM context. Stripped of internal primary keys (`id`, `record_id`, `row_key`, UUIDs) under R1 grounding rules.
 - **`snapshot_at`** (`timestamptz`, `NOT NULL`): Timestamp of the source feed snapshot.
 - **`loaded_at`** (`timestamptz`, `DEFAULT now()`).
-- **Constraints:** `UNIQUE(tier, feature, row_key)`.
+- **Constraints:** `PRIMARY KEY (tier, feature, row_key)`.
 
 ---
 
@@ -429,8 +428,7 @@ flowchart TD
 
     subgraph Desk Row Indexes
         R1["desk_rows (34,184 rows)"]
-        R1 -->|B-Tree PK| IDX_PK["desk_rows_pkey (id)<br/>Used for count(*) OVER() Index-Only Scans"]
-        R1 -->|B-Tree Unique| IDX_ROW["desk_rows_tier_feature_row_key<br/>(tier, feature, row_key)"]
+        R1 -->|B-Tree PK| IDX_PK["desk_rows_pkey (tier, feature, row_key)<br/>Used for count(*) OVER() Index-Only Scans"]
         R1 -->|GIN Trigram| IDX_TRGM["desk_rows_record_text_trgm_gin<br/>gin(record_text gin_trgm_ops)<br/>fastupdate=on, pending_list=4MB"]
         R1 -->|GIN JSONB| IDX_GIN["desk_rows_row_gin<br/>gin(row jsonb_path_ops)"]
     end
@@ -460,7 +458,7 @@ WITH (fastupdate = on, gin_pending_list_limit = 4096);
 
 ### 3.3 Index-Only Window Aggregations
 The RPC `search_desk_rows` returns both a paginated row set and the `total` matching count. Running `count(*) OVER()` across a wide table spills 46 MB into PostgreSQL temporary files.
-- **Solution:** The window aggregation is computed over the primary key alone (`id`), enabling an **Index-Only Scan on `desk_rows_pkey`**. Wide JSONB columns are fetched by key only for the $\le 50$ returned rows.
+- **Solution:** The window aggregation is computed over the primary key columns alone (`tier`, `feature`, `row_key`), enabling an **Index-Only Scan on `desk_rows_pkey`**. Wide JSONB columns are fetched by key only for the $\le 50$ returned rows.
 
 ---
 
