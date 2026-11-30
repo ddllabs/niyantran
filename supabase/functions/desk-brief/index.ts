@@ -70,6 +70,12 @@ export function createDependencies(overrides: Partial<DeskBriefDeps> = {}): Desk
       if (error) throw new Error(error.message);
       return typeof data?.id === 'string' ? data.id : null;
     },
+    recentBriefCalls: async (userId: string, sinceIso: string) => {
+      const { count, error } = await serviceClient().from('model_call_logs').select('id', { count: 'exact', head: true })
+        .eq('user_id', userId).eq('caller', 'desk-brief').eq('purpose', 'desk_brief').gte('created_at', sinceIso);
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
     recordStore,
     recordModel: Deno.env.get('RECORD_BRIEF_MODEL') ?? null,
     ...overrides,
