@@ -371,3 +371,88 @@ Deno.test('F253 brief requests share model-aware prompt caching without changing
     assertEquals(body.stream,undefined,'briefs remain non-streaming');
   }
 });
+
+// ---- per-user rate limit on entry and substance briefs (F459) --------------
+
+function counter(answer: (userId: string, sinceIso: string) => number | Promise<number>) {
+  const seen: { userId: string; sinceIso: string }[] = [];
+  return {
+    seen,
+    recentBriefCalls: (userId: string, sinceIso: string) => {
+      seen.push({ userId, sinceIso });
+      return Promise.resolve().then(() => answer(userId, sinceIso));
+    },
+  };
+}
+
+// The handler's clock in these tests is fixed so the window starts are exact.
+const NOW_MS = Date.parse('2026-11-30T12:00:00.000Z');
+const MINUTE_AGO = new Date(NOW_MS - 60_000).toISOString();
+const DAY_AGO = new Date(NOW_MS - 86_400_000).toISOString();
+
+Deno.test('429 when the user is over the per-minute limit, with no provider call and no log row', async () => {
+  const c = counter((_u, since) => (since === MINUTE_AGO ? 10 : 10));
+  const s = setup({ now: () => NOW_MS, recentBriefCalls: c.recentBriefCalls } as Partial<DeskBriefDeps>);
+  const res = await handleDeskBrief(post(valid()), s.deps);
+  assertEquals(res.status, 429);
+  assertEquals(s.calls.length, 0);
+  assertEquals(s.rows.length, 0);
+  assertEquals(s.registryReads(), 0);
+  assert(c.seen.every((x) => x.userId === 'user-1'));
+  assert(c.seen.some((x) => x.sinceIso === MINUTE_AGO));
+});
+
+Deno.test('429 when the user is over the per-day limit but under the per-minute limit', async () => {
+  const c = counter((_u, since) => (since === DAY_AGO ? 200 : 3));
+  const s = setup({ now: () => NOW_MS, recentBriefCalls: c.recentBriefCalls } as Partial<DeskBriefDeps>);
+  const res = await handleDeskBrief(post(valid({ scope: 'substance', row: ROW })), s.deps);
+  assertEquals(res.status, 429);
+  assertEquals(s.calls.length, 0);
+  assertEquals(s.rows.length, 0);
+  assert(c.seen.some((x) => x.sinceIso === DAY_AGO));
+});
+
+Deno.test('under both limits the brief is made as before', async () => {
+  const c = counter((_u, since) => (since === DAY_AGO ? 199 : 9));
+  const s = setup({ now: () => NOW_MS, recentBriefCalls: c.recentBriefCalls } as Partial<DeskBriefDeps>);
+  const res = await handleDeskBrief(post(valid()), s.deps);
+  assertEquals(res.status, 200);
+  assertEquals(s.calls.length, 1);
+  assertEquals(s.rows.length, 1);
+  assertEquals(c.seen.length, 2);
+});
+
+Deno.test('a counter that throws fails open: the brief is still made', async () => {
+  const s = setup({
+    now: () => NOW_MS,
+    recentBriefCalls: () => Promise.reject(new Error('db down')),
+  } as Partial<DeskBriefDeps>);
+  const res = await handleDeskBrief(post(valid()), s.deps);
+  assertEquals(res.status, 200);
+  assertEquals(s.calls.length, 1);
+});
+
+Deno.test('a counter that never answers fails open after the bound', async () => {
+  const s = setup({
+    now: () => NOW_MS,
+    recentBriefCalls: () => new Promise<number>(() => {}),
+    telemetryTimeoutMs: 20,
+  } as Partial<DeskBriefDeps>);
+  const res = await handleDeskBrief(post(valid()), s.deps);
+  assertEquals(res.status, 200);
+  assertEquals(s.calls.length, 1);
+});
+
+Deno.test('without a counter the brief is still made', async () => {
+  const s = setup();
+  const res = await handleDeskBrief(post(valid()), s.deps);
+  assertEquals(res.status, 200);
+  assertEquals(s.calls.length, 1);
+});
+
+Deno.test('scope record never consults the counter', async () => {
+  const c = counter(() => 1_000_000);
+  const s = setup({ now: () => NOW_MS, recentBriefCalls: c.recentBriefCalls } as Partial<DeskBriefDeps>);
+  await handleDeskBrief(post({ scope: 'record', tier: 'Legislative', feature: 'Bills', rowKey: 'k1' }), s.deps);
+  assertEquals(c.seen.length, 0);
+});
