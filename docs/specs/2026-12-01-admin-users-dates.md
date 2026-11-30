@@ -23,7 +23,7 @@ The Users table shows **Signed up** and **Last active** for every user, lists th
   A user who has never done any of these shows "Never".
 - **Order.** Newest first. A control chooses which date orders the list and which date the presets apply to:
   **Signed up** (the default) or **Last active**. Ties break on the user id, so paging is stable.
-- **Presets.** With a preset chosen, only users whose chosen date falls within that many days are listed, and the total
+- **Presets.** **Today** is the current calendar day in India time (added the same day at the developer's request; `days=1`, `p_days = 1`, in a second migration because the first was already applied); the other three are rolling days from now. With a preset chosen, only users whose chosen date falls within that many days are listed, and the total
   is the filtered total. Search still applies.
 
 ## Interface (fixed before the build)
