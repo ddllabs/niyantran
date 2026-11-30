@@ -1,7 +1,7 @@
 // F428 P: reading a past session's saved transcript lines, and rebuilding and linking them.
 import { describe, expect, it } from 'vitest';
 import { callArgs, fakePastClient, hasCall } from './pastSessionsFake.js';
-import { LINE_CAP, buildSessionTranscript, fetchSessionClaims, fetchSessionLines } from './pastSessions.js';
+import { CLAIM_CAP, LINE_CAP, buildSessionTranscript, fetchSessionClaims, fetchSessionLines } from './pastSessions.js';
 
 const RAW = 'FATAL: password authentication failed for user postgres';
 const row = (seq, text, over = {}) => ({ seq, start_ms: seq * 10000, overlap_ms: 0, video_s: null, text, ...over });
@@ -27,11 +27,53 @@ describe('fetchSessionLines', () => {
     expect(out).toEqual({ ok: true, rows: [row(0, 'a')] });
   });
 
-  it('asks for as many rows as the largest session can have (12 a minute for 30 minutes, plus 20)', async () => {
-    const client = fakePastClient(() => ({ data: [] }));
+  it('asks for as many rows as the largest session can have (12 a minute for 180 minutes, plus 20)', async () => {
+    const client = fakePastClient((q) => { const [f, t] = callArgs(q, 'range'); return { data: Array.from({ length: t - f + 1 }, (_, i) => row(f + i, 't')) }; });
     await fetchSessionLines({ client, sessionId: 's1' });
-    expect(LINE_CAP).toBe(380);
-    expect(callArgs(client.log[0], 'range')).toEqual([0, LINE_CAP]);
+    expect(LINE_CAP).toBe(2180);
+    const ranges = client.log.map((q) => callArgs(q, 'range'));
+    expect(ranges[0]).toEqual([0, 999]);
+    expect(ranges.at(-1)[1]).toBe(LINE_CAP); // the last page ends at the cap, one spare row past it
+  });
+
+  // F480: the API returns at most 1,000 rows a request, so a long session is read in pages.
+  const paged = (total, extra = {}) => fakePastClient((q) => {
+    const [from, to] = callArgs(q, 'range');
+    if (extra.failAt === from) return { error: { message: RAW } };
+    return { data: Array.from({ length: Math.max(0, Math.min(to + 1, total) - from) }, (_, i) => row(from + i, 't')) };
+  });
+  it('reads 1,460 lines over two requests, in order', async () => {
+    const client = paged(1460);
+    const out = await fetchSessionLines({ client, sessionId: 's1' });
+    expect(client.log.map((q) => callArgs(q, 'range'))).toEqual([[0, 999], [1000, 1999]]);
+    expect(out.rows).toHaveLength(1460);
+    expect(out.rows.map((r) => r.seq)).toEqual(Array.from({ length: 1460 }, (_, i) => i));
+  });
+  it('an exact multiple of the page asks once more and stops on the empty page', async () => {
+    const client = paged(1000);
+    const out = await fetchSessionLines({ client, sessionId: 's1' });
+    expect(client.log).toHaveLength(2);
+    expect(out.rows).toHaveLength(1000);
+  });
+  it('stops at the cap, keeping LINE_CAP rows', async () => {
+    const client = paged(5000);
+    const out = await fetchSessionLines({ client, sessionId: 's1' });
+    expect(client.log).toHaveLength(3);
+    expect(out.rows).toHaveLength(LINE_CAP);
+  });
+  it('an error on the second page is a plain failure, with no rows', async () => {
+    const out = await fetchSessionLines({ client: paged(1460, { failAt: 1000 }), sessionId: 's1' });
+    expect(out).toEqual({ ok: false });
+  });
+  it('reads claims in pages as well, in order, and flags the cap', async () => {
+    const cap = (n) => fakePastClient((q) => {
+      const [from, to] = callArgs(q, 'range');
+      return { data: Array.from({ length: Math.max(0, Math.min(to + 1, n) - from) }, (_, i) => ({ id: `c${from + i}`, session_id: 's1', spoken_at: `2026-11-18T10:${String(i % 60).padStart(2, '0')}:00Z`, checked_at: null, status: 'checked', verdict: 'supported' })) };
+    });
+    const client = cap(CLAIM_CAP + 20);
+    const out = await fetchSessionClaims({ client, sessionId: 's1', session: { ended_at: START, status: 'ended' } });
+    expect(client.log.map((q) => callArgs(q, 'range'))).toEqual([[0, 999], [1000, CLAIM_CAP]]);
+    expect(out.capped).toBe(true);
   });
 
   it('never filters by a user id', async () => {

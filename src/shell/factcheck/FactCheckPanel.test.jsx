@@ -384,11 +384,20 @@ describe('claim cards', () => {
 });
 
 describe('budget, switched off, orphan and honest statuses', () => {
-  const BUDGET = 'The checking limit for this session was reached. The transcript continues; later claims are not checked.';
-  it('shows the budget notice while running and in the ended summary, not otherwise', () => {
-    expect(text(render(view({ status: 'running', budgetReached: true })))).toContain(BUDGET);
-    expect(text(render(view({ status: 'ended', endReason: 'time', budgetReached: true })))).toContain(BUDGET);
-    expect(text(render(view({ status: 'running' })))).not.toContain('checking limit');
+  const PAUSED = 'Checking is briefly paused: this session reached its limit for now. It resumes within a minute.';
+  const WAS_PAUSED = 'Checking was paused: this session reached its limit for now, so some claims may not have been checked.';
+  it('says checking is briefly paused while running, and in the past tense in the ended summary, not otherwise', () => {
+    expect(text(render(view({ status: 'running', budgetReached: true })))).toContain(PAUSED);
+    expect(text(render(view({ status: 'ended', endReason: 'time', budgetReached: true })))).toContain(WAS_PAUSED);
+    expect(text(render(view({ status: 'ended', endReason: 'time', budgetReached: true })))).not.toContain('resumes within a minute');
+    expect(text(render(view({ status: 'running' })))).not.toContain('paused');
+    expect(text(render(view({ status: 'running', budgetReached: true })))).not.toContain('transcript has gaps');
+  });
+  it('the gaps notice means audio: it shows for skipped pieces or dropped turns only', () => {
+    const GAPS = 'Some audio could not be processed; the transcript has gaps.';
+    expect(text(render(view({ status: 'running', skippedPieces: 1 })))).toContain(GAPS);
+    expect(text(render(view({ status: 'running', droppedTurns: 1 })))).toContain(GAPS);
+    expect(text(render(view({ status: 'running', budgetReached: true })))).not.toContain(GAPS);
   });
   it('explains the off end reason', () => {
     expect(text(render(view({ status: 'ended', endReason: 'off' })))).toContain('Fact-check was switched off. You were charged only for the time used.');
@@ -636,5 +645,57 @@ describe('F349 review: the new-session button needs a known price', () => {
   });
   it('a known price still shows it', () => {
     expect(render(endedWith({ available: true, creditsPerMinute: 500, userId: 'u1' }))).toMatch(/data-fc="again"/);
+  });
+});
+
+// F480: "Until I stop" in the picker, the meter while it runs, and the two notices.
+describe('open-ended session (F480)', () => {
+  const open = (over = {}) => ({ openEnded: true, minutesBought: 15, creditsPerMinute: 500, creditsHeld: 7500, secondsLeft: 15 * 60 - 12 * 60 - 30, ...over });
+  it('offers Until I stop after the fixed lengths, with the ceiling price and the block held at a time', () => {
+    const html = render(view({ status: 'choosing' }, { balance: 20000 }));
+    const t = text(html);
+    expect(t).toMatch(/30 minutes\s*15,000 credits.*Until I stop/);
+    expect(html.match(/<button[^>]*data-minutes="\d+"[^>]*>/g)).toHaveLength(7);
+    const btn = html.match(/<button[^>]*data-open-ended="true"[^>]*>/)[0];
+    expect(btn).not.toMatch(/disabled/);
+    expect(btn).toMatch(/aria-pressed="false"/);
+    expect(t).not.toContain('Up to 3 hours');
+  });
+  it('keeps 5 minutes as the default selection', () => {
+    const html = render(view({ status: 'choosing' }, { balance: 20000 }));
+    expect(html.match(/<button[^>]*data-minutes="5"[^>]*>/)[0]).toMatch(/aria-pressed="true"/);
+    expect(text(html)).toContain('Start 5 minutes · 2,500 credits');
+  });
+  it('is disabled with the reason when one 5 minute block is not affordable', () => {
+    const html = render(view({ status: 'choosing' }, { balance: 2000 }));
+    expect(html.match(/<button[^>]*data-open-ended="true"[^>]*>/)[0]).toMatch(/disabled/);
+    expect(text(html)).toMatch(/Until I stop\s*Needs 2,500 credits; you have 2,000/);
+    expect(render(view({ status: 'choosing' }, { balance: 2500 })).match(/<button[^>]*data-open-ended="true"[^>]*>/)[0]).not.toMatch(/disabled/);
+  });
+  it('shows a meter in place of the countdown while it runs, and no block bar', () => {
+    const html = render(view(open({ status: 'running' })));
+    expect(text(html)).toContain('13 min · 6,500 credits');
+    expect(text(html)).not.toMatch(/\d:\d\d left/);
+    expect(html).not.toContain('Block time used');
+  });
+  it('a fixed session keeps its countdown and none of the new notices', () => {
+    const html = render(view({ status: 'running', minutesBought: 5, secondsLeft: 200, creditsPerMinute: 500 }));
+    expect(text(html)).toContain('3:20 left');
+    expect(text(html)).not.toMatch(/Credits are running low|ends at 3 hours| min · /);
+  });
+  it('shows each notice while the open-ended session runs', () => {
+    const t1 = text(render(view(open({ status: 'running', lowCredits: true, secondsLeft: 95 }))));
+    expect(t1).toContain('Credits are running low. This check ends in 1:35.');
+    // it counts down with the live clock, and is gone when the flag is cleared
+    expect(text(render(view(open({ status: 'running', lowCredits: true, secondsLeft: 94 }))))).toContain('This check ends in 1:34.');
+    expect(text(render(view(open({ status: 'running', lowCredits: false, secondsLeft: 94 }))))).not.toContain('Credits are running low');
+    expect(t1).not.toContain('ends at 3 hours');
+    const t2 = text(render(view(open({ status: 'running', ceilingNotice: true }))));
+    expect(t2).toContain('This check ends at 3 hours.');
+  });
+  it('shows no notice once it has ended (the summary is unchanged)', () => {
+    const t = text(render(view(open({ status: 'ended', endReason: 'user', lowCredits: true, ceilingNotice: true, final: { minutes_used: 13, credits_charged: 6500, balance: 100 } }))));
+    expect(t).not.toContain('Credits are running low');
+    expect(t).toContain('Used 13 minutes');
   });
 });

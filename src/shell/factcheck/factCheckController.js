@@ -9,7 +9,7 @@ import { isSupported } from '../../lib/factcheck/capture.js';
 import { creditsText, refreshCredits, serverCredits, subscribeCredits } from '../../lib/creditsStore.js';
 import { readFactCheckFlag } from './factCheckFlag.js';
 import {
-  RECHECK_ALREADY, RECHECK_FAILED, VERDICTS, errorMessage, priceChangedText, reanalyzeLength, recheckAnswerLost, recheckErrorText, recheckPriceChangedText,
+  RECHECK_ALREADY, RECHECK_FAILED, THREE_HOUR_NOTICE, VERDICTS, errorMessage, lowCreditsNoticeText, priceChangedText, reanalyzeLength, recheckAnswerLost, recheckErrorText, recheckPriceChangedText,
 } from './factCheckText.js';
 import {
   coveringPart, partModel, reportErrorText, unlockErrorText, viewErrorText,
@@ -25,7 +25,7 @@ export const PREPARE_WAIT_MS = 1500;
 
 const OFF = { available: false, creditsPerMinute: null, recheckCredits: null, sharing: null, userId: null };
 const IDLE = {
-  status: 'idle', sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
+  status: 'idle', sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0, openEnded: false,
   transcript: [], claims: [], silentFor: 0, skippedPieces: 0, droppedTurns: 0, final: null, endReason: null, error: null,
 };
 const ACTIVE = new Set(['sharing', 'starting', 'running', 'ending']);
@@ -125,11 +125,20 @@ export function createFactCheckController({
     if (fresh.length) announcement = fresh.join('. ');
   }
 
+  // F480: each open-ended notice is said once, when the session first carries it.
+  function noteNotices(state, prev) {
+    const said = [];
+    if (state.lowCredits === true && prev.lowCredits !== true) said.push(lowCreditsNoticeText(state.secondsLeft));
+    if (state.ceilingNotice === true && prev.ceilingNotice !== true) said.push(THREE_HOUR_NOTICE);
+    if (said.length) announcement = said.join(' ');
+  }
+
   const finished = (state, prev) => FINISHED.has(state.status) && !FINISHED.has(prev.status);
 
   function handle(state) {
     const prev = sessionState;
     noteVerdicts(state);
+    noteNotices(state, prev);
     sessionState = state;
     if (state.status !== 'choosing') clearReanalysis(); // the start screen is gone
     if (state.status === 'idle' || (state.status === 'sharing' && !ACTIVE.has(prev.status))) clearRechecks();
@@ -247,7 +256,9 @@ export function createFactCheckController({
     chooseId++;
     startedFor = reanalysis?.stretchId ?? null;
     const expectedCreditsPerMinute = typeof expected === 'number' ? expected : flag.creditsPerMinute;
-    try { await ensureSession().start({ ...params, minutes, expectedCreditsPerMinute }); } catch { /* shown through the session's state */ }
+    // F480: null minutes is "Until I stop": no length is sent.
+    const length = minutes === null ? { openEnded: true } : { minutes };
+    try { await ensureSession().start({ ...params, ...length, expectedCreditsPerMinute }); } catch { /* shown through the session's state */ }
   }
   function stop() { return session ? session.stop('user') : Promise.resolve(); }
   function dismiss() { captureFailures = 0; session?.reset(); }

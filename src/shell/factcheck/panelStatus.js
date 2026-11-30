@@ -27,8 +27,24 @@ export function statusLine(session) {
   }
 }
 
+/**
+ * F480: an open-ended session's meter, in place of the countdown: "12 min · 6,000 credits". The minutes are those
+ * used, as the server charges: max(1, ceil(seconds / 60)), counted from the time held less the time left.
+ * null for a fixed session and outside a running one.
+ */
+export function meterLine(session) {
+  if (session.openEnded !== true || (session.status !== 'running' && session.status !== 'ending')) return null;
+  const bought = session.minutesBought;
+  if (!(bought > 0)) return null;
+  const elapsed = Math.min(bought * 60, Math.max(0, bought * 60 - session.secondsLeft));
+  const started = Math.min(bought, Math.max(1, Math.ceil(elapsed / 60)));
+  const price = session.creditsPerMinute;
+  return typeof price === 'number' ? `${started} min · ${creditsText(started * price)}` : `${started} min`;
+}
+
 /** { text, fraction, low } for the thin bar under the header, or null where the view has no block to show. */
 export function blockLine(session) {
+  if (session.openEnded === true) return null; // F480: the block rolls on; the meter shows the use
   const bought = session.minutesBought;
   if (!(bought > 0)) return null;
   const total = bought * 60;

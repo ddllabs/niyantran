@@ -6,13 +6,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
-  COVERS_REST_TEXT, DELAY_SECONDS, blockOptions, confirmStart, coverLength, defaultBlock, endReasonText, errorMessage, formatClock, minutesText, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
+  BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
 } from './factCheckText.js';
 import { CoveredBanner, Parts } from './FactCheckParts.jsx';
 import { formatPosition, partModel } from './factCheckShare.js';
 import { badgeOf, filterClaims, shownResult } from './claimFilter.js';
 import { RovingTabs } from './FactCheckTabs.jsx';
-import { SILENT_NOTICE_MS, blockLine, rateLine, statusLine } from './panelStatus.js';
+import { SILENT_NOTICE_MS, blockLine, meterLine, rateLine, statusLine } from './panelStatus.js';
 import { claimLineIndex, quoteRange } from './timeline.js';
 import { LIMITS } from '../../lib/factcheck/session.js';
 import { SummaryTab } from './SummaryTab.jsx';
@@ -87,6 +87,23 @@ function MutedWarning({ onUnmute }) {
 
 // `reanalysis` is set when "Re-analyze this block" opened this screen (F363): the length is preselected,
 // the already-covered banner is skipped, and focus moves here. The panel mounts it again for each press.
+// The notices of a running session: silence, and (F480) an open-ended session's low credits and three-hour end.
+// One slot, so the panel's other children keep their positions (React derives element ids from them).
+function RunningNotices({ s, live }) {
+  return (
+    <>
+      {s.status === 'running' && s.silentFor > SILENT_NOTICE_MS ? (
+        <p className="fc-notice" role="note">{silenceNoticeText(SILENT_NOTICE_MS, LIMITS.silentMs)}</p>
+      ) : null}
+      {live && s.openEnded && s.lowCredits === true ? <p className="fc-notice" role="note">{lowCreditsNoticeText(s.secondsLeft)}</p> : null}
+      {live && s.openEnded && s.ceilingNotice ? <p className="fc-notice" role="note">{THREE_HOUR_NOTICE}</p> : null}
+    </>
+  );
+}
+
+// F480: what the picker remembers as the user's choice: a number of minutes, or 'open' for "Until I stop".
+const choiceKey = (o) => (o.openEnded ? 'open' : o.minutes);
+
 export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, onShowPart, sharing, reanalysis = null, remainingSeconds = null, external = false }) {
   // B7: on a recorded video whose remaining time the page knows, the shortest length that covers it is
   // preselected and marked. Worked out when the screen opens, so it does not move as the video plays. If the
@@ -106,12 +123,13 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   useEffect(() => { if (pressToken !== undefined) intro.current?.focus(); }, [pressToken]);
   const [anyway, setAnyway] = useState(false);
   const balance = typeof view.balance === 'number' ? view.balance : null;
-  const options = blockOptions(view.flag.creditsPerMinute, balance);
+  // F480: "Until I stop" comes after the fixed lengths.
+  const options = [...blockOptions(view.flag.creditsPerMinute, balance), openEndedOption(view.flag.creditsPerMinute, balance)];
   // A re-analysis keeps its preselected length even when it is not affordable (D11): it shows the
   // "Needs ..." line and Start is disabled until the user picks a length they can pay for.
-  const keepsPreselect = (o) => o.affordable || (reanalysis != null && o.minutes === reanalysis.minutes);
+  const keepsPreselect = (o) => o.affordable || (reanalysis != null && !o.openEnded && o.minutes === reanalysis.minutes);
   const wanted = preferred ?? cover;
-  const chosen = options.find((o) => o.minutes === wanted && keepsPreselect(o)) || defaultBlock(options);
+  const chosen = options.find((o) => choiceKey(o) === wanted && keepsPreselect(o)) || defaultBlock(options);
   return (
     <div className="fc-choose">
       {reanalysis ? (
@@ -137,25 +155,30 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         {options.map((o) => (
           <button
             type="button"
-            key={o.minutes}
+            key={choiceKey(o)}
             className="fc-option"
-            data-minutes={o.minutes}
-            aria-pressed={chosen?.minutes === o.minutes}
+            {...(o.openEnded ? { 'data-open-ended': 'true' } : { 'data-minutes': o.minutes })}
+            aria-pressed={chosen != null && choiceKey(chosen) === choiceKey(o)}
             disabled={!o.affordable}
-            onClick={() => setPreferred(o.minutes)}
+            onClick={() => setPreferred(choiceKey(o))}
           >
-            <span className="fc-option-minutes">{minutesText(o.minutes)}</span>
-            <span className="fc-option-price">{creditsText(o.price)}</span>
-            {o.minutes === cover ? <span className="fc-option-hint">{COVERS_REST_TEXT}</span> : null}
+            <span className="fc-option-minutes">{o.openEnded ? OPEN_ENDED_LABEL : minutesText(o.minutes)}</span>
+            {o.openEnded ? null : <span className="fc-option-price">{creditsText(o.price)}</span>}
+            {!o.openEnded && o.minutes === cover ? <span className="fc-option-hint">{COVERS_REST_TEXT}</span> : null}
             {o.affordable ? null : (
-              <span className="fc-option-why">{`Needs ${creditsText(o.price)}; you have ${formatCredits(balance)}`}</span>
+              <span className="fc-option-why">{`Needs ${creditsText(o.openEnded ? o.blockPrice : o.price)}; you have ${formatCredits(balance)}`}</span>
             )}
           </button>
         ))}
       </div>
+      {chosen?.openEnded ? (
+        <div className="fc-open-lines">
+          {OPEN_ENDED_LINES(chosen.price).map((line) => <p key={line}>{line}</p>)}
+        </div>
+      ) : null}
       <ul className="fc-facts">
         <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>
-        <li>The whole block is held from your credits when you start.</li>
+        <li>{chosen?.openEnded ? 'Each block is held from your credits as the check goes on.' : 'The whole block is held from your credits when you start.'}</li>
         <li>Each minute that starts is charged in full, with a one-minute minimum. Silence counts as use.</li>
         <li>Unused whole minutes are released when the session ends.</li>
         <li>Closing Live TV ends the session.</li>
@@ -169,9 +192,9 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
           className="ltv-action-btn primary fc-btn"
           data-fc="confirm"
           disabled={!chosen || !chosen.affordable || reanalysis?.seek === 'pending'}
-          onClick={() => chosen && chosen.affordable && confirmStart({ isMuted, onUnmute, onConfirm }, chosen.minutes, view.flag.creditsPerMinute)}
+          onClick={() => chosen && chosen.affordable && confirmStart({ isMuted, onUnmute, onConfirm }, chosen.openEnded ? null : chosen.minutes, view.flag.creditsPerMinute)}
         >
-          {chosen ? `${isMuted ? 'Unmute and start' : 'Start'} ${minutesText(chosen.minutes)} · ${creditsText(chosen.price)}` : 'Start'}
+          {chosen ? `${isMuted ? 'Unmute and start' : 'Start'} ${chosen.openEnded ? 'until I stop' : minutesText(chosen.minutes)} · ${creditsText(chosen.openEnded ? chosen.blockPrice : chosen.price)}${chosen.openEnded ? ' held' : ''}` : 'Start'}
         </button>
         <button type="button" className="ltv-action-btn fc-btn" data-fc="cancel" onClick={onCancel}>Cancel</button>
       </div>
@@ -298,7 +321,7 @@ export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkB
   return (
     <>
       {st.tone === 'on' ? <span className={`fc-livedot fc-status--${st.tone}`} aria-hidden="true"><span className="fc-dot" /></span> : null}
-      <span className={`fc-clock${low ? ' fc-clock--low' : ''}`}>{session.status === 'ending' ? 'Finishing…' : `${formatClock(session.secondsLeft)} left`}</span>
+      <span className={`fc-clock${low ? ' fc-clock--low' : ''}`}>{session.status === 'ending' ? 'Finishing…' : meterLine(session) ?? `${formatClock(session.secondsLeft)} left`}</span>
       <button
         type="button" className="ltv-action-btn fc-btn" data-fc="stop" disabled={session.status === 'ending'} onClick={onStop}
         title={rate || undefined} aria-description={rate || undefined}
@@ -623,13 +646,9 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       {s.status === 'sharing' || s.status === 'starting' ? <Waiting status={s.status} onStop={onStop} /> : null}
 
       {s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}
-      {s.status === 'running' && s.silentFor > SILENT_NOTICE_MS ? (
-        <p className="fc-notice" role="note">{silenceNoticeText(SILENT_NOTICE_MS, LIMITS.silentMs)}</p>
-      ) : null}
+      <RunningNotices s={s} live={live} />
       {(live || s.status === 'ended') && s.budgetReached ? (
-        <p className="fc-notice" role="note">
-          The checking limit for this session was reached. The transcript continues; later claims are not checked.
-        </p>
+        <p className="fc-notice" role="note">{s.status === 'ended' ? BUDGET_ENDED_TEXT : BUDGET_PAUSED_TEXT}</p>
       ) : null}
       {showWork && gaps ? (
         <p className="fc-notice" role="note">Some audio could not be processed; the transcript has gaps.</p>

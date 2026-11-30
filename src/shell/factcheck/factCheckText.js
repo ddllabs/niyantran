@@ -1,6 +1,7 @@
 // F344 T6: the words and small pure helpers of the fact-check panel. Nothing here touches React,
 // the network or the browser, so every sentence can be tested.
 import { creditsText } from '../../lib/creditsStore.js';
+import { OPEN_ENDED } from '../../lib/factcheck/session.js';
 
 export const MINUTE_CHOICES = [1, 2, 5, 10, 15, 20, 30];
 
@@ -83,6 +84,31 @@ export function blockOptions(creditsPerMinute, balance) {
   });
 }
 
+/**
+ * F480: "Until I stop", offered beside the fixed lengths. `price` is the ceiling (three hours); `blockPrice` is the one
+ * block held to start, and the one the balance must cover, as for the fixed 5 minute choice. It has no `minutes`.
+ */
+export function openEndedOption(creditsPerMinute, balance) {
+  const round = (n) => Math.round(n * 10000) / 10000;
+  const blockPrice = round(OPEN_ENDED.blockMinutes * creditsPerMinute);
+  return {
+    openEnded: true, minutes: null, price: round(OPEN_ENDED.maxMinutes * creditsPerMinute), blockPrice,
+    affordable: typeof balance !== 'number' || balance >= blockPrice,
+  };
+}
+// F481: the server refused extract or check calls for budget; the session pauses them and goes on, so this is brief.
+export const BUDGET_PAUSED_TEXT = 'Checking is briefly paused: this session reached its limit for now. It resumes within a minute.';
+export const BUDGET_ENDED_TEXT = 'Checking was paused: this session reached its limit for now, so some claims may not have been checked.';
+export const OPEN_ENDED_LABEL = 'Until I stop';
+/** The two lines under "Until I stop" once it is chosen: the ceiling and how much is held at a time. */
+export const OPEN_ENDED_LINES = (ceilingPrice) => [
+  `Up to ${OPEN_ENDED.maxMinutes / 60} hours · at most ${creditsText(ceilingPrice)}`,
+  `${OPEN_ENDED.blockMinutes} minutes held at a time`,
+];
+/** Shown while an open-ended check runs and the server could not extend it for want of credits. */
+export const lowCreditsNoticeText = (secondsLeft) => `Credits are running low. This check ends in ${formatClock(secondsLeft)}.`;
+export const THREE_HOUR_NOTICE = 'This check ends at 3 hours.';
+
 const DEFAULT_MINUTES = 5;
 
 /**
@@ -90,7 +116,7 @@ const DEFAULT_MINUTES = 5;
  * one below 5, else the first affordable one; null when nothing is affordable (Start is then disabled).
  */
 export function defaultBlock(options) {
-  const ok = options.filter((o) => o.affordable);
+  const ok = options.filter((o) => o.affordable && !o.openEnded); // F480: never the open-ended choice
   return ok.find((o) => o.minutes === DEFAULT_MINUTES)
     || ok.filter((o) => o.minutes < DEFAULT_MINUTES).pop()
     || ok[0]

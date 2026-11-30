@@ -2,7 +2,7 @@ import { ApiError } from './apiError.ts';
 import { log } from '../_shared/logging.ts';
 import { callProvider } from './modelCall.ts';
 import { OPENROUTER_TRANSCRIPTIONS_URL, TRANSCRIPTION_MODEL } from './models.ts';
-import { touch } from './touch.ts';
+import { touchTranscribe } from './touch.ts';
 import type { Ctx } from './types.ts';
 import { badRequest, type Obj, uuid } from './validate.ts';
 import { MIN_WAV_SECONDS, parseWav, SILENCE_RMS, WavError } from './wav.ts';
@@ -57,7 +57,8 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
   }
   if (!ctx.deps.apiKey) throw new ApiError(503, 'Fact-check is not configured yet.', { reason: 'unavailable' });
 
-  const secondsLeft = await touch(ctx, sessionId, 'transcribe');
+  // F480: `open` holds an open-ended session's minutes_bought, credits_held and extend, passed through to the browser.
+  const { secondsLeft, open } = await touchTranscribe(ctx, sessionId);
   const touchedAt = ctx.now();
   // A silent piece, or one under half a second (a short final piece), is not worth a provider call but
   // still counts as activity.
@@ -67,6 +68,7 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
       seq,
       text: '',
       seconds_left: secondsLeft,
+      ...open,
       ...(place ? { stored: false } : {}),
       ...(line ? { saved: false } : {}),
     };
@@ -102,7 +104,7 @@ export async function transcribeAction(ctx: Ctx, form: FormData): Promise<Obj> {
   const left = Math.max(0, Math.ceil(secondsLeft - (ctx.now() - touchedAt) / 1000));
   // By code points, so the cap matches Postgres char_length and never splits a surrogate pair.
   const text = Array.from(outcome.payload.text.trim()).slice(0, MAX_TEXT).join('');
-  const answer: Obj = { seq, text, seconds_left: left };
+  const answer: Obj = { seq, text, seconds_left: left, ...open };
   // Stored only when the declared length matches the audio actually sent (within 1.5 s), so a position
   // range cannot inflate or shrink what a stretch costs to unlock.
   const honest = place !== null && Math.abs(place.end - place.start - info.seconds) <= 1.5;

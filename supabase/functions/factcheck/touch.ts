@@ -3,7 +3,7 @@
 
 import { ApiError, sessionNotFound, sqlError } from './apiError.ts';
 import type { Ctx } from './types.ts';
-import { isObject } from './validate.ts';
+import { isObject, type Obj } from './validate.ts';
 
 /** Whole seconds left in the current calendar minute (1 to 60): the SQL limiter counts per minute. */
 export function secondsToNextMinute(nowMs: number): number {
@@ -12,6 +12,32 @@ export function secondsToNextMinute(nowMs: number): number {
 
 /** Resolves to seconds left in the block, or throws the ApiError for the refusal. */
 export async function touch(ctx: Ctx, sessionId: string, action: 'transcribe' | 'extract' | 'check'): Promise<number> {
+  return secondsLeft(await touchAnswer(ctx, sessionId, action));
+}
+
+const EXTEND = new Set(['extended', 'insufficient', 'ceiling']);
+
+/**
+ * F480: a transcribe touch. Besides the seconds left, the fields of an open-ended session that the browser needs
+ * (minutes_bought, credits_held, extend), each only when present and well formed: a bad one is dropped, never an error.
+ */
+export async function touchTranscribe(ctx: Ctx, sessionId: string): Promise<{ secondsLeft: number; open: Obj }> {
+  const data = await touchAnswer(ctx, sessionId, 'transcribe');
+  const open: Obj = {};
+  if (Number.isInteger(data.minutes_bought)) open.minutes_bought = data.minutes_bought;
+  if (typeof data.credits_held === 'number' && Number.isFinite(data.credits_held)) {
+    open.credits_held = data.credits_held;
+  }
+  if (typeof data.extend === 'string' && EXTEND.has(data.extend)) open.extend = data.extend;
+  return { secondsLeft: secondsLeft(data), open };
+}
+
+function secondsLeft(data: Obj): number {
+  return typeof data.seconds_left === 'number' && Number.isFinite(data.seconds_left) ? data.seconds_left : 0;
+}
+
+/** The ok answer of factcheck_touch, or throws the ApiError for the refusal. */
+async function touchAnswer(ctx: Ctx, sessionId: string, action: 'transcribe' | 'extract' | 'check'): Promise<Obj> {
   const { data, error } = await ctx.deps.rpc('factcheck_touch', {
     p_user: ctx.userId,
     p_session: sessionId,
@@ -19,9 +45,7 @@ export async function touch(ctx: Ctx, sessionId: string, action: 'transcribe' | 
   });
   if (error) throw sqlError(error);
   if (isObject(data)) {
-    if (data.ok === true) {
-      return typeof data.seconds_left === 'number' && Number.isFinite(data.seconds_left) ? data.seconds_left : 0;
-    }
+    if (data.ok === true) return data;
     switch (data.reason) {
       case 'not_found':
         throw sessionNotFound();

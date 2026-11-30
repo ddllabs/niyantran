@@ -445,3 +445,33 @@ describe('F349: capture failures in a row', () => {
     expect(t.last().captureFailures).toBe(1);
   });
 });
+
+// F480: "Until I stop" is a start with no minutes; the session's notices are announced to screen readers once.
+describe('open-ended session (F480)', () => {
+  const params = { videoId: 'abc', channelId: 'dd-news', videoKind: 'live', startPositionS: null, seed: {} };
+  it('a start with null minutes asks the session for an open-ended one, with no minutes', async () => {
+    const t = setup();
+    await t.controller.load();
+    t.controller.choose();
+    await t.controller.start(params, null, 500);
+    expect(t.session().start).toHaveBeenCalledWith({ ...params, openEnded: true, expectedCreditsPerMinute: 500 });
+    expect(Object.hasOwn(t.session().start.mock.calls[0][0], 'minutes')).toBe(false);
+  });
+  it('announces the low-credit notice and the three-hour notice once each', async () => {
+    const t = setup();
+    await t.controller.load();
+    t.controller.choose();
+    t.session().emit({ status: 'running', openEnded: true });
+    expect(t.last().announcement).toBe('');
+    t.session().emit({ lowCredits: true, secondsLeft: 95 });
+    expect(t.last().announcement).toBe('Credits are running low. This check ends in 1:35.');
+    t.session().emit({ secondsLeft: 90 });
+    expect(t.last().announcement).toBe('Credits are running low. This check ends in 1:35.');
+    // credits came back and ran low again: said again, once, at the seconds then left
+    t.session().emit({ lowCredits: false, secondsLeft: 400 });
+    t.session().emit({ lowCredits: true, secondsLeft: 40 });
+    expect(t.last().announcement).toBe('Credits are running low. This check ends in 0:40.');
+    t.session().emit({ ceilingNotice: true });
+    expect(t.last().announcement).toBe('This check ends at 3 hours.');
+  });
+});

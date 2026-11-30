@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import {
   DELAY_SECONDS, NO_SOURCES_TEXT, blockOptions, defaultBlock, minutesText, claimBadge, confirmStart, embedVideoId, endReasonText, errorMessage, formatClock, kindTag,
   playingTarget, priceChangedText, safeSourceUrl, MINUTE_CHOICES, reanalyzeLength, seekLateText, seekPendingText, earlierAnalysisText, REANALYZE_LABEL,
-  silenceNoticeText,
+  silenceNoticeText, THREE_HOUR_NOTICE, lowCreditsNoticeText, openEndedOption, OPEN_ENDED_LABEL, OPEN_ENDED_LINES,
 } from './factCheckText.js';
 
 describe('formatClock', () => {
@@ -275,5 +275,42 @@ describe('errorMessage when the video plays in the YouTube window', () => {
     expect(errorMessage(cap('denied'), { external: false }).text).toBe(errorMessage(cap('denied')).text);
     expect(errorMessage(cap('denied')).text).toMatch(/This tab/);
     expect(errorMessage(cap('no_audio')).text).toMatch(/This tab/);
+  });
+});
+
+// F480: "Until I stop" beside the fixed lengths.
+describe('openEndedOption', () => {
+  it('is priced at the three-hour ceiling and offered when one 5 minute block is affordable', () => {
+    expect(openEndedOption(500, 5000)).toMatchObject({ openEnded: true, minutes: null, price: 90000, blockPrice: 2500, affordable: true });
+    expect(openEndedOption(500, 2500).affordable).toBe(true);
+    expect(openEndedOption(500, 2499).affordable).toBe(false);
+    expect(openEndedOption(500, null).affordable).toBe(true);
+    expect(openEndedOption(0.5, 100).price).toBe(90);
+  });
+  it('follows exactly the rule of the fixed 5 minute choice', () => {
+    for (const balance of [0, 2499, 2500, 99999, null]) {
+      const five = blockOptions(500, balance).find((o) => o.minutes === 5);
+      expect(openEndedOption(500, balance).affordable).toBe(five.affordable);
+    }
+  });
+  it('leaves the fixed options alone and is never the default', () => {
+    expect(blockOptions(500, 5000)).toHaveLength(7);
+    expect(defaultBlock([openEndedOption(500, 99999)])).toBeNull();
+    expect(defaultBlock([...blockOptions(500, 99999), openEndedOption(500, 99999)]).minutes).toBe(5);
+    expect(defaultBlock([...blockOptions(500, 600), openEndedOption(500, 600)]).minutes).toBe(1);
+  });
+  it('has its own words', () => {
+    expect(OPEN_ENDED_LABEL).toBe('Until I stop');
+    expect(OPEN_ENDED_LINES(90000)).toEqual(['Up to 3 hours · at most 90,000 credits', '5 minutes held at a time']);
+  });
+});
+
+describe('open-ended notices (F480)', () => {
+  it('says how long is left when credits run low', () => {
+    expect(lowCreditsNoticeText(95)).toBe('Credits are running low. This check ends in 1:35.');
+    expect(lowCreditsNoticeText(7)).toBe('Credits are running low. This check ends in 0:07.');
+  });
+  it('says the check ends at 3 hours', () => {
+    expect(THREE_HOUR_NOTICE).toBe('This check ends at 3 hours.');
   });
 });

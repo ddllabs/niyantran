@@ -9,10 +9,15 @@ import { LIMITS } from '../../lib/factcheck/session.js';
 import { linkClaims, rebuildTranscript } from '../../lib/factcheck/transcriptLines.js';
 
 export const PAGE_SIZE = 20;
-export const CLAIM_CAP = 500;
+// F480: the API returns at most 1,000 rows a request (max_rows), so the two long reads go in pages of this size.
+const READ_PAGE = 1000;
+// F480: the most checks one session can make is the server's budget, 8 a minute bought plus 4 (factcheck_touch), and
+// 180 minutes is the most that can be bought. The read asks for that many, so no session's report is cut.
+export const CLAIM_CAP = 8 * 180 + 4;
 // F428: the most saved lines one session can have: the server's cap is 12 a minute bought plus 20, and 30 minutes is
 // the most that can be bought. The read asks for that many (and one spare), so no session's transcript is cut.
-export const LINE_CAP = 12 * 30 + 20;
+// F480: an open-ended session can buy up to 180 minutes.
+export const LINE_CAP = 12 * 180 + 20;
 
 // ended_at is read to tell when an unanswered claim can no longer be answered (settleUnchecked).
 const SESSION_COLUMNS = 'id, video_id, channel_id, video_kind, started_at, ended_at, minutes_used, credits_charged, status';
@@ -120,18 +125,31 @@ export async function listSettledSessions({ client = supabase, offset = 0 } = {}
   }
 }
 
+/** Up to `limit` rows, read READ_PAGE at a time until a short page or the limit; null on any error. A fresh query per page. */
+async function readPages(makeQuery, limit) {
+  const rows = [];
+  while (rows.length < limit) {
+    const size = Math.min(READ_PAGE, limit - rows.length);
+    const { data, error } = await makeQuery().range(rows.length, rows.length + size - 1);
+    if (error || !Array.isArray(data)) return null;
+    rows.push(...data);
+    if (data.length < size) break;
+  }
+  return rows;
+}
+
 /** One session's results: { ok: true, claims, capped, pendingUntil } or { ok: false }. `session` is its row (ended_at, status). */
 export async function fetchSessionClaims({ client = supabase, sessionId, session = null, now = Date.now } = {}) {
   try {
-    const { data, error } = await client
+    // one spare row tells whether the cap cut the list
+    const data = await readPages(() => client
       .from('factcheck_claims')
       .select(CLAIM_COLUMNS)
       .eq('session_id', sessionId)
       .order('spoken_at', { ascending: true })
       .order('checked_at', { ascending: true })
-      .order('id', { ascending: true })
-      .range(0, CLAIM_CAP); // one spare row tells whether the cap cut the list
-    if (error || !Array.isArray(data)) return FAILED;
+      .order('id', { ascending: true }), CLAIM_CAP + 1);
+    if (!data) return FAILED;
     const capped = data.length > CLAIM_CAP;
     const settled = settleUnchecked(newestResults(capped ? data.slice(0, CLAIM_CAP) : data), session, now());
     return { ok: true, claims: settled.claims, capped, pendingUntil: settled.pendingUntil };
@@ -143,13 +161,12 @@ export async function fetchSessionClaims({ client = supabase, sessionId, session
 /** One session's saved transcript rows, in order: { ok: true, rows } or { ok: false }. Read under the signed-in user's own access. */
 export async function fetchSessionLines({ client = supabase, sessionId } = {}) {
   try {
-    const { data, error } = await client
+    const data = await readPages(() => client
       .from('factcheck_lines')
       .select(LINE_COLUMNS)
       .eq('session_id', sessionId)
-      .order('seq', { ascending: true })
-      .range(0, LINE_CAP);
-    if (error || !Array.isArray(data)) return FAILED;
+      .order('seq', { ascending: true }), LINE_CAP + 1);
+    if (!data) return FAILED;
     return { ok: true, rows: data.slice(0, LINE_CAP) };
   } catch {
     return FAILED;

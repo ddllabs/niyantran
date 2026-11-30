@@ -1067,42 +1067,89 @@ describe('API defaults', () => {
 describe('budget, switched off, orphan sessions', () => {
   const budget = () => new FactCheckError(429, 'budget');
 
-  it('a 429 budget on check is not retried: that claim is unchecked, no further checks, transcript continues', async () => {
-    const w = world({ client: { check: vi.fn(async () => { throw budget(); }) } });
-    w.client.extract.mockResolvedValueOnce({ claims: ['a', 'b', 'c', 'd', 'e'].map(i => claimOf(i)), ledger: {} });
+  // F481: the allowance grows with every minute charged, so a budget refusal is a pause, not the end of checking.
+  const resume = async (w, ms = 30000) => { w.now += ms; w.fire(ms); await settle(); };
+
+  it('an extract refused for budget is retried after the pause with the same turn; nothing is dropped, no gap', async () => {
+    const w = world();
+    w.client.extract.mockRejectedValueOnce(budget()).mockResolvedValue({ claims: [claimOf('c1')], ledger: {} });
     await w.start();
     await w.emit(piece(0), piece(1));
+    expect(w.client.extract).toHaveBeenCalledTimes(1);
     expect(w.sleeps).toEqual([]);
-    const calls = w.client.check.mock.calls.length;
-    expect(calls).toBeLessThanOrEqual(3);
-    const s = w.session.getState();
-    expect(s.budgetReached).toBe(true);
-    expect(s.status).toBe('running');
-    expect(s.claims.filter(c => c.status === 'unchecked').length).toBeGreaterThanOrEqual(1);
-    w.client.extract.mockResolvedValueOnce({ claims: [claimOf('z')], ledger: {} });
-    await w.emit(piece(2), piece(3));
-    expect(w.client.check.mock.calls.length).toBe(calls);
-    expect(w.session.getState().transcript).toHaveLength(4);
+    expect(w.session.getState()).toMatchObject({ budgetReached: true, status: 'running', droppedTurns: 0, skippedPieces: 0, claims: [] });
+    await resume(w);
+    expect(w.client.extract).toHaveBeenCalledTimes(2);
+    expect(w.client.extract.mock.calls[1][0].turn).toEqual(w.client.extract.mock.calls[0][0].turn);
+    const st = w.session.getState();
+    expect(st.claims.map(c => [c.id, c.status])).toEqual([['c1', 'checked']]);
+    expect(st).toMatchObject({ budgetReached: false, droppedTurns: 0, skippedPieces: 0, status: 'running' });
     await w.session.stop();
-    expect(w.session.getState().claims.every(c => c.status === 'unchecked')).toBe(true);
   });
 
-  it('a 429 budget on extract is not retried, further extracts stop, turns are counted as dropped, transcription goes on', async () => {
+  it('the queue behind a refused extract is kept, in order, and nothing is sent during the pause', async () => {
     const w = world();
-    w.client.extract.mockRejectedValue(budget());
+    w.client.extract.mockRejectedValueOnce(budget()).mockResolvedValue({ claims: [], ledger: {} });
     await w.start();
     await w.emit(piece(0), piece(1));
     await w.emit(piece(2), piece(3));
     await w.emit(piece(4));
     expect(w.client.extract).toHaveBeenCalledTimes(1);
-    expect(w.sleeps).toEqual([]);
-    const s = w.session.getState();
-    expect(s).toMatchObject({ budgetReached: true, status: 'running' });
-    expect(s.droppedTurns).toBe(2);
-    expect(s.transcript).toHaveLength(5);
+    expect(w.session.getState().droppedTurns).toBe(0);
+    await resume(w);
+    expect(w.client.extract.mock.calls.length).toBeGreaterThan(1);
+    expect(w.session.getState().droppedTurns).toBe(0);
     await w.session.stop();
-    expect(w.client.extract).toHaveBeenCalledTimes(1);
-    expect(w.session.getState().droppedTurns).toBe(3);
+  });
+
+  it('a check refused for budget stays waiting and is retried after the pause, then gets its verdict', async () => {
+    const w = world({ client: { check: vi.fn() } });
+    w.client.check.mockRejectedValueOnce(budget()).mockImplementation(async ({ claim_id }) => verdict(claim_id));
+    w.client.extract.mockResolvedValueOnce({ claims: [claimOf('c1')], ledger: {} });
+    await w.start();
+    await w.emit(piece(0), piece(1));
+    expect(w.client.check).toHaveBeenCalledTimes(1);
+    expect(w.sleeps).toEqual([]);
+    expect(w.session.getState()).toMatchObject({ budgetReached: true, status: 'running', droppedTurns: 0 });
+    expect(w.session.getState().claims[0].status).toBe('pending');
+    await resume(w);
+    expect(w.client.check).toHaveBeenCalledTimes(2);
+    expect(w.session.getState().claims[0]).toMatchObject({ status: 'checked', verdict: 'supported' });
+    expect(w.session.getState().budgetReached).toBe(false);
+    await w.session.stop();
+  });
+
+  it('repeated refusals keep pausing and never end the session', async () => {
+    const w = world();
+    w.client.extract.mockRejectedValueOnce(budget()).mockRejectedValueOnce(budget()).mockRejectedValueOnce(budget())
+      .mockRejectedValueOnce(budget()).mockResolvedValue({ claims: [claimOf('c1')], ledger: {} });
+    await w.start();
+    await w.emit(piece(0), piece(1));
+    for (let i = 0; i < 3; i++) {
+      await resume(w);
+      expect(w.session.getState()).toMatchObject({ status: 'running', budgetReached: true, droppedTurns: 0 });
+    }
+    await resume(w);
+    expect(w.client.extract).toHaveBeenCalledTimes(5);
+    expect(w.session.getState()).toMatchObject({ status: 'running', budgetReached: false });
+    expect(w.session.getState().claims).toHaveLength(1);
+    await w.session.stop();
+  });
+
+  it('a session that ends while paused settles its waiting claims as unchecked, with nothing counted as dropped', async () => {
+    const w = world({ client: { check: vi.fn(async () => { throw budget(); }) } });
+    w.client.extract.mockResolvedValueOnce({ claims: [claimOf('c1')], ledger: {} });
+    await w.start();
+    await w.emit(piece(0), piece(1));
+    expect(w.session.getState().claims[0].status).toBe('pending');
+    const stopping = w.session.stop('user');
+    await settle();
+    w.fire(100000); // the drain window passes with the check still refused
+    await stopping;
+    const st = w.session.getState();
+    expect(st).toMatchObject({ status: 'ended', droppedTurns: 0, skippedPieces: 0, budgetReached: true });
+    expect(st.claims.map(c => c.status)).toEqual(['unchecked']);
+    expect(w.client.stop).toHaveBeenCalledTimes(1);
   });
 
   it('budgetReached is false until a budget answer arrives', async () => {
@@ -1574,6 +1621,192 @@ describe('F349 review: a later extract never overwrites a real fail_reason', () 
     await w.emit(piece(2), piece(3), piece(4));
     await settle(10);
     expect(w.session.getState().claims[0]).toMatchObject({ status: 'error', fail_reason: 'no_sources' });
+    await w.session.stop();
+  });
+});
+
+// F480: a session that runs until the user stops it. The server holds 5 minutes at a time and answers the new
+// totals on a transcribe reply; the clock follows seconds_left, so an extension moves the end by itself.
+describe('open-ended session (F480)', () => {
+  const OPEN = { ...PARAMS, minutes: undefined, openEnded: true };
+  const openStart = (w) => async () => ({
+    session_id: 's1', credits_per_minute: 500, credits_held: 2500, open_ended: true, minutes_bought: 5, block_minutes: 5, max_minutes: 180,
+    ends_at: new Date(w.now + 300000).toISOString(),
+  });
+  const openWorld = (opts = {}) => {
+    const w = world({ ...opts, client: { ...opts.client, start: vi.fn(async () => openStart(w)()) } });
+    return w;
+  };
+
+  it('sends open_ended without minutes, and a fixed start sends minutes without open_ended', async () => {
+    const w = openWorld();
+    await w.start(OPEN);
+    const body = w.client.start.mock.calls[0][0];
+    expect(body.open_ended).toBe(true);
+    expect(Object.hasOwn(body, 'minutes')).toBe(false);
+    await w.session.stop();
+    const f = world();
+    await f.start();
+    const fixed = f.client.start.mock.calls[0][0];
+    expect(fixed.minutes).toBe(5);
+    expect(Object.hasOwn(fixed, 'open_ended')).toBe(false);
+    await f.session.stop();
+  });
+
+  it('reads the first block from the start answer and counts the clock from it', async () => {
+    const w = openWorld();
+    await w.start(OPEN);
+    expect(w.session.getState()).toMatchObject({ status: 'running', openEnded: true, minutesBought: 5, creditsHeld: 2500, secondsLeft: 300, maxMinutes: 180 });
+    await w.session.stop();
+  });
+
+  it('bases the server clock on minutes_bought, not on a minutes the request never had', async () => {
+    const w = world({ client: { start: vi.fn(async () => ({
+      session_id: 's1', credits_per_minute: 500, credits_held: 2500, open_ended: true, minutes_bought: 5, ends_at: new Date(w.now + 600 + 300000).toISOString(),
+    })) } });
+    const clientStart = w.now;
+    await w.start(OPEN);
+    expect(w.session.getState().startedAt).toBe(clientStart + 600);
+    await w.session.stop();
+  });
+
+  it('falls back to a 5 minute block and a 180 minute ceiling when the answer leaves them out', async () => {
+    const w = world({ client: { start: vi.fn(async () => ({ session_id: 's1', credits_per_minute: 500, credits_held: 2500, open_ended: true })) } });
+    await w.start(OPEN);
+    expect(w.session.getState()).toMatchObject({ minutesBought: 5, secondsLeft: 300, maxMinutes: 180 });
+    await w.session.stop();
+  });
+
+  it('follows an extension: a larger seconds_left, minutes_bought and credits_held update the state and the old block end does not end it', async () => {
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' }) });
+    await w.start(OPEN);
+    await w.emit(piece(0));
+    expect(w.session.getState()).toMatchObject({ minutesBought: 10, creditsHeld: 5000, secondsLeft: 340, extend: 'extended' });
+    w.now += 310000; // past the first block's end
+    w.tick();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ status: 'running', secondsLeft: 30 });
+    expect(w.client.stop).not.toHaveBeenCalled();
+    await w.session.stop();
+  });
+
+  it('a late reply from before the extension does not pull the end back', async () => {
+    const gates = [defer(), defer()];
+    const replies = [
+      { secondsLeft: 50, minutesBought: 5, creditsHeld: 2500 },
+      { secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' },
+    ];
+    const w = openWorld({ transcribe: async p => { await gates[p.seq].promise; return { seq: p.seq, text: 'x', ...replies[p.seq] }; } });
+    await w.start(OPEN);
+    w.capHandlers.onPiece(piece(0));
+    w.capHandlers.onPiece(piece(1));
+    gates[1].resolve();
+    await settle();
+    gates[0].resolve();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ minutesBought: 10, creditsHeld: 5000, secondsLeft: 340 });
+    await w.session.stop();
+  });
+
+  it('flags low credits on an insufficient reply, and clears the flag when a later reply extends', async () => {
+    const replies = [{ extend: 'insufficient' }, { extend: 'insufficient' }, { extend: 'extended', minutesBought: 10 }];
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 55, minutesBought: 5, creditsHeld: 2500, ...replies[p.seq] }) });
+    await w.start(OPEN);
+    expect(w.session.getState().lowCredits).toBe(false);
+    await w.emit(piece(0));
+    expect(w.session.getState()).toMatchObject({ lowCredits: true, extend: 'insufficient' });
+    await w.emit(piece(1));
+    expect(w.session.getState().lowCredits).toBe(true);
+    await w.emit(piece(2));
+    expect(w.session.getState()).toMatchObject({ lowCredits: false, extend: 'extended' });
+    await w.session.stop();
+  });
+
+  // F480 review: the server extends before it calls the transcription provider, so the browser may reach the old
+  // end while the reply that carries the extension is still on its way.
+  it('does not end at the old end while a transcribe reply is awaited; the reply that extends keeps it running', async () => {
+    const gate = defer();
+    const w = openWorld({ transcribe: async p => { await gate.promise; return { seq: p.seq, text: 'x', secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' }; } });
+    await w.start(OPEN);
+    w.capHandlers.onPiece(piece(0));
+    await settle();
+    w.now += 400000; // far past the old end and its grace
+    w.tick();
+    await settle();
+    expect(w.session.getState().status).toBe('running');
+    expect(w.client.stop).not.toHaveBeenCalled();
+    gate.resolve();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ status: 'running', minutesBought: 10, secondsLeft: 340 });
+    await w.session.stop();
+  });
+
+  it('a reply that says no seconds are left, with no extension, still ends it at once', async () => {
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 0, minutesBought: 5, extend: 'insufficient' }) });
+    await w.start(OPEN);
+    await w.emit(piece(0));
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ended'));
+    expect(w.session.getState().endReason).toBe('time');
+  });
+
+  it('with nothing awaited, ends 15 seconds after the old end and not before', async () => {
+    const w = openWorld();
+    await w.start(OPEN);
+    w.now += 314000; // 14 s past the end
+    w.tick();
+    await settle();
+    expect(w.session.getState().status).toBe('running');
+    w.now += 1000;
+    w.tick();
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ended'));
+    expect(w.session.getState().endReason).toBe('time');
+  });
+
+  it('a fixed session ends at its end as before, even with a reply awaited', async () => {
+    const gate = defer();
+    const w = world({ transcribe: async p => { await gate.promise; return { seq: p.seq, text: 'x', secondsLeft: 200 }; } });
+    await w.start();
+    w.capHandlers.onPiece(piece(0));
+    await settle();
+    w.now += 300000;
+    w.tick();
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ending')); // it ends; the drain waits on the reply
+    gate.resolve();
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ended'));
+    expect(w.session.getState().endReason).toBe('time');
+  });
+
+  it('says once, at 170 minutes elapsed, that the check ends at 3 hours', async () => {
+    const lefts = [660, 600, 540];
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: lefts[p.seq], minutesBought: 180, creditsHeld: 90000, extend: 'ceiling' }) });
+    await w.start(OPEN);
+    expect(w.session.getState().ceilingNotice).toBe(false);
+    await w.emit(piece(0)); // 169:00 elapsed
+    expect(w.session.getState().ceilingNotice).toBe(false);
+    await w.emit(piece(1)); // 170:00 elapsed
+    expect(w.session.getState().ceilingNotice).toBe(true);
+    await w.emit(piece(2));
+    expect(w.session.getState().ceilingNotice).toBe(true);
+    await w.session.stop();
+  });
+
+  it('the clock alone can reach 170 minutes between replies', async () => {
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 660, minutesBought: 180, creditsHeld: 90000 }) });
+    await w.start(OPEN);
+    await w.emit(piece(0));
+    expect(w.session.getState().ceilingNotice).toBe(false);
+    w.now += 60000;
+    w.tick();
+    await settle();
+    expect(w.session.getState().ceilingNotice).toBe(true);
+    await w.session.stop();
+  });
+
+  it('a fixed session carries none of the new notices, whatever a reply says', async () => {
+    const w = world({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 100, minutesBought: 30, extend: 'insufficient' }) });
+    await w.start();
+    await w.emit(piece(0));
+    expect(w.session.getState()).toMatchObject({ openEnded: false, minutesBought: 5, lowCredits: false, ceilingNotice: false });
     await w.session.stop();
   });
 });

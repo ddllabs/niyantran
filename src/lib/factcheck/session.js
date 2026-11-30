@@ -16,9 +16,11 @@
 // Claim fail_reason: null | no_label | bad_label | label_conflict | no_sources (status error only).
 // endReason: user | browser | time | silent | server | off | error | price_changed | <caller's reason>
 //   (off: the server switched the feature off; the session is stopped and charged as used)
-// budgetReached (state): the server's extract/check budget for this session was used up (429
-//   reason budget, never retried). Later checks/extracts are not sent; their claims end as
-//   unchecked and their turns count in droppedTurns. Transcription goes on.
+// budgetReached (state): the server refused an extract or check for budget (429 reason budget). F481: that is a
+//   pause, not the end: the allowance grows with every minute charged. The refused work waits (an extract batch
+//   goes back to the front of its queue, a claim stays pending), extract and check calls pause for
+//   LIMITS.budgetPauseMs and then go on, and nothing counts as dropped. The flag is true while the pause lasts
+//   and until a later extract or check succeeds. Transcription goes on.
 // error.sessionId (start refused with 409 already_active): the session still active on the
 //   server; stopOrphan(sessionId) stops it.
 //
@@ -45,6 +47,11 @@ import { createTranscriber } from './transcriber.js';
 import { createTurnBuilder } from './pieces.js';
 import { applyPiece } from './transcriptLines.js';
 
+// F480: an open-ended session ("Until I stop"): the server holds one block at a time, up to a ceiling. The start answer
+// may carry both; these are the fallbacks and what the picker prices from. The three-hour notice comes 10 minutes
+// before the ceiling.
+export const OPEN_ENDED = Object.freeze({ blockMinutes: 5, maxMinutes: 180, noticeBeforeMinutes: 10, graceMs: 15000 });
+
 export const LIMITS = Object.freeze({
   transcribeConcurrency: 2,
   checkConcurrency: 3,
@@ -53,6 +60,7 @@ export const LIMITS = Object.freeze({
   retriesTransient: 2,    // network failure, timeout or 5xx: waits 0.5 s, 1 s
   maxRetryAfterMs: 30000,
   failureLimit: 3,        // consecutive failed calls before the session gives up
+  budgetPauseMs: 30000,   // F481: extract and check calls wait this long after a budget refusal
   callTimeoutMs: 45000,
   startTimeoutMs: 20000,  // the server start must answer within this
   drainMs: 100000,        // the server allows extract/check for 120 s after the end
@@ -87,6 +95,7 @@ export function createFactCheckSession({
   function idleState(status) {
     return {
       status, sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
+      openEnded: false, extend: null, lowCredits: false, ceilingNotice: false, maxMinutes: null,
       startedAt: null, videoKind: null,
       transcript: [], claims: [], silentFor: 0, skippedPieces: 0, droppedTurns: 0, budgetReached: false, shareable: false,
       final: null, endReason: null, endDetail: null, error: null,
@@ -116,6 +125,13 @@ export function createFactCheckSession({
     let sessionId = null;
     let creditsPerMinute = null;
     let creditsHeld = null;
+    // F480: the minutes held so far. A fixed session's never change; an open-ended one grows with each extension.
+    const openEnded = params.openEnded === true;
+    let minutesBought = openEnded ? OPEN_ENDED.blockMinutes : minutes;
+    let maxMinutes = openEnded ? OPEN_ENDED.maxMinutes : null;
+    let extend = null;           // the last extension answer on a reply: extended | insufficient | ceiling
+    let lowCredits = false;      // the server refused the last extension for want of credits (cleared when one is made)
+    let ceilingNotice = false;   // 10 minutes before the ceiling has passed
     let endsAt = null;
     let frozenLeft = null;
     let final = null;
@@ -131,8 +147,9 @@ export function createFactCheckSession({
     const anchors = new Map();
     const storedSeqs = new Set(); // seqs the server stored (answered stored: true)
     let lastSample = null;        // player position when the previous piece was cut
-    let noMoreChecks = false;
-    let noMoreExtracts = false;
+    let budgetPaused = false;    // F481: the last extract or check was refused for budget and none has succeeded since
+    let pauseUntil = 0;          // no extract or check call is made before this time
+    let pauseTimer = null;
     let failures = 0;
     let dead = false;            // stop sending work; ignore late results
     let cancelled = false;
@@ -171,18 +188,24 @@ export function createFactCheckSession({
     let latestEnd = 0;
 
     const left = () => (endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now()) / 1000)));
+    // F480: the three-hour notice, once, when the minutes elapsed reach the ceiling less the notice lead.
+    const noteElapsed = () => {
+      if (!openEnded || ceilingNotice || status !== 'running' || endsAt === null) return;
+      if (minutesBought * 60 - left() >= (maxMinutes - OPEN_ENDED.noticeBeforeMinutes) * 60) ceilingNotice = true;
+    };
     const setStatus = next => {
       status = next;
       if (next === 'ended' || next === 'error') resolveDone();
       publish();
     };
     const snapshot = () => ({
-      status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought: minutes, creditsPerMinute, creditsHeld,
-      secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutes * 60 : 0),
+      status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought, creditsPerMinute, creditsHeld,
+      secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutesBought * 60 : 0),
+      openEnded, extend, lowCredits, ceilingNotice, maxMinutes,
       transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
       claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
-      skippedPieces: skipped, droppedTurns: dropped, budgetReached: noMoreChecks || noMoreExtracts, shareable, final, endReason, endDetail, error: error && { ...error },
+      skippedPieces: skipped, droppedTurns: dropped, budgetReached: budgetPaused, shareable, final, endReason, endDetail, error: error && { ...error },
     });
 
     // ---- bookkeeping for "is everything finished" ----
@@ -317,12 +340,14 @@ export function createFactCheckSession({
     async function transcribeJob(piece) {
       let text = null;
       let secondsLeft;
+      let grant = null;
       let failure = null;
       try {
         const r = await retrying(signal => transcriber.transcribe(forServer(piece), sessionId, { signal }));
         if (r?.stored === true) storedSeqs.add(piece.seq);
         text = typeof r?.text === 'string' ? r.text : '';
         secondsLeft = r?.secondsLeft;
+        grant = r;
         succeeded();
       } catch (e) { failure = e; }
       running--;
@@ -330,9 +355,19 @@ export function createFactCheckSession({
       if (failure) skipped++;
       results.set(piece.seq, { piece, text });
       applyReady();
-      if (typeof secondsLeft === 'number') {
+      // F480: a reply from before the latest extension (two pieces are in flight) must not pull the end back.
+      const stale = openEnded && typeof grant?.minutesBought === 'number' && grant.minutesBought < minutesBought;
+      if (openEnded && !stale) {
+        if (typeof grant?.minutesBought === 'number') minutesBought = grant.minutesBought;
+        if (typeof grant?.creditsHeld === 'number') creditsHeld = Math.max(creditsHeld ?? 0, grant.creditsHeld);
+        if (typeof grant?.extend === 'string') extend = grant.extend;
+        if (grant?.extend === 'insufficient') lowCredits = true;
+        else if (grant?.extend === 'extended') lowCredits = false;
+      }
+      if (typeof secondsLeft === 'number' && !stale) {
         // seconds_left counts to the end of the block (not the grace after it)
         endsAt = now() + secondsLeft * 1000;
+        noteElapsed();
         if (secondsLeft <= 0 && !endPromise) void end('time');
       }
       if (failure) failed('transcribe', failure);
@@ -373,8 +408,18 @@ export function createFactCheckSession({
     }
 
     // ---- extraction (one call at a time, paced, queued turns merged) ----
+    // F481: a refusal for budget pauses extract and check calls; the timer pumps both again when it ends.
+    const pausedNow = () => now() < pauseUntil;
+    function pauseForBudget() {
+      budgetPaused = true;
+      pauseUntil = now() + LIMITS.budgetPauseMs;
+    }
+    function armPause() {
+      if (pauseTimer !== null || !pausedNow()) return;
+      pauseTimer = timers.setTimeout(() => { pauseTimer = null; pumpExtract(); pumpChecks(); }, pauseUntil - now());
+    }
+    const budgetOk = () => { if (!pausedNow()) budgetPaused = false; };
     function enqueueExtract(turn) {
-      if (noMoreExtracts) { dropped++; return; }
       const recent = history.slice(-LIMITS.recentTurns);
       history.push(turn.text);
       jobStart();
@@ -383,6 +428,7 @@ export function createFactCheckSession({
     }
     function pumpExtract() {
       if (dead || extracting || !extractQueue.length) return;
+      if (pausedNow()) { armPause(); return; }
       const wait = draining ? 0 : lastExtractAt + extractGapMs - now();
       if (wait > 0) {
         if (paceTimer === null) paceTimer = timers.setTimeout(() => { paceTimer = null; pumpExtract(); }, wait);
@@ -413,26 +459,27 @@ export function createFactCheckSession({
         turn: ranged ? { piece_from: seqs[0] + 1, piece_to: seqs.at(-1) + 1, ...when } : { text: turn.text, ...when },
         recent: batch[0].recent, ledger, seed,
       };
+      let requeued = false;
       try {
         const r = await retrying(signal => client.extract({ ...payload, signal }));
         if (!dead) {
           succeeded();
+          budgetOk();
           if (r && r.ledger !== undefined) ledger = r.ledger;
           for (const c of r?.claims || []) takeClaim(c, where);
         }
       } catch (e) {
         if (!dead) {
-          dropped += batch.length;
           if (e?.status === 429 && e.reason === 'budget') {
-            noMoreExtracts = true;
-            const queued = extractQueue.splice(0).length;
-            dropped += queued;
-            jobDone(queued);
-          } else failed('extract', e);
+            // F481: the same turns go back to the front and are sent again after the pause.
+            extractQueue.unshift(...batch);
+            pauseForBudget();
+            requeued = true;
+          } else { dropped += batch.length; failed('extract', e); }
         }
       }
       extracting = false;
-      jobDone(batch.length);
+      if (!requeued) jobDone(batch.length);
       pumpExtract();
       publish();
     }
@@ -456,7 +503,7 @@ export function createFactCheckSession({
           lineSeqs: [...where.lineSeqs], atMs: where.atMs, videoS: where.videoS,
         });
       }
-      if (c.status === 'pending' && !noMoreChecks) {
+      if (c.status === 'pending') {
         checkQueued.add(c.id);
         jobStart();
         checkQueue.push(c.id);
@@ -466,7 +513,7 @@ export function createFactCheckSession({
 
     // ---- checks ----
     function pumpChecks() {
-      if (noMoreChecks) jobDone(checkQueue.splice(0).length); // stay pending; unchecked at the end
+      if (pausedNow() && checkQueue.length && !dead) { armPause(); return; }
       while (!dead && checksRunning < LIMITS.checkConcurrency && checkQueue.length) {
         checksRunning++;
         void checkJob(checkQueue.shift());
@@ -474,10 +521,12 @@ export function createFactCheckSession({
     }
     async function checkJob(id) {
       const claim = claims.get(id);
+      let requeued = false;
       try {
         const r = await retrying(signal => client.check({ session_id: sessionId, claim_id: id, signal }));
         if (!dead) {
           succeeded();
+          budgetOk();
           Object.assign(claim, {
             status: r.status ?? 'checked', verdict: r.verdict ?? null, reason: r.reason ?? null,
             sources: Array.isArray(r.sources) ? r.sources : [], checked_at: r.checked_at ?? null,
@@ -486,12 +535,16 @@ export function createFactCheckSession({
         }
       } catch (e) {
         if (!dead) {
-          if (e?.status === 429 && e.reason === 'budget') { claim.status = 'unchecked'; noMoreChecks = true; }
-          else { claim.status = 'error'; failed('check', e); }
+          if (e?.status === 429 && e.reason === 'budget') {
+            // F481: the claim stays pending, first in line again, and is checked after the pause.
+            checkQueue.unshift(id);
+            pauseForBudget();
+            requeued = true;
+          } else { claim.status = 'error'; failed('check', e); }
         }
       }
       checksRunning--;
-      jobDone();
+      if (!requeued) jobDone();
       pumpChecks();
       publish();
     }
@@ -500,7 +553,14 @@ export function createFactCheckSession({
     function tick() {
       tickTimer = null;
       if (status !== 'running') return;
-      if (now() >= endsAt) { void end('time'); return; }
+      if (now() >= endsAt) {
+        // F480: the server extends before it calls the provider, so the reply that says so may still be on its way:
+        // an open-ended session ends only 15 s past the end it knows (the server's own grace for a late piece)
+        // and with no reply awaited. A reply that carries no seconds ends it at once (transcribeJob).
+        const waiting = openEnded && (running > 0 || pending.length > 0 || now() < endsAt + OPEN_ENDED.graceMs);
+        if (!waiting) { void end('time'); return; }
+      }
+      noteElapsed();
       publish();
       tickTimer = timers.setTimeout(tick, LIMITS.tickMs);
     }
@@ -537,6 +597,7 @@ export function createFactCheckSession({
         endDetail = detail;
         if (stopFailure && !error) error = stopFailure;
         dead = true;
+        if (pauseTimer !== null) { timers.clearTimeout(pauseTimer); pauseTimer = null; }
         for (const c of claims.values()) if (c.status === 'pending') c.status = 'unchecked';
         setStatus(error ? 'error' : 'ended');
       })();
@@ -550,6 +611,7 @@ export function createFactCheckSession({
         if (paceTimer !== null) { timers.clearTimeout(paceTimer); paceTimer = null; }
         for (const turn of builder.flush()) enqueueExtract(turn);
         pumpExtract();
+        pumpChecks();
         await whenIdle();
       }
       timers.clearTimeout(id);
@@ -586,7 +648,9 @@ export function createFactCheckSession({
       try {
         // Never retried: a second start could create a second session.
         res = await attempt(signal => client.start({
-          video_id: videoId, channel_id: channelId, video_kind: videoKind, start_position_s: startPositionS, minutes,
+          video_id: videoId, channel_id: channelId, video_kind: videoKind, start_position_s: startPositionS,
+          // F480: one or the other, never both.
+          ...(openEnded ? { open_ended: true } : { minutes }),
           expected_credits_per_minute: expectedCreditsPerMinute, signal,
         }), LIMITS.startTimeoutMs);
       } catch (e) {
@@ -602,6 +666,12 @@ export function createFactCheckSession({
       shareable = res.shareable === true;
       creditsPerMinute = res.credits_per_minute ?? null;
       creditsHeld = res.credits_held ?? null;
+      // F480: an open-ended session's first block, as the server holds it (a fixed session's is the length asked for).
+      if (openEnded) {
+        if (typeof res.minutes_bought === 'number' && res.minutes_bought > 0) minutesBought = res.minutes_bought;
+        else if (typeof res.block_minutes === 'number' && res.block_minutes > 0) minutesBought = res.block_minutes;
+        if (typeof res.max_minutes === 'number' && res.max_minutes > 0) maxMinutes = res.max_minutes;
+      }
       // F428: put the session on the server's clock. The server sets started_at and ends_at from one now()
       // (ends_at = started_at + minutes), and the saved transcript's line times are that started_at plus each
       // line's startMs. The client's own startedAt was taken before the start request, so it is earlier by the
@@ -609,10 +679,10 @@ export function createFactCheckSession({
       // fall just before its own saved line and link to the line before it. startMs values stay relative to
       // the capture start, so base + startMs means the same instant live and saved. An unreadable ends_at
       // keeps the client time.
-      const serverStart = typeof res.ends_at === 'string' ? Date.parse(res.ends_at) - minutes * 60000 : Number.NaN;
+      const serverStart = typeof res.ends_at === 'string' ? Date.parse(res.ends_at) - minutesBought * 60000 : Number.NaN;
       if (Number.isFinite(serverStart)) startedAt = serverStart;
       // The local clock rules until the first seconds_left arrives.
-      endsAt = now() + minutes * 60000;
+      endsAt = now() + minutesBought * 60000;
       // The user agreed to one price; a session started at another is ended at once (the server
       // normally refuses a mismatch before this point).
       if (typeof expectedCreditsPerMinute === 'number' && creditsPerMinute !== expectedCreditsPerMinute) {
