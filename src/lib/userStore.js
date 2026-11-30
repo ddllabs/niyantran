@@ -49,9 +49,9 @@ let lastFailure = null;
 const DIRECTORY_PAGE_SIZE = 100;
 const MAX_DIRECTORY_PAGE = 999999;
 const MAX_DIRECTORY_SEARCH = 100;
-// F482: by is the date that orders the list (signup or active); days is the period (7, 15 or 30), null for all.
+// F482: by is the date that orders the list (signup or active); days is the period (1 is today, since midnight India time; 7, 15 or 30 days), null for all.
 const FIRST_PAGE = Object.freeze({ page: 1, q: '', by: 'signup', days: null });
-const DIRECTORY_PERIODS = [7, 15, 30];
+const DIRECTORY_PERIODS = [1, 7, 15, 30];
 let directoryQuery = FIRST_PAGE;
 let directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0, by: 'signup', days: null };
 

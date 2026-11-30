@@ -147,6 +147,16 @@ describe('admin directory paging', () => {
     expect(urls()).toEqual(['/api/users?page=1', '/api/users?page=1&by=active&days=15']);
   });
 
+  it('accepts days 1 (today, India time) and keeps it in the paging', async () => {
+    await store.loadUsersPage({ page: 1, by: 'active', days: 1 });
+    await store.loadUsersPage({ page: 1, days: '1' });
+    expect(urls()).toEqual(['/api/users?page=1&by=active&days=1', '/api/users?page=1&days=1']);
+    expect(store.usersPaging()).toMatchObject({ by: 'signup', days: 1 });
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, users: rows(1), page: 1, pageSize: 100, total: 1, by: 'active', days: 1 }) });
+    await store.loadUsersPage({ page: 1, days: 7 });
+    expect(store.usersPaging()).toMatchObject({ by: 'active', days: 1 });
+  });
+
   it('carries by and days in the paging, from the answer when it has them, else what was asked', async () => {
     fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, users: rows(2), page: 1, pageSize: 100, total: 2, by: 'active', days: 15 }) });
     await store.loadUsersPage({ page: 1, by: 'signup', days: 7 });
