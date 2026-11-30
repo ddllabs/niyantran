@@ -1,11 +1,12 @@
 /**
  * Admin user directory, backed by Supabase `public.user_profiles`.
  *
- *   GET   /api/users?page=N&q=text&by=signup|active&days=7|15|30
+ *   GET   /api/users?page=N&q=text&by=signup|active&days=1|7|15|30
  *                              internal admin: one page of 100 profiles, newest
  *                              sign-up (or last activity) first, optionally those
  *                              whose email or name contains the text and whose
- *                              chosen date is within the last 7, 15 or 30 days;
+ *                              chosen date is today (India time, days=1) or
+ *                              within the last 7, 15 or 30 days;
  *                              { ok, users, page, pageSize, total, by, days } (F482)
  *   PATCH /api/users/:userId   internal admin: { active?: boolean, type?: persona }
  *                              or { plan: free|plus|pro|max, planEnd?: date|null }
@@ -45,7 +46,8 @@ const PAGE_NUMBER = /^[1-9]\d{0,5}$/;
 const MAX_SEARCH_LENGTH = 100;
 // F482: the order and the period presets of the directory, exactly as sent.
 const DIRECTORY_ORDERS = new Set(['signup', 'active']);
-const DIRECTORY_DAYS = new Map([['7', 7], ['15', 15], ['30', 30]]);
+// F482: 1 is today in India (from midnight Asia/Kolkata); the database works out the day.
+const DIRECTORY_DAYS = new Map([['1', 1], ['7', 7], ['15', 15], ['30', 30]]);
 
 function json(res, body, status = 200) {
   res.statusCode = status;
@@ -259,7 +261,7 @@ function directoryRequest(url, req) {
   const by = queryParam(url, req, 'by') ?? 'signup';
   if (!DIRECTORY_ORDERS.has(by)) return { error: 'The order must be signup or active' };
   const rawDays = queryParam(url, req, 'days');
-  if (rawDays !== null && !DIRECTORY_DAYS.has(rawDays)) return { error: 'The period must be 7, 15 or 30 days' };
+  if (rawDays !== null && !DIRECTORY_DAYS.has(rawDays)) return { error: 'The period must be 1 (today), 7, 15 or 30 days' };
   return { page: rawPage === null ? 1 : Number(rawPage), search, by, days: rawDays === null ? null : DIRECTORY_DAYS.get(rawDays) };
 }
 

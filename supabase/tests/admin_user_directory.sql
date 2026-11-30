@@ -1,9 +1,11 @@
--- F482: the admin user directory with sign-up and last-active dates (migration 20261201120000;
--- docs/specs/2026-12-01-admin-users-dates.md). PostgreSQL assertions, no pgTAP. Run only in a disposable database, through
--- run.sh, which applies the migration as a non-superuser (nter_migrator).
--- Bootstrap: the inr_plans chain (user_profiles with its plan columns; model_call_logs), analytics_events, then
--- 20261201120000_admin_user_directory.sql as a non-superuser. The vacuity check drops the last: the function is missing and
--- the first assertion fails.
+-- F482: the admin user directory with sign-up and last-active dates (migrations 20261201120000 and 20261201130000, the
+-- "Last 24 hours" preset; docs/specs/2026-12-01-admin-users-dates.md). PostgreSQL assertions, no pgTAP. Run only in a
+-- disposable database, through run.sh, which applies the migrations as a non-superuser (nter_migrator).
+-- Bootstrap: the inr_plans chain (user_profiles with its plan columns; model_call_logs), analytics_events,
+-- 20261201120000_admin_user_directory.sql, then 20261201130000_admin_user_directory_one_day.sql, both as a non-superuser.
+-- Every section runs against the final function. The vacuity check drops the last: p_days 1 is refused and section 11 fails.
+-- (20261201130000's drift guard refuses to run unless 20261201120000 left exactly its own source, so the chain also proves
+-- that one.)
 --
 -- Users (00000000-0000-4000-8000-0000000ff0NN), dates relative to now() (fixed for the transaction):
 --   n  signed up   last sign-in  newest event  newest AI call  -> last active
@@ -18,6 +20,8 @@
 --   9  201 days    -             -             -                never             e-mail a_b@...
 --  10  202 days    -             -             -                never             e-mail axb@...
 --  11  203 days    -             -             -                never             last name O\Brien
+--  12  1 second after midnight today in India, and active then (added in section 11)
+--  13  1 second before midnight today in India, and active then (added in section 11)
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL TimeZone = 'UTC';
@@ -110,6 +114,9 @@ SELECT pg_temp.assert_true(has_function_privilege('service_role', 'public.admin_
     AND (SELECT NOT EXISTS (SELECT FROM pg_proc p, aclexplode(p.proacl) a
          WHERE p.oid = 'public.admin_user_directory(text,text,integer,integer,integer)'::regprocedure AND a.grantee = 0)),
   'only service_role may execute it (not anon, authenticated or public)');
+SELECT pg_temp.assert_true((SELECT md5(prosrc) = 'dc731186d1838fe8200ea2a28d318cee' FROM pg_proc
+    WHERE oid = 'public.admin_user_directory(text,text,integer,integer,integer)'::regprocedure),
+  'the function has the source of 20261201130000 (md5 dc731186d1838fe8200ea2a28d318cee)');
 
 -- 1. Fixture data ---------------------------------------------------------------------------------------------------------------
 SELECT pg_temp.mkuser(1, interval '1 day', interval '12 days');
@@ -228,6 +235,8 @@ SELECT pg_temp.refused('service_role', 'newest', NULL, 100, 0, '22023', 'p_by ot
 SELECT pg_temp.refused('service_role', NULL, NULL, 100, 0, '22023', 'a null p_by');
 SELECT pg_temp.refused('service_role', 'signup', 14, 100, 0, '22023', 'p_days 14');
 SELECT pg_temp.refused('service_role', 'active', 0, 100, 0, '22023', 'p_days 0');
+SELECT pg_temp.refused('service_role', 'signup', 2, 100, 0, '22023', 'p_days 2');
+SELECT pg_temp.refused('service_role', 'active', 2, 100, 0, '22023', 'p_days 2 by last active');
 SELECT pg_temp.refused('service_role', 'signup', -7, 100, 0, '22023', 'p_days -7');
 SELECT pg_temp.refused('service_role', 'signup', 31, 100, 0, '22023', 'p_days 31');
 SELECT pg_temp.refused('service_role', 'signup', NULL, 0, 0, '22023', 'p_limit 0');
@@ -250,5 +259,56 @@ $$;
 SELECT pg_temp.assert_true((SELECT count(*) = 5 FROM public.analytics_events) AND (SELECT count(*) = 5 FROM public.model_call_logs)
     AND (SELECT last_sign_in_at = now() - interval '1 hour' FROM auth.users WHERE id = pg_temp.u(4)),
   'listing wrote nothing');
+
+-- 11. F482: today in India time (p_days 1): the chosen date is at or after the start of the current day in Asia/Kolkata ---
+-- The start of today is read from now(), so the cases hold at any time of day: user 12 signed up and was last active one
+-- second after it (in), user 13 one second before it (out). The other users' dates are fixed relative to now(), so whether
+-- they fall in today depends on the hour; the expected lists are worked out here from the table of dates below, not from the
+-- function.
+CREATE TEMP TABLE today_start AS SELECT date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS s;
+SELECT pg_temp.assert_true((SELECT s <= now() AND s > now() - interval '24 hours'
+      AND to_char(s AT TIME ZONE 'Asia/Kolkata', 'HH24:MI:SS') = '00:00:00' FROM today_start),
+  'the start of today is midnight in India, within the last 24 hours');
+SELECT pg_temp.mkuser(12, now() - ((SELECT s FROM today_start) + interval '1 second'), NULL);
+SELECT pg_temp.mkuser(13, now() - ((SELECT s FROM today_start) - interval '1 second'), NULL);
+SELECT pg_temp.event(pg_temp.u(12), now() - ((SELECT s FROM today_start) + interval '1 second')),
+       pg_temp.event(pg_temp.u(13), now() - ((SELECT s FROM today_start) - interval '1 second'));
+-- Each user's sign-up and last activity, as section 1 and this section set them.
+CREATE TEMP TABLE dates (n integer PRIMARY KEY, signup timestamptz, active timestamptz);
+INSERT INTO dates SELECT * FROM (VALUES
+  (1, now() - interval '1 day', now() - interval '12 days'), (2, now() - interval '3 days', NULL),
+  (3, now() - interval '10 days', now() - interval '2 days'), (4, now() - interval '20 days', now() - interval '1 hour'),
+  (5, now() - interval '40 days', now() - interval '12 hours'), (6, now() - interval '3 days', now() - interval '2 days'),
+  (7, now() - interval '100 days', now() - interval '25 days'), (8, now() - interval '200 days', NULL::timestamptz),
+  (9, now() - interval '201 days', NULL), (10, now() - interval '202 days', NULL), (11, now() - interval '203 days', NULL),
+  (12, (SELECT s FROM today_start) + interval '1 second', (SELECT s FROM today_start) + interval '1 second'),
+  (13, (SELECT s FROM today_start) - interval '1 second', (SELECT s FROM today_start) - interval '1 second')) v;
+SELECT pg_temp.assert_true((SELECT bool_and((r ->> 'created_at')::timestamptz = d.signup
+      AND (r ->> 'last_active_at')::timestamptz IS NOT DISTINCT FROM d.active)
+    FROM jsonb_array_elements(pg_temp.dir(NULL, 'signup', NULL) -> 'users') r JOIN dates d ON pg_temp.u(d.n)::text = r ->> 'user_id')
+    AND (pg_temp.dir(NULL, 'signup', NULL) ->> 'total')::int = 13,
+  'the table of dates matches what the function returns for all thirteen users');
+SELECT pg_temp.assert_true((SELECT pg_temp.ns(j) = (SELECT array_agg(d.n ORDER BY d.signup DESC, d.n) FROM dates d, today_start t WHERE d.signup >= t.s)
+      AND (j ->> 'total')::int = (SELECT count(*) FROM dates d, today_start t WHERE d.signup >= t.s)
+      AND 12 = ANY (pg_temp.ns(j)) AND NOT 13 = ANY (pg_temp.ns(j))
+    FROM (SELECT pg_temp.dir(NULL, 'signup', 1) j) x),
+  'signed up today in India: one second after midnight is in, one second before is out, newest first');
+SELECT pg_temp.assert_true((SELECT pg_temp.ns(j) = (SELECT array_agg(d.n ORDER BY d.active DESC, d.n) FROM dates d, today_start t WHERE d.active >= t.s)
+      AND (j ->> 'total')::int = (SELECT count(*) FROM dates d, today_start t WHERE d.active >= t.s)
+      AND 12 = ANY (pg_temp.ns(j)) AND NOT 13 = ANY (pg_temp.ns(j)) AND NOT 2 = ANY (pg_temp.ns(j))
+    FROM (SELECT pg_temp.dir(NULL, 'active', 1) j) x),
+  'active today in India: one second after midnight is in, one second before is out, never-active users are out');
+SELECT pg_temp.assert_true((SELECT j -> 'users' = '[]'::jsonb AND (j ->> 'total')::int = (SELECT count(*) FROM dates d, today_start t WHERE d.signup >= t.s)
+    FROM (SELECT pg_temp.dir(NULL, 'signup', 1, 100, 100) j) x),
+  'past the end under the today preset: no users, the filtered total');
+SELECT pg_temp.assert_true((SELECT (j ->> 'total')::int = 0 FROM (SELECT pg_temp.dir('user13@', 'signup', 1) j) x)
+    AND (SELECT pg_temp.ns(j) = ARRAY[12] FROM (SELECT pg_temp.dir('user12@', 'active', 1) j) x),
+  'search and the today preset together');
+SELECT pg_temp.assert_true((SELECT pg_temp.ns(j) = (SELECT array_agg(d.n ORDER BY d.signup DESC, d.n) FROM dates d WHERE d.signup >= now() - interval '7 days')
+      AND (j ->> 'total')::int = 5 FROM (SELECT pg_temp.dir(NULL, 'signup', 7) j) x)
+    AND (SELECT (j ->> 'total')::int = 6 FROM (SELECT pg_temp.dir(NULL, 'active', 7) j) x),
+  'the 7-day preset stays a rolling 7 days from now() beside it (12 and 13 are both in)');
+SELECT pg_temp.refused('anon', 'signup', 1, 100, 0, '42501', 'anon cannot execute it with the today preset');
+SELECT pg_temp.refused('authenticated', 'active', 1, 100, 0, '42501', 'a signed-in user cannot execute it with the today preset');
 
 ROLLBACK;
