@@ -45,3 +45,17 @@ describe('createTranscriber', () => {
     expect(client.transcribe).toHaveBeenCalledWith(expect.objectContaining({ startMs: 9000, overlapMs: 1000, videoS: 12.5 }));
   });
 });
+
+// F480: the open-ended session's totals ride on the transcribe reply.
+describe('createTranscriber open-ended fields (F480)', () => {
+  const wav = new Blob([new Uint8Array(4)], { type: 'audio/wav' });
+  it('passes minutes_bought, credits_held and extend through when present', async () => {
+    const client = { transcribe: vi.fn(async () => ({ seq: 1, text: 'a', seconds_left: 340, minutes_bought: 10, credits_held: 5000, extend: 'extended' })) };
+    const out = await createTranscriber(client).transcribe({ seq: 1, wav }, 's');
+    expect(out).toEqual({ seq: 1, text: 'a', secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' });
+  });
+  it('leaves them out when absent or of another type', async () => {
+    const client = { transcribe: vi.fn(async () => ({ seq: 1, text: 'a', seconds_left: 3, minutes_bought: '10', extend: 'bogus' })) };
+    expect(await createTranscriber(client).transcribe({ seq: 1, wav }, 's')).toEqual({ seq: 1, text: 'a', secondsLeft: 3 });
+  });
+});

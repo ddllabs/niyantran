@@ -12,7 +12,8 @@ export const PAGE_SIZE = 20;
 export const CLAIM_CAP = 500;
 // F428: the most saved lines one session can have: the server's cap is 12 a minute bought plus 20, and 30 minutes is
 // the most that can be bought. The read asks for that many (and one spare), so no session's transcript is cut.
-export const LINE_CAP = 12 * 30 + 20;
+// F480: an open-ended session can buy up to 180 minutes.
+export const LINE_CAP = 12 * 180 + 20;
 
 // ended_at is read to tell when an unanswered claim can no longer be answered (settleUnchecked).
 const SESSION_COLUMNS = 'id, video_id, channel_id, video_kind, started_at, ended_at, minutes_used, credits_charged, status';

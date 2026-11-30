@@ -4,6 +4,8 @@
 // Silent pieces are sent too (the server skips the provider call) so that the
 // session stays alive.
 
+const EXTEND = new Set(['extended', 'insufficient', 'ceiling']);
+
 export function createTranscriber(client) {
   return {
     async transcribe(piece, sessionId, { signal } = {}) {
@@ -17,6 +19,10 @@ export function createTranscriber(client) {
         text: typeof reply?.text === 'string' ? reply.text : '',
         secondsLeft: reply?.seconds_left,
         ...(reply?.stored === undefined ? {} : { stored: reply.stored === true }),
+        // F480: an open-ended session's totals, present only on its replies.
+        ...(typeof reply?.minutes_bought === 'number' ? { minutesBought: reply.minutes_bought } : {}),
+        ...(typeof reply?.credits_held === 'number' ? { creditsHeld: reply.credits_held } : {}),
+        ...(EXTEND.has(reply?.extend) ? { extend: reply.extend } : {}),
       };
     },
   };

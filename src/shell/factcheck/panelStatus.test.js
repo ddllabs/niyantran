@@ -1,6 +1,6 @@
 // F366 slice B: the panel header's status line and the block line, from figures the view already carries.
 import { describe, expect, it } from 'vitest';
-import { blockLine, statusLine } from './panelStatus.js';
+import { blockLine, meterLine, statusLine } from './panelStatus.js';
 
 const s = (over = {}) => ({ status: 'running', minutesBought: 5, secondsLeft: 200, creditsHeld: 2500, transcript: [], claims: [], final: null, ...over });
 
@@ -66,5 +66,37 @@ describe('rateLine', () => {
     expect(rateLine(s({ creditsPerMinute: null }))).toBeNull();
     for (const status of ['choosing', 'sharing', 'starting']) expect(rateLine(s({ status, creditsPerMinute: 500 }))).toBeNull();
     expect(rateLine(s({ status: 'ended', creditsPerMinute: 500, creditsHeld: 2500 }))).toBe('500 credits a minute · 2,500 credits held');
+  });
+});
+
+// F480: an open-ended session shows a meter, not a countdown or a block bar.
+describe('meterLine (F480)', () => {
+  const open = (over = {}) => s({ openEnded: true, creditsPerMinute: 500, minutesBought: 15, secondsLeft: 15 * 60, ...over });
+  it('is null for a fixed session and where nothing runs', () => {
+    expect(meterLine(s())).toBeNull();
+    expect(meterLine(open({ status: 'choosing' }))).toBeNull();
+    expect(meterLine(open({ status: 'ended' }))).toBeNull();
+  });
+  it('counts whole minutes started, as the server charges: the first minute starts at 0:00', () => {
+    const at = (elapsed) => meterLine(open({ secondsLeft: 15 * 60 - elapsed }));
+    expect(at(0)).toBe('1 min · 500 credits');
+    expect(at(59)).toBe('1 min · 500 credits');
+    expect(at(60)).toBe('2 min · 1,000 credits');
+    expect(at(11 * 60 + 30)).toBe('12 min · 6,000 credits');
+    expect(at(14 * 60 + 59)).toBe('15 min · 7,500 credits');
+  });
+  it('follows an extension (more minutes bought, more seconds left)', () => {
+    expect(meterLine(open({ minutesBought: 20, secondsLeft: 20 * 60 - 12 * 60 }))).toBe('13 min · 6,500 credits');
+  });
+  it('shows the minutes alone while the price is unknown, and stays within the minutes bought', () => {
+    expect(meterLine(open({ creditsPerMinute: null, secondsLeft: 0 }))).toBe('15 min');
+    expect(meterLine(open({ status: 'ending', secondsLeft: 0 }))).toBe('15 min · 7,500 credits');
+  });
+});
+
+describe('blockLine for an open-ended session (F480)', () => {
+  it('draws no block bar: the block rolls on', () => {
+    expect(blockLine(s({ openEnded: true }))).toBeNull();
+    expect(blockLine(s({ openEnded: true, status: 'ended', final: { minutes_used: 12 } }))).toBeNull();
   });
 });

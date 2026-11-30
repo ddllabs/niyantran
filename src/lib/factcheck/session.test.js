@@ -1577,3 +1577,133 @@ describe('F349 review: a later extract never overwrites a real fail_reason', () 
     await w.session.stop();
   });
 });
+
+// F480: a session that runs until the user stops it. The server holds 5 minutes at a time and answers the new
+// totals on a transcribe reply; the clock follows seconds_left, so an extension moves the end by itself.
+describe('open-ended session (F480)', () => {
+  const OPEN = { ...PARAMS, minutes: undefined, openEnded: true };
+  const openStart = (w) => async () => ({
+    session_id: 's1', credits_per_minute: 500, credits_held: 2500, open_ended: true, minutes_bought: 5, block_minutes: 5, max_minutes: 180,
+    ends_at: new Date(w.now + 300000).toISOString(),
+  });
+  const openWorld = (opts = {}) => {
+    const w = world({ ...opts, client: { ...opts.client, start: vi.fn(async () => openStart(w)()) } });
+    return w;
+  };
+
+  it('sends open_ended without minutes, and a fixed start sends minutes without open_ended', async () => {
+    const w = openWorld();
+    await w.start(OPEN);
+    const body = w.client.start.mock.calls[0][0];
+    expect(body.open_ended).toBe(true);
+    expect(Object.hasOwn(body, 'minutes')).toBe(false);
+    await w.session.stop();
+    const f = world();
+    await f.start();
+    const fixed = f.client.start.mock.calls[0][0];
+    expect(fixed.minutes).toBe(5);
+    expect(Object.hasOwn(fixed, 'open_ended')).toBe(false);
+    await f.session.stop();
+  });
+
+  it('reads the first block from the start answer and counts the clock from it', async () => {
+    const w = openWorld();
+    await w.start(OPEN);
+    expect(w.session.getState()).toMatchObject({ status: 'running', openEnded: true, minutesBought: 5, creditsHeld: 2500, secondsLeft: 300, maxMinutes: 180 });
+    await w.session.stop();
+  });
+
+  it('bases the server clock on minutes_bought, not on a minutes the request never had', async () => {
+    const w = world({ client: { start: vi.fn(async () => ({
+      session_id: 's1', credits_per_minute: 500, credits_held: 2500, open_ended: true, minutes_bought: 5, ends_at: new Date(w.now + 600 + 300000).toISOString(),
+    })) } });
+    const clientStart = w.now;
+    await w.start(OPEN);
+    expect(w.session.getState().startedAt).toBe(clientStart + 600);
+    await w.session.stop();
+  });
+
+  it('falls back to a 5 minute block and a 180 minute ceiling when the answer leaves them out', async () => {
+    const w = world({ client: { start: vi.fn(async () => ({ session_id: 's1', credits_per_minute: 500, credits_held: 2500, open_ended: true })) } });
+    await w.start(OPEN);
+    expect(w.session.getState()).toMatchObject({ minutesBought: 5, secondsLeft: 300, maxMinutes: 180 });
+    await w.session.stop();
+  });
+
+  it('follows an extension: a larger seconds_left, minutes_bought and credits_held update the state and the old block end does not end it', async () => {
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' }) });
+    await w.start(OPEN);
+    await w.emit(piece(0));
+    expect(w.session.getState()).toMatchObject({ minutesBought: 10, creditsHeld: 5000, secondsLeft: 340, extend: 'extended' });
+    w.now += 310000; // past the first block's end
+    w.tick();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ status: 'running', secondsLeft: 30 });
+    expect(w.client.stop).not.toHaveBeenCalled();
+    await w.session.stop();
+  });
+
+  it('a late reply from before the extension does not pull the end back', async () => {
+    const gates = [defer(), defer()];
+    const replies = [
+      { secondsLeft: 50, minutesBought: 5, creditsHeld: 2500 },
+      { secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' },
+    ];
+    const w = openWorld({ transcribe: async p => { await gates[p.seq].promise; return { seq: p.seq, text: 'x', ...replies[p.seq] }; } });
+    await w.start(OPEN);
+    w.capHandlers.onPiece(piece(0));
+    w.capHandlers.onPiece(piece(1));
+    gates[1].resolve();
+    await settle();
+    gates[0].resolve();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ minutesBought: 10, creditsHeld: 5000, secondsLeft: 340 });
+    await w.session.stop();
+  });
+
+  it('says once that credits are running low, with the seconds left at that moment', async () => {
+    const lefts = [55, 40, 25];
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: lefts[p.seq], minutesBought: 5, creditsHeld: 2500, extend: 'insufficient' }) });
+    await w.start(OPEN);
+    expect(w.session.getState().lowCreditsLeft).toBeNull();
+    await w.emit(piece(0));
+    expect(w.session.getState()).toMatchObject({ lowCreditsLeft: 55, extend: 'insufficient' });
+    await w.emit(piece(1), piece(2));
+    expect(w.session.getState().lowCreditsLeft).toBe(55);
+    await w.session.stop();
+  });
+
+  it('says once, at 170 minutes elapsed, that the check ends at 3 hours', async () => {
+    const lefts = [660, 600, 540];
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: lefts[p.seq], minutesBought: 180, creditsHeld: 90000, extend: 'ceiling' }) });
+    await w.start(OPEN);
+    expect(w.session.getState().ceilingNotice).toBe(false);
+    await w.emit(piece(0)); // 169:00 elapsed
+    expect(w.session.getState().ceilingNotice).toBe(false);
+    await w.emit(piece(1)); // 170:00 elapsed
+    expect(w.session.getState().ceilingNotice).toBe(true);
+    await w.emit(piece(2));
+    expect(w.session.getState().ceilingNotice).toBe(true);
+    await w.session.stop();
+  });
+
+  it('the clock alone can reach 170 minutes between replies', async () => {
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 660, minutesBought: 180, creditsHeld: 90000 }) });
+    await w.start(OPEN);
+    await w.emit(piece(0));
+    expect(w.session.getState().ceilingNotice).toBe(false);
+    w.now += 60000;
+    w.tick();
+    await settle();
+    expect(w.session.getState().ceilingNotice).toBe(true);
+    await w.session.stop();
+  });
+
+  it('a fixed session carries none of the new notices, whatever a reply says', async () => {
+    const w = world({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 100, minutesBought: 30, extend: 'insufficient' }) });
+    await w.start();
+    await w.emit(piece(0));
+    expect(w.session.getState()).toMatchObject({ openEnded: false, minutesBought: 5, lowCreditsLeft: null, ceilingNotice: false });
+    await w.session.stop();
+  });
+});
