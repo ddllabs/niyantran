@@ -6,6 +6,7 @@
 // OPENROUTER_API_KEY, SUPABASE_URL (and the secret key through _shared/supabase.ts). For the local
 // end-to-end run only, INGEST_DOCUMENT_URL_OVERRIDE_<file sha256> (see documentUrlOverride).
 
+import type { SweepCandidate, UploadSweepDeps } from './uploadSweep.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { embedTexts, markNetworkErrors } from '../_shared/embed.ts';
 import { log } from '../_shared/logging.ts';
@@ -422,6 +423,30 @@ export function supabaseUserFileStorage(client: SupabaseClient) {
   };
 }
 
+/**
+ * F436: the sweep's database and storage calls through the service client. Before the migration is applied the two
+ * functions do not exist (PostgREST PGRST202), and the sweep does nothing.
+ */
+export function supabaseUploadSweep(client: SupabaseClient): UploadSweepDeps {
+  return {
+    async candidates(olderThanHours, limit) {
+      const { data, error } = await client.rpc('user_file_sweep_candidates', { p_older_than_hours: olderThanHours, p_limit: limit });
+      if (error?.code === 'PGRST202') return null;
+      if (error) throw new Error(`user_file_sweep_candidates: ${error.message}`);
+      return (data ?? []) as SweepCandidate[];
+    },
+    async removeObjects(paths) {
+      const { error } = await client.storage.from(USER_FILES_BUCKET).remove(paths);
+      if (error) throw new Error(`user-files storage remove: ${error.message}`);
+    },
+    async forget(fileIds) {
+      const { data, error } = await client.rpc('user_file_sweep_forget', { p_file_ids: fileIds });
+      if (error) throw new Error(`user_file_sweep_forget: ${error.message}`);
+      return typeof data === 'number' ? data : 0;
+    },
+  };
+}
+
 // ─── The local-only URL override ─────────────────────────────────────────────
 
 /**
@@ -490,6 +515,8 @@ export function buildWorkerDeps(client: SupabaseClient, env: Env): RunDeps {
       embed: (inputs) => embedTexts({ fetch: markNetworkErrors(fetch), apiKey: openrouterKey, reportedCost: true }, inputs),
       // F452: a PDF's pages are counted before OCR so its hold covers them.
       countPdfPages: (signedUrl) => countPdfPagesAt(fetch, signedUrl),
+      // F436: abandoned uploads are swept when the worker is idle, only while app_flags.file_upload_sweep is true.
+      sweep: supabaseUploadSweep(client),
     },
     secrets: [mistralKey, openrouterKey, env('INGEST_WORKER_SECRET') ?? ''].filter(Boolean),
   };

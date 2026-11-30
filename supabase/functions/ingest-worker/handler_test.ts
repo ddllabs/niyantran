@@ -251,6 +251,32 @@ Deno.test('runOnce claims one job with the 300 s lease; nothing claimed means no
   assert(rec.logs.some((l) => l.event === 'worker.idle'));
 });
 
+Deno.test('F436: an idle worker sweeps abandoned uploads and logs what it swept', async () => {
+  const { deps, rec } = fakeRun({ jobs: [] });
+  const swept: string[] = [];
+  // deno-lint-ignore no-explicit-any
+  (deps as any).userFiles = {
+    sweep: {
+      candidates: async () => [{ id: 'f1', storage_path: 'u/f1/a.pdf' }],
+      removeObjects: async (paths: string[]) => { swept.push(...paths); },
+      forget: async (ids: string[]) => ids.length,
+    },
+  };
+  await runOnce(deps);
+  assertEquals(swept, ['u/f1/a.pdf']);
+  assert(rec.logs.some((l) => l.event === 'worker.upload_sweep'));
+  assert(rec.logs.some((l) => l.event === 'worker.idle'));
+});
+
+Deno.test('F436: with the switch off the idle worker logs no sweep', async () => {
+  const { deps, rec } = fakeRun({ jobs: [] });
+  // deno-lint-ignore no-explicit-any
+  (deps as any).userFiles = { sweep: { candidates: async () => [], removeObjects: async () => {}, forget: async () => 0 } };
+  await runOnce(deps);
+  assert(!rec.logs.some((l) => l.event === 'worker.upload_sweep'));
+  assert(rec.logs.some((l) => l.event === 'worker.idle'));
+});
+
 Deno.test('an ocr job runs the ocr step and advances with its patch under the claim token', async () => {
   const patch: AdvancePatch = { progressed: true, ocr_pages: 25, ocr_cost_usd: 0.1, stage: 'index' };
   const { deps, rec } = fakeRun({ jobs: [job({ stage: 'ocr' })], ocr: () => Promise.resolve({ patch }) });

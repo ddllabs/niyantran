@@ -17,6 +17,7 @@
 import type { EmbedResult } from '../_shared/embed.ts';
 import { json } from '../_shared/http.ts';
 import { redactText } from './mistral.ts';
+import { sweepAbandonedUploads, type UploadSweepDeps } from './uploadSweep.ts';
 import {
   type AdvancePatch,
   type BatchStep,
@@ -51,6 +52,8 @@ export interface UserFilesWorkerDeps {
   heartbeatMs?: number;
   /** F452: a PDF's page count from its signed URL, so its hold is raised before OCR. */
   countPdfPages?: (signedUrl: string) => Promise<number | null>;
+  /** F436: the sweep of abandoned uploads, run when the worker is idle (a no-op while its switch is off). */
+  sweep?: UploadSweepDeps;
 }
 
 /** F415: a file job checks in about once a minute; its lease is 300 seconds and its hold lapses 10 minutes later. */
@@ -336,6 +339,15 @@ export async function runOnce(deps: RunDeps): Promise<void> {
             await runClaimedUserFile(deps, uJob, deadline, workerId);
           }
           return;
+        }
+      }
+      // F436: with no job to run, sweep one batch of abandoned uploads (nothing while file_upload_sweep is off).
+      if (deps.userFiles?.sweep) {
+        const swept = await sweepAbandonedUploads(deps.userFiles.sweep);
+        if (swept.status === 'swept' || swept.status === 'failed') {
+          safeLog(deps.log, 'worker.upload_sweep', swept.status === 'failed'
+            ? { ...swept, message: redactMessage(swept.message, secrets) }
+            : swept);
         }
       }
       safeLog(deps.log, 'worker.idle');
