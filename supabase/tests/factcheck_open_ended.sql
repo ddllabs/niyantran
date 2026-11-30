@@ -416,6 +416,55 @@ BEGIN
 END;
 $$;
 
+-- 12d. F481: the extract budget is 6 x m + 4 (m the minutes charged so far), so a browser that keeps one extract per 10 s
+--      never reaches it; the check budget stays 8 x m + 4. The per-user rate rows are cleared between calls so that only the
+--      budget is under test.
+SELECT pg_temp.mkuser(63, 1000);
+SELECT pg_temp.mkuser(64, 1000);
+DO $$
+DECLARE u uuid; sid uuid; r jsonb; i integer; okn integer;
+BEGIN
+  u := pg_temp.u(63); sid := (pg_temp.so(u) ->> 'session_id')::uuid;
+  -- One charged minute: 6 x 1 + 4 = 10 extracts.
+  okn := 0;
+  FOR i IN 1..12 LOOP
+    DELETE FROM private.factcheck_rate WHERE user_id = u;
+    r := public.factcheck_touch(u, sid, 'extract');
+    IF r ->> 'ok' = 'true' THEN okn := okn + 1; ELSE EXIT; END IF;
+  END LOOP;
+  PERFORM pg_temp.assert_true(okn = 10 AND r = '{"ok": false, "reason": "budget"}'::jsonb,
+    format('at one charged minute the 10th extract is allowed and the 11th is budget: accepted %s, last %s', okn, r));
+  -- Five charged minutes: 6 x 5 + 4 = 34 in all, so 24 more.
+  UPDATE public.factcheck_sessions SET started_at = now() - interval '4 minutes 30 seconds', last_activity_at = now() WHERE id = sid;
+  okn := 0;
+  FOR i IN 1..30 LOOP
+    DELETE FROM private.factcheck_rate WHERE user_id = u;
+    r := public.factcheck_touch(u, sid, 'extract');
+    IF r ->> 'ok' = 'true' THEN okn := okn + 1; ELSE EXIT; END IF;
+  END LOOP;
+  PERFORM pg_temp.assert_true(okn = 24 AND r ->> 'reason' = 'budget',
+    format('the allowance grows with the minutes charged: 34 at five minutes (24 more): accepted %s, last %s', okn, r));
+  -- The check budget is unchanged: 8 x 5 + 4 = 44 at five charged minutes.
+  okn := 0;
+  FOR i IN 1..50 LOOP
+    DELETE FROM private.factcheck_rate WHERE user_id = u;
+    r := public.factcheck_touch(u, sid, 'check');
+    IF r ->> 'ok' = 'true' THEN okn := okn + 1; ELSE EXIT; END IF;
+  END LOOP;
+  PERFORM pg_temp.assert_true(okn = 44 AND r ->> 'reason' = 'budget',
+    format('the check budget is still 8 x m + 4: 44 at five minutes: accepted %s, last %s', okn, r));
+  -- The per-user rate limit is unchanged: 6 extracts a calendar minute.
+  u := pg_temp.u(64); sid := (pg_temp.so(u) ->> 'session_id')::uuid;
+  okn := 0;
+  FOR i IN 1..8 LOOP
+    r := public.factcheck_touch(u, sid, 'extract');
+    IF r ->> 'ok' = 'true' THEN okn := okn + 1; END IF;
+  END LOOP;
+  PERFORM pg_temp.assert_true(okn = 6 AND r = '{"ok": false, "reason": "rate_limited"}'::jsonb,
+    format('still at most 6 extracts a minute per user: accepted %s, last %s', okn, r));
+END;
+$$;
+
 -- 13. The functions' shape and grants ----------------------------------------------------------------------------------------------
 SELECT pg_temp.assert_true(to_regprocedure('public.factcheck_start(uuid,text,text,text,numeric,integer,boolean,numeric)') IS NULL,
   'the old eight-argument factcheck_start is gone (no ambiguous overload)');
@@ -448,7 +497,7 @@ $$;
 SELECT pg_temp.assert_true((SELECT md5(p.prosrc) = '0d3f9498d7b6bea7b34488959d56476c' FROM pg_proc p
   WHERE p.oid = 'public.factcheck_start(uuid,text,text,text,numeric,integer,boolean,numeric,boolean)'::regprocedure),
   'factcheck_start source is the one whose md5 the migration records');
-SELECT pg_temp.assert_true((SELECT md5(p.prosrc) = '27eef23354cc95a085c4899d143c959c' FROM pg_proc p
+SELECT pg_temp.assert_true((SELECT md5(p.prosrc) = '854032e0d93c38e0647566f5acf247e0' FROM pg_proc p
   WHERE p.oid = 'public.factcheck_touch(uuid,uuid,text)'::regprocedure),
   'factcheck_touch source is the one whose md5 the migration records');
 ROLLBACK;

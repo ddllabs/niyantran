@@ -3,8 +3,15 @@
 -- Before: a session is bought for 1, 2, 5, 10, 15, 20 or 30 minutes and holds the whole block at the start. After: the same, or
 -- "until I stop": a block of 5 minutes is held at the start and raised by 5 minutes at a time while the user's credits cover it,
 -- never above 180 minutes. The fixed lengths behave exactly as before. The charge (whole started minutes, at least one, at most
--- the minutes bought), the settle path, the sweep, the limits and the budgets are the rules of 20261116090000_factcheck.sql,
--- unchanged: every one of them reads minutes_bought, which an extension raises.
+-- the minutes bought), the settle path, the sweep, the limits and the check budget are the rules of 20261116090000_factcheck.sql,
+-- unchanged: every one of them reads minutes_bought, which an extension raises. One budget changes, below (F481).
+--
+-- F481: the per-session extract budget becomes 6 x m + 4 (was 3 x m + 2), m the minutes charged so far. The browser makes an
+-- extract call at most once per 10 seconds (LIMITS.extractGapMs in src/lib/factcheck/session.js), up to 6 a minute, so on
+-- dense speech a compliant browser outran 3 x m + 2: on 2026-12-01 a 30-minute live session was refused 'budget' on its 27th
+-- extract, 8 minutes in, and found no more claims. At 6 a minute a browser that keeps the gap can never reach 6 x m + 4; the
+-- budget stays a guard against a client that ignores the gap. The check budget (8 x m + 4) and the per-user per-minute rate
+-- limits (transcribe 10, extract 6, check 20) are unchanged. This applies to fixed and open-ended sessions alike.
 --
 --   * public.factcheck_sessions.open_ended boolean NOT NULL DEFAULT false. The CHECK on minutes_bought (from
 --     20261120090000_factcheck_session_lengths_20_30.sql) is replaced, under the same name, by one that also allows 5 to 180
@@ -43,7 +50,7 @@
 -- The drift guard refuses (55000) to run over a factcheck_start whose source is neither the one left by
 -- 20261120090000_factcheck_session_lengths_20_30.sql (md5 3932b5a554b1da43590ecb3e712452e1, eight arguments) nor this
 -- migration's own (md5 0d3f9498d7b6bea7b34488959d56476c, nine arguments), and over a factcheck_touch whose source is neither the one in
--- 20261116090000_factcheck.sql (md5 67d03d1e7190599508fee0a51ba6a294) nor this migration's own (md5 27eef23354cc95a085c4899d143c959c). Applying it
+-- 20261116090000_factcheck.sql (md5 67d03d1e7190599508fee0a51ba6a294) nor this migration's own (md5 854032e0d93c38e0647566f5acf247e0). Applying it
 -- twice is a no-op.
 --
 -- RELEASE ORDER: this migration BEFORE the factcheck Edge function that sends p_open_ended, and that before the browser that
@@ -94,7 +101,7 @@ BEGIN
       coalesce(v_old, 'missing'), coalesce(v_new, 'missing') USING ERRCODE = '55000';
   END IF;
   SELECT md5(p.prosrc) INTO v_touch FROM pg_proc p WHERE p.oid = to_regprocedure('public.factcheck_touch(uuid,uuid,text)');
-  IF v_touch IS NULL OR v_touch NOT IN ('67d03d1e7190599508fee0a51ba6a294', '27eef23354cc95a085c4899d143c959c') THEN
+  IF v_touch IS NULL OR v_touch NOT IN ('67d03d1e7190599508fee0a51ba6a294', '854032e0d93c38e0647566f5acf247e0') THEN
     RAISE EXCEPTION 'factcheck_open_ended: public.factcheck_touch differs from the version this migration was written against (source md5 %); review it before applying',
       coalesce(v_touch, 'missing') USING ERRCODE = '55000';
   END IF;
@@ -300,7 +307,9 @@ BEGIN
     -- back below if the user's per-minute limit refuses the call.
     v_m := CASE WHEN f.status = 'settled' THEN f.minutes_used
                 ELSE private.factcheck_charge_minutes(f.started_at, f.last_activity_at, f.minutes_bought, now()) END;
-    v_budget := CASE p_action WHEN 'extract' THEN 3 * v_m + 2 ELSE 8 * v_m + 4 END;
+    -- F481: extract 6 x m + 4 (was 3 x m + 2): the browser extracts at most once per 10 s, 6 a minute, so one that keeps the
+    -- gap never reaches it. Check is unchanged.
+    v_budget := CASE p_action WHEN 'extract' THEN 6 * v_m + 4 ELSE 8 * v_m + 4 END;
     v_n := NULL;
     INSERT INTO private.factcheck_budget AS b (session_id, action, n) VALUES (f.id, p_action, 1)
     ON CONFLICT (session_id, action) DO UPDATE SET n = b.n + 1 WHERE b.n < v_budget
