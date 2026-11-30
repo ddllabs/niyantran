@@ -1603,6 +1603,63 @@ SQL
   echo "  drift ok - each of the 4 changed functions stops the migration with 55000 and nothing changes; an untouched database applies, a second apply changes nothing, a function changed after the first apply stops a later one"
 }
 
+# factcheck_open_ended only (F480): checks the fixture cannot make from inside its own run.
+#  * The earlier fact-check fixtures that pass unchanged on a chain ending with 20261201090000 run again on that chain, so the
+#    redefined factcheck_start and factcheck_touch are tested against what they already proved: factcheck_refund_usage,
+#    factcheck_lines, factcheck_claim_topic and factcheck_concurrency.sh (which copies niyantran_factcheck_test, so that
+#    database is built here from this chain and dropped afterwards). The others cannot: factcheck, factcheck_lengths and
+#    factcheck_usage are written for their own chain and fail on any later one, this migration or not; factcheck_lengths_20_30
+#    asserts the eight-argument signature and the single-column CHECK that this migration replaces.
+#  * A second apply changes nothing: the two functions (oid, source, owner, grants) and the CHECK are as the first left them.
+factcheck_open_ended_checks() {
+  local f db rc=0 before after mig
+  q() { docker exec "$CONTAINER" psql -U postgres -q -tA -c "$@"; }
+  build() {
+    local g
+    chain factcheck_open_ended
+    q "drop database if exists $1 with (force)" >/dev/null; q "create database $1" >/dev/null
+    for g in "${FILES[@]}"; do
+      psql_in "$1" < "$g" >/dev/null 2>&1 || { echo "  CHECKS: bootstrap broke at $(basename "$g")"; return 1; }
+    done
+  }
+  for f in factcheck_refund_usage factcheck_lines factcheck_claim_topic; do
+    db="niyantran_${f}_open_ended_test"
+    build "$db" || return 1
+    if fixture_sql "$f" | psql_in "$db" > "$WORK/out.txt" 2>&1; then
+      echo "  extended chain ok - $f passes with 20261201090000 applied"
+    else
+      rc=1; echo "  EXTENDED CHAIN FAIL - $f"; grep -E 'ERROR|FAIL:' "$WORK/out.txt" | head -3 | sed 's/^/    /'
+    fi
+    q "drop database if exists $db" >/dev/null
+  done
+  build niyantran_factcheck_test || return 1
+  if bash "$TESTS/factcheck_concurrency.sh" > "$WORK/out.txt" 2>&1; then
+    echo "  extended chain ok - factcheck_concurrency.sh passes with 20261201090000 applied"
+  else
+    rc=1; echo "  EXTENDED CHAIN FAIL - factcheck_concurrency.sh"; grep -E 'FAIL|ERROR' "$WORK/out.txt" | head -3 | sed 's/^/    /'
+  fi
+  q "drop database if exists niyantran_factcheck_test with (force)" >/dev/null
+
+  db=niyantran_factcheck_open_ended_chk_test
+  build "$db" || return 1
+  mig="${FILES[${#FILES[@]}-1]}"
+  snap() {
+    q "select string_agg(p.oid || ' ' || p.oid::regprocedure || ' ' || md5(p.prosrc) || ' ' || p.proowner::regrole || ' ' || coalesce(p.proacl::text, ''), ' | ' order by p.proname)
+         || ' | ' || (select pg_get_constraintdef(c.oid) from pg_constraint c where c.conname = 'factcheck_sessions_minutes_bought_check')
+       from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('factcheck_start', 'factcheck_touch')" -d "$db"
+  }
+  before="$(snap)"
+  if ! psql_in "$db" < "$mig" > "$WORK/out.txt" 2>&1; then
+    rc=1; echo "  SECOND APPLY FAIL - the migration did not apply a second time"; grep ERROR "$WORK/out.txt" | head -2 | sed 's/^/    /'
+  elif [ "$(snap)" != "$before" ]; then
+    rc=1; echo "  SECOND APPLY FAIL - a second apply changed the functions or the CHECK"
+  else
+    echo "  second apply ok - the two functions (oid, source, owner, grants) and the CHECK are unchanged"
+  fi
+  q "drop database if exists $db" >/dev/null
+  return $rc
+}
+
 # Expand the one operator-script include into the same psql session. Docker
 # receives SQL on stdin and cannot read workspace paths itself.
 fixture_sql() {
@@ -1718,6 +1775,7 @@ run_fixture() {
     [ "$name" = record_brief_format ] && { record_brief_format_checks || rc=1; }
     [ "$name" = ingest_register_batch ] && { ingest_register_batch_checks || rc=1; }
     [ "$name" = factcheck_usage ] && { factcheck_usage_checks || rc=1; }
+    [ "$name" = factcheck_open_ended ] && { bash "$TESTS/factcheck_open_ended_concurrency.sh" || rc=1; factcheck_open_ended_checks || rc=1; }
     [ "$name" = factcheck_recheck ] && { bash "$TESTS/factcheck_recheck_concurrency.sh" || rc=1; }
     [ "$name" = factcheck_sharing ] && { bash "$TESTS/factcheck_sharing_concurrency.sh" || rc=1; }
     [ "$name" = factcheck_video_remove_refund ] && { bash "$TESTS/factcheck_video_remove_refund_concurrency.sh" || rc=1; }
