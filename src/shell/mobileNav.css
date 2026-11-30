@@ -165,8 +165,35 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    width: 44px;
+    gap: 6px;
+    min-width: 44px;
     height: 44px;
+  }
+
+  /* F479: Live TV on phones (the top bar's LIVE TV button is hidden); same look as the desktop one. */
+  .nter-mob-livetv {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line, #ede5d9);
+    border-radius: 8px;
+    background: var(--panel, #ffffff);
+    color: var(--fg, #1e293b);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .nter-mob-livetv[aria-current="page"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .nter-mob-brand-mark {
@@ -192,6 +219,13 @@
   .terminal.ai-open .side-panel-bar,
   .terminal.mobile-ai-view .side-panel-bar {
     display: none !important;
+  }
+
+  /* F479: with the panel bar hidden, the chat body would land in the bar's auto row and shrink to its
+     content, leaving the message box mid-screen. One full-height row keeps it at the bottom. */
+  .terminal.ai-open .side-panel > .cov > .cov-chat,
+  .terminal.mobile-ai-view .side-panel > .cov > .cov-chat {
+    grid-template-rows: minmax(0, 1fr);
   }
 
   /* Prevent bottom nav from obscuring composer when AI is open */
@@ -231,3 +265,109 @@
   }
 }
 
+
+/* F479: the drawer's Live TV entry, phones only (it is in the markup at every width). */
+.desk-rail .desk-rail-livetv {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .desk-rail .desk-rail-livetv {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 0 12px;
+    border-top: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .desk-rail .desk-rail-livetv .live-dot {
+    margin: 0 15px 0 3px;
+  }
+}
+
+/* F479: the account sheet on phones (the desktop profile popover is in the hidden top bar). */
+.mob-account-sheet,
+.mob-account-scrim {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Above the page and the bottom nav's top edge; the nav itself (900) stays tappable. */
+  .mob-account-scrim {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + var(--sab, 0px));
+    z-index: 910;
+    background: rgba(15, 23, 42, 0.36);
+  }
+
+  .mob-account-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + var(--sab, 0px));
+    z-index: 920;
+    max-height: calc(100dvh - 56px - var(--sab, 0px) - var(--sat, 0px) - 24px);
+    overflow-y: auto;
+    padding: 16px calc(16px + var(--sar, 0px)) 16px calc(16px + var(--sal, 0px));
+    box-sizing: border-box;
+    background: var(--panel, #ffffff);
+    border-top: 1px solid var(--line, #ede5d9);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.18);
+  }
+
+  .mob-account-id {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding-bottom: 6px;
+  }
+
+  .mob-account-id strong {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mob-account-id span {
+    font-size: 12px;
+    color: var(--muted, #6b686e);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mob-account-action {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line, #ede5d9);
+    border-radius: 10px;
+    background: var(--panel, #ffffff);
+    color: var(--fg, #1e293b);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mob-account-action.mob-account-logout {
+    margin-top: 6px;
+    border-color: color-mix(in srgb, #b42318 40%, transparent);
+    background: color-mix(in srgb, #b42318 8%, var(--panel, #ffffff));
+    color: #b42318;
+    text-align: center;
+  }
+}

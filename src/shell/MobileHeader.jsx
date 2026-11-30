@@ -12,6 +12,9 @@ export default function MobileHeader({
   aiOpen = false,
   aiSlotRef,
   onOpenNav,
+  onLiveTv,
+  onWarmLiveTv,
+  liveTvOpen = false,
   lang = 'en',
 }) {
   const hi = lang === 'hi';
@@ -36,6 +39,22 @@ export default function MobileHeader({
 
       {aiOpen ? null : (
         <div className="nter-mob-header-right">
+          {/* F479: the top bar's LIVE TV button is hidden on phones, so it lives here. */}
+          {onLiveTv ? (
+            <button
+              type="button"
+              className="nter-mob-livetv"
+              onClick={onLiveTv}
+              onPointerDown={onWarmLiveTv}
+              onFocus={onWarmLiveTv}
+              aria-label={hi ? 'लाइव टीवी' : 'Live TV'}
+              aria-current={liveTvOpen ? 'page' : undefined}
+              data-testid="mob-livetv-btn"
+            >
+              <span className="live-dot" aria-hidden="true" />
+              {hi ? 'लाइव' : 'LIVE TV'}
+            </button>
+          ) : null}
           <div className="nter-mob-brand-mark" title="Niyantran Terminal" data-testid="mob-brand-logo">
             <img src="/brand/logo-128.webp" alt="NTER" width="28" height="28" />
           </div>

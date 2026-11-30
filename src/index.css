@@ -4153,43 +4153,9 @@ button.live-feed:hover { color: var(--fg); }
   display: none;
 }
 @media (max-width: 768px) {
-  .home-mobile-tabs {
-    display: flex;
-    gap: 6px;
-    padding: 10px 16px 8px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }
-  .home-tab-btn {
-    flex: 1;
-    min-height: 44px;
-    padding: 8px 10px;
-    font-size: 13px;
-    font-weight: 500;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--paper, #fff);
-    color: var(--muted);
-    cursor: pointer;
-    text-align: center;
-  }
-  .home-tab-btn.active {
-    background: var(--accent);
-    color: #ffffff;
-    border-color: var(--accent);
-    font-weight: 600;
-  }
-  .nh[data-mob-tab="news"] .nh-rail { display: none !important; }
-  .nh[data-mob-tab="markets"] .nh-main { display: none !important; }
-  .nh[data-mob-tab="markets"] .nh-rail .nh-rail-watchlist-box,
-  .nh[data-mob-tab="markets"] .nh-rail .nh-rail-health-box { display: none !important; }
-  .nh[data-mob-tab="watchlist"] .nh-main { display: none !important; }
-  .nh[data-mob-tab="watchlist"] .nh-rail .nh-rail-latest-box,
-  .nh[data-mob-tab="watchlist"] .nh-rail .nh-rail-markets-box,
-  .nh[data-mob-tab="watchlist"] .nh-rail .nh-rail-pulse-box { display: none !important; }
+  /* F479: the tab strip and the ad banner are gone on phones; the page stacks, main column then the rail boxes. */
+  .home-mobile-tabs { display: none; }
+  .nh-ads { display: none; }
 }
 .nh-health {
   display: grid;

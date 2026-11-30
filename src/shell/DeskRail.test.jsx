@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import DeskRail, { DeskRailToggle, RailList } from './DeskRail.jsx';
+import DeskRail, { DeskRailToggle, RailList, RailLiveTv } from './DeskRail.jsx';
 import { TABS } from '../desks/catalog.js';
 
 const SOME = TABS.filter((desk) => ['home', 'national', 'global', 'law'].includes(desk.id));
@@ -66,6 +66,30 @@ describe('the desk rail', () => {
     const out = renderToStaticMarkup(<DeskRail tab="law" lang="hi" tabs={TABS} onDesk={() => {}} onOpenChange={() => {}} />);
     expect(out).toContain('विधि');
     expect(out).toContain('aria-label="डेस्क"');
+  });
+});
+
+// F479: phones have no top-bar LIVE TV button, so the drawer carries it, after the desks.
+describe('the drawer\'s Live TV entry', () => {
+  it('follows the desk list, only when the shell hands it a handler, and is marked while open', () => {
+    expect(html()).not.toContain('desk-rail-livetv');
+    const out = html({ onLiveTv: () => {} });
+    expect(out).toContain('class="desk-rail-livetv"');
+    expect(out.indexOf('desk-rail-livetv')).toBeGreaterThan(out.indexOf('</ul>'));
+    expect(out).not.toContain('desk-rail-livetv" aria-current');
+    expect(html({ onLiveTv: () => {}, liveTvOpen: true })).toMatch(/desk-rail-livetv[^>]*aria-current="page"/);
+    expect(html({ onLiveTv: () => {}, lang: 'hi' })).toContain('लाइव टीवी');
+  });
+
+  it('closes the drawer and then calls the handler', () => {
+    const calls = [];
+    const entry = RailLiveTv({ lang: 'en', onPick: () => calls.push('pick'), onWarm: () => calls.push('warm') });
+    entry.props.onClick();
+    entry.props.onPointerDown();
+    expect(calls).toEqual(['pick', 'warm']);
+    // The rail itself closes first, then hands over (read, not run: DeskRail uses hooks).
+    const code = readFileSync(new URL('./DeskRail.jsx', import.meta.url), 'utf8');
+    expect(code).toMatch(/onPick=\{\(\) => \{ onOpenChange\(false\); onLiveTv\(\); \}\}/);
   });
 });
 

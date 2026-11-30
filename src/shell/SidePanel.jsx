@@ -241,7 +241,9 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
   useEffect(() => {
     if (!state.open || state.active !== 'ai') return undefined;
     return attachOutsideClose(document, {
-      zones: () => [asideRef.current, document.querySelector('.mobile-bottom-nav')].filter(Boolean),
+      // F479: on phones the chat's controls (model, new chat, More) sit in the app header, outside the
+      // panel; a tap there is not a tap outside the chat.
+      zones: () => [asideRef.current, document.querySelector('.mobile-bottom-nav'), document.querySelector('.nter-mobile-header')].filter(Boolean),
       onOutside: () => act({ type: 'dismiss-ai' }),
     });
   }, [state.open, state.active, act]);

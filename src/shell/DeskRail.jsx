@@ -46,7 +46,17 @@ export function RailList({ tab, lang, tabs, lockedIds, onPick }) {
   );
 }
 
-export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = false, onOpenChange }) {
+/** F479: phones have no top-bar LIVE TV button, so the drawer carries it after the desks (CSS-hidden above 768 px). */
+export function RailLiveTv({ lang, open = false, onPick, onWarm }) {
+  return (
+    <button type="button" className="desk-rail-livetv" aria-current={open ? 'page' : undefined} onClick={() => onPick()} onPointerDown={onWarm} onFocus={onWarm}>
+      <span className="live-dot" aria-hidden="true" />
+      <span className="desk-rail-name">{lang === 'hi' ? 'लाइव टीवी' : 'Live TV'}</span>
+    </button>
+  );
+}
+
+export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = false, onOpenChange, onLiveTv, onWarmLiveTv, liveTvOpen = false }) {
   const nav = useRef(null);
   const opener = useRef(null);
   const hi = lang === 'hi';
@@ -89,6 +99,7 @@ export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = fa
     <>
       <nav ref={nav} className={`desk-rail${open ? ' open' : ''}`} id="desk-rail" aria-label={hi ? 'डेस्क' : 'Desks'}>
         <RailList tab={tab} lang={lang} tabs={tabs} lockedIds={lockedIds} onPick={(id) => { onOpenChange(false); onDesk(id); }} />
+        {onLiveTv ? <RailLiveTv lang={lang} open={liveTvOpen} onWarm={onWarmLiveTv} onPick={() => { onOpenChange(false); onLiveTv(); }} /> : null}
       </nav>
       {open ? <div className="desk-rail-scrim" aria-hidden="true" onClick={() => onOpenChange(false)} /> : null}
     </>
