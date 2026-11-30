@@ -137,15 +137,29 @@ describe('newestResults: re-check chains (I1)', () => {
 });
 
 describe('fetchSessionClaims', () => {
-  it('reads one session, ordered, with one spare row beyond the cap', async () => {
-    const client = fakePastClient(() => ({ data: [claim('a')] }));
+  // The API returns at most 1,000 rows a request, so claims are read in pages; one spare row beyond the cap tells
+  // whether the cap cut the list.
+  const pagedClaims = (total) => fakePastClient((q) => {
+    const [from, to] = callArgs(q, 'range');
+    return { data: Array.from({ length: Math.max(0, Math.min(to + 1, total) - from) }, (_, i) => claim(`c${String(from + i).padStart(5, '0')}`)) };
+  });
+
+  it('reads one session, ordered, in pages in order, up to one spare row beyond the cap', async () => {
+    expect(CLAIM_CAP).toBe(8 * 180 + 4);
+    const client = pagedClaims(CLAIM_CAP + 5);
     await fetchSessionClaims({ client, sessionId: 's1' });
     const [q] = client.log;
     expect(q.table).toBe('factcheck_claims');
     expect(hasCall(q, 'eq', 'session_id', 's1')).toBe(true);
     expect(q.calls.filter((c) => c[0] === 'order').map((c) => c[1])).toEqual(['spoken_at', 'checked_at', 'id']);
-    expect(callArgs(q, 'range')).toEqual([0, CLAIM_CAP]);
-    expect(CLAIM_CAP).toBe(500);
+    expect(client.log.map((e) => callArgs(e, 'range'))).toEqual([[0, 999], [1000, CLAIM_CAP]]);
+  });
+
+  it('a short list is one request', async () => {
+    const client = pagedClaims(3);
+    const out = await fetchSessionClaims({ client, sessionId: 's1' });
+    expect(client.log.map((e) => callArgs(e, 'range'))).toEqual([[0, 999]]);
+    expect(out.claims).toHaveLength(3);
   });
 
   it('filters superseded and hidden rows from what it returns', async () => {
@@ -212,16 +226,16 @@ describe('fetchSessionClaims', () => {
   });
 
   it('reports the cap when more than the cap exist, and keeps only the cap', async () => {
-    const data = Array.from({ length: CLAIM_CAP + 1 }, (_, i) => claim(`c${String(i).padStart(4, '0')}`));
-    const out = await fetchSessionClaims({ client: fakePastClient(() => ({ data })), sessionId: 's1' });
+    const out = await fetchSessionClaims({ client: pagedClaims(CLAIM_CAP + 1), sessionId: 's1' });
     expect(out.capped).toBe(true);
     expect(out.claims).toHaveLength(CLAIM_CAP);
+    expect(out.claims.at(-1).id).toBe(`c${String(CLAIM_CAP - 1).padStart(5, '0')}`);
   });
 
   it('exactly the cap is not capped', async () => {
-    const data = Array.from({ length: CLAIM_CAP }, (_, i) => claim(`c${i}`));
-    const out = await fetchSessionClaims({ client: fakePastClient(() => ({ data })), sessionId: 's1' });
+    const out = await fetchSessionClaims({ client: pagedClaims(CLAIM_CAP), sessionId: 's1' });
     expect(out.capped).toBe(false);
+    expect(out.claims).toHaveLength(CLAIM_CAP);
   });
 
   it('maps an error to a plain failure with no server text', async () => {

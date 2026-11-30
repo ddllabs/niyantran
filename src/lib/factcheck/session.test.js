@@ -1661,16 +1661,72 @@ describe('open-ended session (F480)', () => {
     await w.session.stop();
   });
 
-  it('says once that credits are running low, with the seconds left at that moment', async () => {
-    const lefts = [55, 40, 25];
-    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: lefts[p.seq], minutesBought: 5, creditsHeld: 2500, extend: 'insufficient' }) });
+  it('flags low credits on an insufficient reply, and clears the flag when a later reply extends', async () => {
+    const replies = [{ extend: 'insufficient' }, { extend: 'insufficient' }, { extend: 'extended', minutesBought: 10 }];
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 55, minutesBought: 5, creditsHeld: 2500, ...replies[p.seq] }) });
     await w.start(OPEN);
-    expect(w.session.getState().lowCreditsLeft).toBeNull();
+    expect(w.session.getState().lowCredits).toBe(false);
     await w.emit(piece(0));
-    expect(w.session.getState()).toMatchObject({ lowCreditsLeft: 55, extend: 'insufficient' });
-    await w.emit(piece(1), piece(2));
-    expect(w.session.getState().lowCreditsLeft).toBe(55);
+    expect(w.session.getState()).toMatchObject({ lowCredits: true, extend: 'insufficient' });
+    await w.emit(piece(1));
+    expect(w.session.getState().lowCredits).toBe(true);
+    await w.emit(piece(2));
+    expect(w.session.getState()).toMatchObject({ lowCredits: false, extend: 'extended' });
     await w.session.stop();
+  });
+
+  // F480 review: the server extends before it calls the transcription provider, so the browser may reach the old
+  // end while the reply that carries the extension is still on its way.
+  it('does not end at the old end while a transcribe reply is awaited; the reply that extends keeps it running', async () => {
+    const gate = defer();
+    const w = openWorld({ transcribe: async p => { await gate.promise; return { seq: p.seq, text: 'x', secondsLeft: 340, minutesBought: 10, creditsHeld: 5000, extend: 'extended' }; } });
+    await w.start(OPEN);
+    w.capHandlers.onPiece(piece(0));
+    await settle();
+    w.now += 400000; // far past the old end and its grace
+    w.tick();
+    await settle();
+    expect(w.session.getState().status).toBe('running');
+    expect(w.client.stop).not.toHaveBeenCalled();
+    gate.resolve();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ status: 'running', minutesBought: 10, secondsLeft: 340 });
+    await w.session.stop();
+  });
+
+  it('a reply that says no seconds are left, with no extension, still ends it at once', async () => {
+    const w = openWorld({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 0, minutesBought: 5, extend: 'insufficient' }) });
+    await w.start(OPEN);
+    await w.emit(piece(0));
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ended'));
+    expect(w.session.getState().endReason).toBe('time');
+  });
+
+  it('with nothing awaited, ends 15 seconds after the old end and not before', async () => {
+    const w = openWorld();
+    await w.start(OPEN);
+    w.now += 314000; // 14 s past the end
+    w.tick();
+    await settle();
+    expect(w.session.getState().status).toBe('running');
+    w.now += 1000;
+    w.tick();
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ended'));
+    expect(w.session.getState().endReason).toBe('time');
+  });
+
+  it('a fixed session ends at its end as before, even with a reply awaited', async () => {
+    const gate = defer();
+    const w = world({ transcribe: async p => { await gate.promise; return { seq: p.seq, text: 'x', secondsLeft: 200 }; } });
+    await w.start();
+    w.capHandlers.onPiece(piece(0));
+    await settle();
+    w.now += 300000;
+    w.tick();
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ending')); // it ends; the drain waits on the reply
+    gate.resolve();
+    await vi.waitFor(() => expect(w.session.getState().status).toBe('ended'));
+    expect(w.session.getState().endReason).toBe('time');
   });
 
   it('says once, at 170 minutes elapsed, that the check ends at 3 hours', async () => {
@@ -1703,7 +1759,7 @@ describe('open-ended session (F480)', () => {
     const w = world({ transcribe: async p => ({ seq: p.seq, text: 'x', secondsLeft: 100, minutesBought: 30, extend: 'insufficient' }) });
     await w.start();
     await w.emit(piece(0));
-    expect(w.session.getState()).toMatchObject({ openEnded: false, minutesBought: 5, lowCreditsLeft: null, ceilingNotice: false });
+    expect(w.session.getState()).toMatchObject({ openEnded: false, minutesBought: 5, lowCredits: false, ceilingNotice: false });
     await w.session.stop();
   });
 });

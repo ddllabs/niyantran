@@ -88,8 +88,9 @@ describe('states (D8)', () => {
     expect(d({ phase: 'error', claims: [], capped: false })).toContain(PAST_TEXT.detailError);
     expect(d({ phase: 'ready', claims: [], capped: false })).toContain(PAST_TEXT.detailEmpty);
   });
-  it('says so when the cap cut the verdicts', () => {
-    expect(text(view({ openId: 's1', details: { s1: { phase: 'ready', claims: [claim('a')], capped: true } } }))).toContain('first 500 results');
+  it('says so when the cap cut the verdicts', async () => {
+    const { CLAIM_CAP: cap } = await import('./pastSessions.js');
+    expect(text(view({ openId: 's1', details: { s1: { phase: 'ready', claims: [claim('a')], capped: true } } }))).toContain(`first ${cap} results`);
   });
   it('announces a deleted session in the status region', () => {
     const html = view({ notice: 'deleted' });

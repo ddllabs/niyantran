@@ -29,7 +29,7 @@ export function statusLine(session) {
 
 /**
  * F480: an open-ended session's meter, in place of the countdown: "12 min · 6,000 credits". The minutes are those
- * started (the server charges whole minutes, the first at 0:00), counted from the time held less the time left.
+ * used, as the server charges: max(1, ceil(seconds / 60)), counted from the time held less the time left.
  * null for a fixed session and outside a running one.
  */
 export function meterLine(session) {
@@ -37,7 +37,7 @@ export function meterLine(session) {
   const bought = session.minutesBought;
   if (!(bought > 0)) return null;
   const elapsed = Math.min(bought * 60, Math.max(0, bought * 60 - session.secondsLeft));
-  const started = Math.min(bought, Math.floor(elapsed / 60) + 1);
+  const started = Math.min(bought, Math.max(1, Math.ceil(elapsed / 60)));
   const price = session.creditsPerMinute;
   return typeof price === 'number' ? `${started} min · ${creditsText(started * price)}` : `${started} min`;
 }

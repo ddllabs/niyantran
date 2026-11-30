@@ -77,16 +77,18 @@ describe('meterLine (F480)', () => {
     expect(meterLine(open({ status: 'choosing' }))).toBeNull();
     expect(meterLine(open({ status: 'ended' }))).toBeNull();
   });
-  it('counts whole minutes started, as the server charges: the first minute starts at 0:00', () => {
+  it('counts whole minutes used, as the server charges: max(1, ceil(seconds / 60))', () => {
     const at = (elapsed) => meterLine(open({ secondsLeft: 15 * 60 - elapsed }));
     expect(at(0)).toBe('1 min · 500 credits');
     expect(at(59)).toBe('1 min · 500 credits');
-    expect(at(60)).toBe('2 min · 1,000 credits');
+    expect(at(60)).toBe('1 min · 500 credits'); // ceil(60 / 60) = 1: exactly one minute is one minute charged
+    expect(at(61)).toBe('2 min · 1,000 credits');
+    expect(at(120)).toBe('2 min · 1,000 credits');
     expect(at(11 * 60 + 30)).toBe('12 min · 6,000 credits');
     expect(at(14 * 60 + 59)).toBe('15 min · 7,500 credits');
   });
   it('follows an extension (more minutes bought, more seconds left)', () => {
-    expect(meterLine(open({ minutesBought: 20, secondsLeft: 20 * 60 - 12 * 60 }))).toBe('13 min · 6,500 credits');
+    expect(meterLine(open({ minutesBought: 20, secondsLeft: 20 * 60 - 12 * 60 }))).toBe('12 min · 6,000 credits');
   });
   it('shows the minutes alone while the price is unknown, and stays within the minutes bought', () => {
     expect(meterLine(open({ creditsPerMinute: null, secondsLeft: 0 }))).toBe('15 min');

@@ -95,7 +95,7 @@ function RunningNotices({ s, live }) {
       {s.status === 'running' && s.silentFor > SILENT_NOTICE_MS ? (
         <p className="fc-notice" role="note">{silenceNoticeText(SILENT_NOTICE_MS, LIMITS.silentMs)}</p>
       ) : null}
-      {live && s.openEnded && s.lowCreditsLeft != null ? <p className="fc-notice" role="note">{lowCreditsNoticeText(s.lowCreditsLeft)}</p> : null}
+      {live && s.openEnded && s.lowCredits === true ? <p className="fc-notice" role="note">{lowCreditsNoticeText(s.secondsLeft)}</p> : null}
       {live && s.openEnded && s.ceilingNotice ? <p className="fc-notice" role="note">{THREE_HOUR_NOTICE}</p> : null}
     </>
   );

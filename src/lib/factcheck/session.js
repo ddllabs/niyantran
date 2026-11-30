@@ -48,7 +48,7 @@ import { applyPiece } from './transcriptLines.js';
 // F480: an open-ended session ("Until I stop"): the server holds one block at a time, up to a ceiling. The start answer
 // may carry both; these are the fallbacks and what the picker prices from. The three-hour notice comes 10 minutes
 // before the ceiling.
-export const OPEN_ENDED = Object.freeze({ blockMinutes: 5, maxMinutes: 180, noticeBeforeMinutes: 10 });
+export const OPEN_ENDED = Object.freeze({ blockMinutes: 5, maxMinutes: 180, noticeBeforeMinutes: 10, graceMs: 15000 });
 
 export const LIMITS = Object.freeze({
   transcribeConcurrency: 2,
@@ -92,7 +92,7 @@ export function createFactCheckSession({
   function idleState(status) {
     return {
       status, sessionId: null, minutesBought: 0, creditsPerMinute: null, creditsHeld: null, secondsLeft: 0,
-      openEnded: false, extend: null, lowCreditsLeft: null, ceilingNotice: false, maxMinutes: null,
+      openEnded: false, extend: null, lowCredits: false, ceilingNotice: false, maxMinutes: null,
       startedAt: null, videoKind: null,
       transcript: [], claims: [], silentFor: 0, skippedPieces: 0, droppedTurns: 0, budgetReached: false, shareable: false,
       final: null, endReason: null, endDetail: null, error: null,
@@ -127,7 +127,7 @@ export function createFactCheckSession({
     let minutesBought = openEnded ? OPEN_ENDED.blockMinutes : minutes;
     let maxMinutes = openEnded ? OPEN_ENDED.maxMinutes : null;
     let extend = null;           // the last extension answer on a reply: extended | insufficient | ceiling
-    let lowCreditsLeft = null;   // seconds left when the server first refused an extension for want of credits
+    let lowCredits = false;      // the server refused the last extension for want of credits (cleared when one is made)
     let ceilingNotice = false;   // 10 minutes before the ceiling has passed
     let endsAt = null;
     let frozenLeft = null;
@@ -197,7 +197,7 @@ export function createFactCheckSession({
     const snapshot = () => ({
       status, sessionId, videoId, startedAt, videoKind: videoKind ?? null, minutesBought, creditsPerMinute, creditsHeld,
       secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutesBought * 60 : 0),
-      openEnded, extend, lowCreditsLeft, ceilingNotice, maxMinutes,
+      openEnded, extend, lowCredits, ceilingNotice, maxMinutes,
       transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
       claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
@@ -357,11 +357,12 @@ export function createFactCheckSession({
         if (typeof grant?.minutesBought === 'number') minutesBought = grant.minutesBought;
         if (typeof grant?.creditsHeld === 'number') creditsHeld = Math.max(creditsHeld ?? 0, grant.creditsHeld);
         if (typeof grant?.extend === 'string') extend = grant.extend;
+        if (grant?.extend === 'insufficient') lowCredits = true;
+        else if (grant?.extend === 'extended') lowCredits = false;
       }
       if (typeof secondsLeft === 'number' && !stale) {
         // seconds_left counts to the end of the block (not the grace after it)
         endsAt = now() + secondsLeft * 1000;
-        if (openEnded && grant?.extend === 'insufficient' && lowCreditsLeft === null) lowCreditsLeft = Math.max(0, Math.ceil(secondsLeft));
         noteElapsed();
         if (secondsLeft <= 0 && !endPromise) void end('time');
       }
@@ -530,7 +531,13 @@ export function createFactCheckSession({
     function tick() {
       tickTimer = null;
       if (status !== 'running') return;
-      if (now() >= endsAt) { void end('time'); return; }
+      if (now() >= endsAt) {
+        // F480: the server extends before it calls the provider, so the reply that says so may still be on its way:
+        // an open-ended session ends only 15 s past the end it knows (the server's own grace for a late piece)
+        // and with no reply awaited. A reply that carries no seconds ends it at once (transcribeJob).
+        const waiting = openEnded && (running > 0 || pending.length > 0 || now() < endsAt + OPEN_ENDED.graceMs);
+        if (!waiting) { void end('time'); return; }
+      }
       noteElapsed();
       publish();
       tickTimer = timers.setTimeout(tick, LIMITS.tickMs);
