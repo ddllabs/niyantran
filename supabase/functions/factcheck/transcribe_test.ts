@@ -451,3 +451,65 @@ Deno.test('the saved text never reaches the logs', async () => {
   await handleFactcheck(transcribeRequest(wav(), { start_ms: '1000' }), h.deps);
   assertEquals(JSON.stringify(h.logRows).includes('नमस्ते'), false);
 });
+
+// F480: an open-ended session's touch answer is passed through to the browser.
+Deno.test('F480: minutes_bought, credits_held and extend are passed through on a spoken and on a silent piece', async () => {
+  for (const extend of ['extended', 'insufficient', 'ceiling']) {
+    const touch = { ok: true, seconds_left: 330, open_ended: true, minutes_bought: 10, credits_held: 20, extend };
+    const h = harness();
+    h.rpcResult.factcheck_touch = { data: touch, error: null };
+    assertEquals(await (await handleFactcheck(transcribeRequest(), h.deps)).json(), {
+      seq: 3,
+      text: 'नमस्ते दर्शकों',
+      seconds_left: 330,
+      minutes_bought: 10,
+      credits_held: 20,
+      extend,
+    });
+    const q = harness();
+    q.rpcResult.factcheck_touch = { data: touch, error: null };
+    assertEquals(
+      await (await handleFactcheck(transcribeRequest(wav({ samples: new Int16Array(32000) })), q.deps)).json(),
+      { seq: 3, text: '', seconds_left: 330, minutes_bought: 10, credits_held: 20, extend },
+    );
+  }
+});
+
+Deno.test('F480: without extend only the two numbers pass; a fixed session answer gains nothing', async () => {
+  const h = harness();
+  h.rpcResult.factcheck_touch = {
+    data: { ok: true, seconds_left: 100, open_ended: true, minutes_bought: 5, credits_held: 10 },
+    error: null,
+  };
+  assertEquals(await (await handleFactcheck(transcribeRequest(), h.deps)).json(), {
+    seq: 3,
+    text: 'नमस्ते दर्शकों',
+    seconds_left: 100,
+    minutes_bought: 5,
+    credits_held: 10,
+  });
+  const f = harness();
+  assertEquals(Object.keys(await (await handleFactcheck(transcribeRequest(), f.deps)).json()).sort(), [
+    'seconds_left',
+    'seq',
+    'text',
+  ]);
+});
+
+Deno.test('F480: malformed open-ended fields are dropped and never fail the piece', async () => {
+  const h = harness();
+  h.rpcResult.factcheck_touch = {
+    data: {
+      ok: true,
+      seconds_left: 50,
+      open_ended: true,
+      minutes_bought: '10',
+      credits_held: Infinity,
+      extend: 'more',
+    },
+    error: null,
+  };
+  const res = await handleFactcheck(transcribeRequest(), h.deps);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { seq: 3, text: 'नमस्ते दर्शकों', seconds_left: 50 });
+});

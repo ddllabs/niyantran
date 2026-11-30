@@ -6,6 +6,7 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const CHANNEL_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 /** The session lengths, in minutes, that a user may buy (the same list as the SQL function and the table CHECK). */
 const SESSION_MINUTES: readonly number[] = [1, 2, 5, 10, 15, 20, 30];
+const BAD_MINUTES = 'minutes must be 1, 2, 5, 10, 15, 20 or 30.';
 
 const CONFIRM_TIMEOUT_MS = 4000;
 const MAX_CONFIRM_BYTES = 1_000_000;
@@ -96,13 +97,18 @@ async function confirmAndMark(ctx: Ctx, videoId: string, channelId: string, sess
 
 /** Starts a block: validates, asks the SQL function (which holds the credits), returns the session. */
 export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
-  const { video_id, channel_id, video_kind, minutes } = body;
+  const { video_id, channel_id, video_kind, minutes, open_ended } = body;
   if (typeof video_id !== 'string' || !VIDEO_ID.test(video_id)) throw badRequest('video_id is not valid.');
   if (typeof channel_id !== 'string' || !CHANNEL_ID.test(channel_id)) throw badRequest('channel_id is not valid.');
   if (video_kind !== 'live' && video_kind !== 'recorded') throw badRequest('video_kind must be live or recorded.');
-  if (typeof minutes !== 'number' || !SESSION_MINUTES.includes(minutes)) {
-    throw badRequest('minutes must be 1, 2, 5, 10, 15, 20 or 30.');
-  }
+  // F480: either one of the lengths, or open_ended: true with minutes absent. Both, neither, or an open_ended that is
+  // not a boolean is bad_minutes.
+  const openEnded = open_ended === true;
+  const lengthOk = openEnded
+    ? minutes === undefined
+    : (open_ended === undefined || open_ended === false) && typeof minutes === 'number' &&
+      SESSION_MINUTES.includes(minutes);
+  if (!lengthOk) throw new ApiError(400, BAD_MINUTES, { reason: 'bad_minutes' });
   const startPosition = position(body.start_position_s, 'start_position_s');
   // The price the browser showed; the SQL function refuses with price_changed if the flag now differs.
   const expected = body.expected_credits_per_minute;
@@ -127,9 +133,11 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
     p_channel_id: channel_id,
     p_video_kind: video_kind,
     p_start_position_s: startPosition,
-    p_minutes: minutes,
+    p_minutes: openEnded ? null : minutes,
     p_is_admin: isAdmin === true,
     p_expected_cpm: expected ?? null,
+    // F480: sent only for an open-ended start, so a fixed start is the same call as before.
+    ...(openEnded ? { p_open_ended: true } : {}),
   });
   if (error) throw sqlError(error);
   if (!isObject(data)) throw new Error('unexpected factcheck_start answer');
@@ -142,6 +150,16 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
       throw new Error('unexpected factcheck_start answer');
     }
     const answer: Obj = { session_id, credits_per_minute, credits_held, ends_at };
+    // F480: the fields the migrated function adds, passed through when present and well formed.
+    if (data.open_ended !== undefined) {
+      if (typeof data.open_ended !== 'boolean') throw new Error('unexpected factcheck_start answer');
+      answer.open_ended = data.open_ended;
+    }
+    for (const k of ['minutes_bought', 'block_minutes', 'max_minutes'] as const) {
+      if (data[k] === undefined) continue;
+      if (!Number.isInteger(data[k])) throw new Error('unexpected factcheck_start answer');
+      answer[k] = data[k];
+    }
     // Sharing (slice 2): only a recorded video the app's own server confirms is shared; any failure leaves
     // the session private and the start unchanged. The field is present only when a confirmation was tried.
     if (video_kind === 'recorded' && ctx.deps.livetvApiBase && await sharingOn(ctx, isAdmin)) {
@@ -155,7 +173,7 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
     case 'not_allowed':
       throw new ApiError(403, 'Fact-check is not available for this account.', { reason: 'not_allowed' });
     case 'bad_minutes':
-      throw new ApiError(400, 'minutes must be 1, 2, 5, 10, 15, 20 or 30.', { reason: 'bad_minutes' });
+      throw new ApiError(400, BAD_MINUTES, { reason: 'bad_minutes' });
     case 'already_active':
       throw new ApiError(409, 'A fact-check session is already running.', {
         reason: 'already_active',
