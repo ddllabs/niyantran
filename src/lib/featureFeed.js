@@ -75,14 +75,36 @@ async function fetchTransitLive(signal) {
   };
 }
 
+// F460: one request waits this long; a stalled answer then counts as a failure, not an endless spinner.
+export const FEATURE_FEED_TIMEOUT_MS = 20000;
+
+// The caller's signal combined with the time limit. Without AbortSignal.any (older Safari) a plain
+// controller and timer do the same; `done` clears the timer and the listener.
+function limitedSignal(signal) {
+  if (typeof AbortSignal !== 'undefined' && AbortSignal.any && AbortSignal.timeout) {
+    const limit = AbortSignal.timeout(FEATURE_FEED_TIMEOUT_MS);
+    return { signal: signal ? AbortSignal.any([signal, limit]) : limit, done() {} };
+  }
+  const ac = new AbortController();
+  const stop = () => ac.abort();
+  const timer = setTimeout(stop, FEATURE_FEED_TIMEOUT_MS);
+  if (signal?.aborted) stop();
+  else signal?.addEventListener('abort', stop, { once: true });
+  return { signal: ac.signal, done() { clearTimeout(timer); signal?.removeEventListener('abort', stop); } };
+}
+
 async function requestFeatureFeed(url, signal) {
+  const limited = limitedSignal(signal);
   try {
-    const res = await fetch(url, { signal });
+    const res = await fetch(url, { signal: limited.signal });
     const body = await res.json().catch(() => null);
     return { ok: res.ok, status: res.status, body };
   } catch (err) {
-    if (err?.name === 'AbortError') throw err;
+    // F460: only the caller's own abort throws; the time limit is an ordinary failure.
+    if (signal?.aborted) throw err?.name === 'AbortError' ? err : abortError();
     return { ok: false, status: 0, body: null };
+  } finally {
+    limited.done();
   }
 }
 
