@@ -231,7 +231,7 @@ describe('where the other things stay', () => {
   it('notices, the ended summary and the automated-verdicts line stay in the panel', () => {
     const html = render(view({ status: 'ended', endReason: 'time', budgetReached: true, skippedPieces: 2, final: { minutes_used: 1, credits_charged: 500, balance: 4500 } }));
     const t = text(html);
-    expect(t).toContain('The checking limit for this session was reached');
+    expect(t).toContain('Checking was paused: this session reached its limit for now');
     expect(t).toContain('the transcript has gaps');
     expect(t).toContain('Charged');
     expect(t).toContain('Verdicts are automated, may be wrong');

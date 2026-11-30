@@ -96,6 +96,9 @@ export function openEndedOption(creditsPerMinute, balance) {
     affordable: typeof balance !== 'number' || balance >= blockPrice,
   };
 }
+// F481: the server refused extract or check calls for budget; the session pauses them and goes on, so this is brief.
+export const BUDGET_PAUSED_TEXT = 'Checking is briefly paused: this session reached its limit for now. It resumes within a minute.';
+export const BUDGET_ENDED_TEXT = 'Checking was paused: this session reached its limit for now, so some claims may not have been checked.';
 export const OPEN_ENDED_LABEL = 'Until I stop';
 /** The two lines under "Until I stop" once it is chosen: the ceiling and how much is held at a time. */
 export const OPEN_ENDED_LINES = (ceilingPrice) => [

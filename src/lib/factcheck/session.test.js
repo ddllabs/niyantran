@@ -1067,42 +1067,89 @@ describe('API defaults', () => {
 describe('budget, switched off, orphan sessions', () => {
   const budget = () => new FactCheckError(429, 'budget');
 
-  it('a 429 budget on check is not retried: that claim is unchecked, no further checks, transcript continues', async () => {
-    const w = world({ client: { check: vi.fn(async () => { throw budget(); }) } });
-    w.client.extract.mockResolvedValueOnce({ claims: ['a', 'b', 'c', 'd', 'e'].map(i => claimOf(i)), ledger: {} });
+  // F481: the allowance grows with every minute charged, so a budget refusal is a pause, not the end of checking.
+  const resume = async (w, ms = 30000) => { w.now += ms; w.fire(ms); await settle(); };
+
+  it('an extract refused for budget is retried after the pause with the same turn; nothing is dropped, no gap', async () => {
+    const w = world();
+    w.client.extract.mockRejectedValueOnce(budget()).mockResolvedValue({ claims: [claimOf('c1')], ledger: {} });
     await w.start();
     await w.emit(piece(0), piece(1));
+    expect(w.client.extract).toHaveBeenCalledTimes(1);
     expect(w.sleeps).toEqual([]);
-    const calls = w.client.check.mock.calls.length;
-    expect(calls).toBeLessThanOrEqual(3);
-    const s = w.session.getState();
-    expect(s.budgetReached).toBe(true);
-    expect(s.status).toBe('running');
-    expect(s.claims.filter(c => c.status === 'unchecked').length).toBeGreaterThanOrEqual(1);
-    w.client.extract.mockResolvedValueOnce({ claims: [claimOf('z')], ledger: {} });
-    await w.emit(piece(2), piece(3));
-    expect(w.client.check.mock.calls.length).toBe(calls);
-    expect(w.session.getState().transcript).toHaveLength(4);
+    expect(w.session.getState()).toMatchObject({ budgetReached: true, status: 'running', droppedTurns: 0, skippedPieces: 0, claims: [] });
+    await resume(w);
+    expect(w.client.extract).toHaveBeenCalledTimes(2);
+    expect(w.client.extract.mock.calls[1][0].turn).toEqual(w.client.extract.mock.calls[0][0].turn);
+    const st = w.session.getState();
+    expect(st.claims.map(c => [c.id, c.status])).toEqual([['c1', 'checked']]);
+    expect(st).toMatchObject({ budgetReached: false, droppedTurns: 0, skippedPieces: 0, status: 'running' });
     await w.session.stop();
-    expect(w.session.getState().claims.every(c => c.status === 'unchecked')).toBe(true);
   });
 
-  it('a 429 budget on extract is not retried, further extracts stop, turns are counted as dropped, transcription goes on', async () => {
+  it('the queue behind a refused extract is kept, in order, and nothing is sent during the pause', async () => {
     const w = world();
-    w.client.extract.mockRejectedValue(budget());
+    w.client.extract.mockRejectedValueOnce(budget()).mockResolvedValue({ claims: [], ledger: {} });
     await w.start();
     await w.emit(piece(0), piece(1));
     await w.emit(piece(2), piece(3));
     await w.emit(piece(4));
     expect(w.client.extract).toHaveBeenCalledTimes(1);
-    expect(w.sleeps).toEqual([]);
-    const s = w.session.getState();
-    expect(s).toMatchObject({ budgetReached: true, status: 'running' });
-    expect(s.droppedTurns).toBe(2);
-    expect(s.transcript).toHaveLength(5);
+    expect(w.session.getState().droppedTurns).toBe(0);
+    await resume(w);
+    expect(w.client.extract.mock.calls.length).toBeGreaterThan(1);
+    expect(w.session.getState().droppedTurns).toBe(0);
     await w.session.stop();
-    expect(w.client.extract).toHaveBeenCalledTimes(1);
-    expect(w.session.getState().droppedTurns).toBe(3);
+  });
+
+  it('a check refused for budget stays waiting and is retried after the pause, then gets its verdict', async () => {
+    const w = world({ client: { check: vi.fn() } });
+    w.client.check.mockRejectedValueOnce(budget()).mockImplementation(async ({ claim_id }) => verdict(claim_id));
+    w.client.extract.mockResolvedValueOnce({ claims: [claimOf('c1')], ledger: {} });
+    await w.start();
+    await w.emit(piece(0), piece(1));
+    expect(w.client.check).toHaveBeenCalledTimes(1);
+    expect(w.sleeps).toEqual([]);
+    expect(w.session.getState()).toMatchObject({ budgetReached: true, status: 'running', droppedTurns: 0 });
+    expect(w.session.getState().claims[0].status).toBe('pending');
+    await resume(w);
+    expect(w.client.check).toHaveBeenCalledTimes(2);
+    expect(w.session.getState().claims[0]).toMatchObject({ status: 'checked', verdict: 'supported' });
+    expect(w.session.getState().budgetReached).toBe(false);
+    await w.session.stop();
+  });
+
+  it('repeated refusals keep pausing and never end the session', async () => {
+    const w = world();
+    w.client.extract.mockRejectedValueOnce(budget()).mockRejectedValueOnce(budget()).mockRejectedValueOnce(budget())
+      .mockRejectedValueOnce(budget()).mockResolvedValue({ claims: [claimOf('c1')], ledger: {} });
+    await w.start();
+    await w.emit(piece(0), piece(1));
+    for (let i = 0; i < 3; i++) {
+      await resume(w);
+      expect(w.session.getState()).toMatchObject({ status: 'running', budgetReached: true, droppedTurns: 0 });
+    }
+    await resume(w);
+    expect(w.client.extract).toHaveBeenCalledTimes(5);
+    expect(w.session.getState()).toMatchObject({ status: 'running', budgetReached: false });
+    expect(w.session.getState().claims).toHaveLength(1);
+    await w.session.stop();
+  });
+
+  it('a session that ends while paused settles its waiting claims as unchecked, with nothing counted as dropped', async () => {
+    const w = world({ client: { check: vi.fn(async () => { throw budget(); }) } });
+    w.client.extract.mockResolvedValueOnce({ claims: [claimOf('c1')], ledger: {} });
+    await w.start();
+    await w.emit(piece(0), piece(1));
+    expect(w.session.getState().claims[0].status).toBe('pending');
+    const stopping = w.session.stop('user');
+    await settle();
+    w.fire(100000); // the drain window passes with the check still refused
+    await stopping;
+    const st = w.session.getState();
+    expect(st).toMatchObject({ status: 'ended', droppedTurns: 0, skippedPieces: 0, budgetReached: true });
+    expect(st.claims.map(c => c.status)).toEqual(['unchecked']);
+    expect(w.client.stop).toHaveBeenCalledTimes(1);
   });
 
   it('budgetReached is false until a budget answer arrives', async () => {
