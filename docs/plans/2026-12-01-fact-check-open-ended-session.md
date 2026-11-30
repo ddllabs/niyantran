@@ -1,7 +1,7 @@
 # Plan: fact-check session that runs until the user stops it (F480)
 
-> **Status: Living.** Spec: [2026-12-01-fact-check-open-ended-session](../specs/2026-12-01-fact-check-open-ended-session.md).
-> Branch `task/f480-factcheck-open-ended`. Tracked as F480 in [open-work](open-work.md).
+> **Status: Historical (2026-12-01).** Executed; the release record is in the Done archive under F480. Spec: [2026-12-01-fact-check-open-ended-session](../specs/2026-12-01-fact-check-open-ended-session.md).
+> Branch `task/f480-factcheck-open-ended`, PR #294.
 
 ## Tasks
 
