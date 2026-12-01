@@ -234,11 +234,19 @@ describe('Reload feed (phones)', () => {
     expect(buttons.indexOf('Reload feed')).toBeLessThan(buttons.indexOf('Fullscreen'));
   });
   it('is not a keyboard shortcut and does not swallow the other controls', () => {
-    const out = render({ onReload: vi.fn() });
-    for (const label of ['Pause', 'Play', 'Mute', 'Unmute', 'Fullscreen']) {
-      if (label === 'Pause' || label === 'Play' || label === 'Mute' || label === 'Unmute') continue;
-      expect(btn(out, label)).toBeTruthy();
+    const onReload = vi.fn();
+    let out = render({ onReload });
+    video.emit('playing');
+    out = render({ onReload });
+    // Every other control is still drawn beside it.
+    for (const label of ['Pause', 'Mute', 'Volume', 'Live, at the live edge', 'Fullscreen']) {
+      expect(find(out, (e) => e.props?.['aria-label'] === label), label).toBeTruthy();
     }
-    expect(find(out, (e) => e.props.type === 'range')).toBeTruthy();
+    // No key reloads: not R, and not the bar's own keys, which still do their own jobs.
+    for (const k of ['r', 'R', 'Enter', 'l', 'k', 'm', 'f']) key(k);
+    expect(onReload).not.toHaveBeenCalled();
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    expect(onToggleMute).toHaveBeenCalledTimes(1);
+    expect(box.requestFullscreen).toHaveBeenCalledTimes(1);
   });
 });

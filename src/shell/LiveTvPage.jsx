@@ -26,7 +26,7 @@ import { canSeekVideo, embedVideoId, playingTarget } from './factcheck/factCheck
 import { useFactCheck } from './factcheck/useFactCheck.js';
 import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
 import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
-import { HlsControls, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
+import { HlsControls, fullscreenKind, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
@@ -118,6 +118,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const phone = usePhone();
   const focusPasteRef = useRef(false); // the bar's Paste a link button opened the field: focus goes into it
   const [stageEl, setStageEl] = useState(null); // the player stage (callback ref), for --ltv-stage-h
+  // Fix round A: whether the player box can go fullscreen (HlsControls' own test, with no <video>: a YouTube iframe
+  // has no element-level fallback). Where it cannot (iPhone Safari), the YouTube row draws no Fullscreen button;
+  // YouTube's own fullscreen button still works there. Assumed until the box is mounted, as the stream bar does.
+  const [ytFullscreen, setYtFullscreen] = useState(true);
   const [tabChosen, setTabChosen] = useState(false); // the user picked a lower tab: the phone default no longer applies
   const [playerInfo, setPlayerInfo] = useState(null);
   const [playerError, setPlayerError] = useState(null); // the player's error code, or null
@@ -156,16 +160,20 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // F500 T2: the stage's height (video plus, for a YouTube player, its slim row) is written on the page as
   // --ltv-stage-h, for the rules that must start below it. A ResizeObserver keeps it current (written once where
-  // there is none).
+  // there is none). Only the phone rules read it, so it is measured on phones only (fix round A): from 601px nothing
+  // is observed and the value is removed.
   useEffect(() => {
     const pageEl = stageEl?.closest?.('.ltv-page');
-    if (!stageEl || !pageEl?.style) return undefined;
+    if (!phone || !stageEl || !pageEl?.style) return undefined;
     const write = () => pageEl.style.setProperty('--ltv-stage-h', `${Math.ceil(stageEl.getBoundingClientRect().height)}px`);
     write();
     let observer = null;
     if (typeof ResizeObserver === 'function') { observer = new ResizeObserver(write); observer.observe(stageEl); }
     return () => { observer?.disconnect(); pageEl.style.removeProperty('--ltv-stage-h'); };
-  }, [stageEl]);
+  }, [stageEl, phone]);
+  useEffect(() => {
+    if (open) setYtFullscreen(fullscreenKind(playerContainerRef.current, null) === 'container');
+  }, [open]);
   // The bar's Paste a link button opened the field: focus moves into it (it is shown by the same render).
   useEffect(() => {
     if (!pasteOpen || !focusPasteRef.current) return;
@@ -937,9 +945,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               <button type="button" className="ltv-ytbar-btn" aria-label="Reload feed" title="Reload Live Feed" onClick={reloadFeed}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></svg>
               </button>
-              <button type="button" className="ltv-ytbar-btn" aria-label="Fullscreen" title="Fullscreen" onClick={toggleFullscreen}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
-              </button>
+              {ytFullscreen ? (
+                <button type="button" className="ltv-ytbar-btn" aria-label="Fullscreen" title="Fullscreen" onClick={toggleFullscreen}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
+                </button>
+              ) : null}
               {pillText ? <span className={notHearing ? 'ltv-ytbar-chip ltv-ytbar-chip--quiet' : 'ltv-ytbar-chip'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span> : null}
             </div>
           ) : null}
@@ -948,7 +958,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
           {renderNowPlaying({
-            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind,
+            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind, phone,
           })}
         </div>
 

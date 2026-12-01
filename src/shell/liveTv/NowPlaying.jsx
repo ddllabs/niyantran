@@ -17,8 +17,15 @@ const STAR = (
 );
 
 export function renderNowPlaying({
-  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind,
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind, phone = false,
 }) {
+  // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
+  // is first in the keyboard order as well. From 601px it keeps its old place, after Return to Live Feed.
+  const follow = !linkId && activeChannel ? (
+    <button type="button" className="ltv-action-btn ltv-follow-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
+      {STAR}<span className="ltv-follow-label">{followed ? 'Following' : 'Follow'}</span>
+    </button>
+  ) : null;
   return (
     <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
       {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
@@ -132,6 +139,7 @@ export function renderNowPlaying({
           {['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed'].map((label) => <button type="button" key={label} className="ltv-action-btn" disabled tabIndex={-1}>{label}</button>)}
         </div>
       ) : <div className="ltv-player-controls">
+        {phone ? follow : null}
         {playbackMode === 'archive' && (
           <button
             type="button"
@@ -152,11 +160,7 @@ export function renderNowPlaying({
             </a>
           </>
         )}
-        {!linkId && activeChannel ? (
-          <button type="button" className="ltv-action-btn ltv-follow-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
-            {STAR}<span className="ltv-follow-label">{followed ? 'Following' : 'Follow'}</span>
-          </button>
-        ) : null}
+        {phone ? null : follow}
         {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (
           <button
             type="button"

@@ -1140,7 +1140,10 @@
     gap: 12px;
     padding: var(--ltv-main-pt) 12px 24px;
     overscroll-behavior-y: contain;
-    scroll-padding-top: calc((100vw - 24px) * 9 / 16 + 12px);
+    /* A control scrolled into view (keyboard focus) lands below the whole pinned stage: its measured height
+       (--ltv-stage-h, written on phones by LiveTvPage.jsx: the video plus a YouTube player's row and the stage's own
+       padding), or before it is known the 16:9 video plus the stage's 4px + 6px padding; then a 12px gap. */
+    scroll-padding-top: calc(var(--ltv-stage-h, calc((100vw - 24px) * 9 / 16 + 10px)) + 12px);
   }
   .ltv-body, .ltv-split, .ltv-videocol { display: contents; }
   .ltv-player-stage { position: sticky; top: calc(-1 * var(--ltv-main-pt)); z-index: 5; padding: 4px 0 6px; background: var(--bg); }
@@ -1234,6 +1237,15 @@
      The status pill moves to the row; the newest-claim strip stays 64px up, clear of YouTube's bar. */
   .ltv-video-frame ~ .ltv-fcpill {
     display: none;
+  }
+  /* Fix round A: in fullscreen only the video container is shown (it is the fullscreen element, the iframe's parent),
+     and the row (with the status chip) is outside it, so the pill comes back there. Two rules: a browser drops a
+     whole rule whose selector it does not know. */
+  :fullscreen > .ltv-video-frame ~ .ltv-fcpill {
+    display: inline-flex;
+  }
+  :-webkit-full-screen > .ltv-video-frame ~ .ltv-fcpill {
+    display: inline-flex;
   }
   .ltv-video-frame ~ .ltv-claimstrip-live {
     bottom: 64px;

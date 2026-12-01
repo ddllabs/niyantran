@@ -82,6 +82,8 @@ describe('the YouTube player row (.ltv-ytbar)', () => {
     expect(hasClass(kids[at + 1], 'ltv-ytbar')).toBe(true);
   });
   it('holds Unmute, Reload feed and Fullscreen, each with a name, and no Pause of ours', async () => {
+    // Fix round A: Fullscreen is drawn only where the player box has a fullscreen API, so this box has one.
+    harness.refFactory = () => ({ focus() {}, requestFullscreen() {} });
     const out = await open([ytChannel()]);
     const names = buttonsIn(ytbar(out)).map((b) => b.props['aria-label'] || textOf(b).trim());
     expect(names).toEqual(['Unmute', 'Reload feed', 'Fullscreen']);
@@ -262,6 +264,21 @@ describe('the first lower tab', () => {
   });
 });
 
+// Fix round A: the YouTube row's Fullscreen button uses the stream bar's own test (HlsControls fullscreenKind), so
+// where the player box has no fullscreen API (iPhone Safari) there is no dead button.
+describe('the YouTube row on a browser without fullscreen', () => {
+  it('draws no Fullscreen button when the player box has no fullscreen API', async () => {
+    harness.refFactory = () => ({ focus() {} });
+    const names = buttonsIn(ytbar(await open([ytChannel()]))).map((b) => b.props['aria-label'] || textOf(b).trim());
+    expect(names).toEqual(['Unmute', 'Reload feed']);
+  });
+  it('draws it when the box has only the webkit-prefixed API', async () => {
+    harness.refFactory = () => ({ focus() {}, webkitRequestFullscreen() {} });
+    const names = buttonsIn(ytbar(await open([ytChannel()]))).map((b) => b.props['aria-label'] || textOf(b).trim());
+    expect(names).toEqual(['Unmute', 'Reload feed', 'Fullscreen']);
+  });
+});
+
 describe('--ltv-stage-h', () => {
   const fakeStage = (height) => {
     const props = {};
@@ -272,7 +289,7 @@ describe('--ltv-stage-h', () => {
     globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; h.ro = this; } observe(el) { h.observed.push(el); } disconnect() { h.observed = []; } };
   });
   it('writes the stage\'s height on the page when the stage is attached, and again when it resizes', async () => {
-    const out = await open([ytChannel()]);
+    const out = await open([ytChannel()], { phone: true });
     const { props, el } = fakeStage(303.4);
     stage(out).props.ref(el);
     render();
@@ -283,7 +300,7 @@ describe('--ltv-stage-h', () => {
     expect(props['--ltv-stage-h']).toBe('259px');
   });
   it('removes it and stops observing when the stage goes away', async () => {
-    const out = await open([ytChannel()]);
+    const out = await open([ytChannel()], { phone: true });
     const { props, el } = fakeStage(250);
     stage(out).props.ref(el);
     render();
@@ -294,10 +311,19 @@ describe('--ltv-stage-h', () => {
   });
   it('still writes it once where there is no ResizeObserver', async () => {
     delete globalThis.ResizeObserver;
-    const out = await open([ytChannel()]);
+    const out = await open([ytChannel()], { phone: true });
     const { props, el } = fakeStage(210);
     stage(out).props.ref(el);
     render();
     expect(props['--ltv-stage-h']).toBe('210px');
+  });
+  // Fix round A: only the phone rules read it, so from 601px nothing is measured or written (no new work on desktop).
+  it('writes nothing and observes nothing from 601px', async () => {
+    const out = await open([ytChannel()]);
+    const { props, el } = fakeStage(303);
+    stage(out).props.ref(el);
+    render();
+    expect(props['--ltv-stage-h']).toBeUndefined();
+    expect(h.observed).toEqual([]);
   });
 });
