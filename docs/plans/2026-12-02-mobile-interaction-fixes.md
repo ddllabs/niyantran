@@ -57,4 +57,22 @@ merge. The F500 branch lands first or alongside, because F503 is on it.
 
 ## Result
 
-Not started.
+Wave 1 built 2026-12-02 (F501, F503, F510, F511, F513, F514), merged with the F500 Live TV phone layout into one branch,
+`task/mobile-review-fixes`. Two independent reviews read the merged diff (read only) and found two high findings, which the
+tests had not caught: the phone account sheet made the whole desktop page inert (it rendered at every width), and the
+portalled chat history was judged "outside" by the panel and closed the chat. Both are fixed, with desktop-width tests,
+together with the medium and low findings: the desk-rail keep zone on desktop, Search clicking an inert button, Ctrl or
+Cmd+Enter on touch keyboards, Pay held while a payment is pending, double-tap opening a second file, tap mode on narrow
+desktop windows, `/admin` login on short landscape phones, and the first frame of the marketing marker.
+
+Executed: lint, `npm run build` and `npm test` on the merged branch before the review fixes (650 files, 11,960 tests); each
+task's failing-first guards; headless-Chrome harnesses at 320 to 1100 px for the shell, chat header, file manager, sign-up
+and page root (outside the repository). Read only: the review fixes' interactions. Not measured: any real phone, fullscreen,
+iOS, real YouTube, the real globe in its 64 px slot, dark mode of the model sheet. Left as they were: the Name field on the
+sign-up page is below the first screen at 360 by 640 (the persona choices are on it); Move from an item menu replaces the
+selection; the two-step Reload also applies on desktop browsers that cannot share a tab; PlanBilling.jsx still opens
+invoices with `window.open`. Not built: F512 (Back button), F516, F517.
+
+Android checklist: the ten checks in the review record, in this order of value: model row tap, Back button (not built yet),
+chat with the address bar showing, header buttons at 360 and 412, file selection bar and tap to open, sign-in and sign-up with
+the keyboard open, checkout return from a UPI app, fact-check on Android, landscape home, Back from Google.
