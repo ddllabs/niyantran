@@ -6,7 +6,8 @@ vi.mock('../lib/userStore.js', () => ({ verifiedLocalIdentity: vi.fn() }));
 import { verifiedLocalIdentity } from '../lib/userStore.js';
 import {
   GOOGLE_ANALYTICS_URL, INSIGHTS_PERIODS, REALTIME_REFRESH_MS, SEARCH_CONSOLE_URL,
-  createInsightsController, createRealtimePoller, formatReadTime, loadInsights, loadRealtime, stepPercent,
+  createInsightsController, createRealtimePoller, ctrPercent, formatPosition, formatReadTime, loadGoogle, loadInsights, loadRealtime, loadSearch,
+  stepPercent, GOOGLE_PERIODS, SEARCH_PERIODS, DEFAULT_GOOGLE_PERIOD, DEFAULT_SEARCH_PERIOD,
 } from './insights.js';
 
 const REALTIME = { ok: true, at: '2026-12-01T10:05:12Z', last5: { sessions: 3, users: 1 }, last30: { sessions: 9, users: 2 }, pages: [{ page: '#/home', sessions: 2 }] };
@@ -293,5 +294,87 @@ describe('createRealtimePoller', () => {
     await vi.advanceTimersByTimeAsync(REALTIME_REFRESH_MS);
     expect(onUpdate.mock.lastCall[0].status).toBe('ready');
     poller.stop();
+  });
+});
+
+// ---- F490: the Google Analytics and Search Console reads ----
+
+const GOOGLE = { ok: true, connected: true, period: '7d', from: '2026-11-24', to: '2026-11-30', totals: { users: 4, new_users: 2, sessions: 5, views: 9, key_events: 1 }, days: [] };
+const SEARCH = { ok: true, connected: true, period: '28d', from: '2026-11-01', to: '2026-11-28', totals: { clicks: 3, impressions: 90, ctr: 0.0333, position: 7.25 }, days: [] };
+
+describe('F490: period sets', () => {
+  it('Google has Today, 7 and 30 days (default 7); Search has 7, 28 and 90 days (default 28)', () => {
+    expect(GOOGLE_PERIODS).toEqual([{ id: 'today', label: 'Today' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }]);
+    expect(DEFAULT_GOOGLE_PERIOD).toBe('7d');
+    expect(SEARCH_PERIODS).toEqual([{ id: '7d', label: '7 days' }, { id: '28d', label: '28 days' }, { id: '90d', label: '90 days' }]);
+    expect(DEFAULT_SEARCH_PERIOD).toBe('28d');
+  });
+});
+
+describe('F490: loadGoogle and loadSearch', () => {
+  it('send the verified admin bearer with the period in the query and return the body', async () => {
+    const fetchMock = vi.fn((url) => reply(url.includes('/google') ? GOOGLE : SEARCH));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await loadGoogle('30d')).toEqual({ ok: true, data: GOOGLE });
+    expect(verifiedLocalIdentity).toHaveBeenCalledWith({ admin: true });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/analytics/google?period=30d', { headers: { Authorization: 'Bearer tok-1' } });
+    expect(await loadSearch('90d')).toEqual({ ok: true, data: SEARCH });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/analytics/search?period=90d', { headers: { Authorization: 'Bearer tok-1' } });
+  });
+
+  it('accept a not-connected answer as data', async () => {
+    const body = { ok: true, connected: false, reason: 'no service account' };
+    vi.stubGlobal('fetch', vi.fn(() => reply(body)));
+    expect(await loadGoogle('7d')).toEqual({ ok: true, data: body });
+    expect(await loadSearch('28d')).toEqual({ ok: true, data: body });
+  });
+
+  it('return { ok: false } without a verified admin, on an error status, an odd shape and a thrown fetch', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    verifiedLocalIdentity.mockResolvedValueOnce(null);
+    expect(await loadGoogle('7d')).toEqual({ ok: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const load of [loadGoogle, loadSearch]) {
+      fetchMock.mockImplementationOnce(() => reply({ ok: false, error: 'quota detail' }, 502));
+      expect(await load('7d')).toEqual({ ok: false });
+      fetchMock.mockImplementationOnce(() => reply({ ok: true, connected: true }));
+      expect(await load('7d')).toEqual({ ok: false });
+      fetchMock.mockImplementationOnce(() => reply({ ok: true }));
+      expect(await load('7d')).toEqual({ ok: false });
+      fetchMock.mockImplementationOnce(() => reply(null));
+      expect(await load('7d')).toEqual({ ok: false });
+      fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+      expect(await load('7d')).toEqual({ ok: false });
+    }
+  });
+
+  it('a controller built on loadGoogle ignores a slow answer for an earlier period', async () => {
+    const slow = deferred();
+    vi.stubGlobal('fetch', vi.fn((url) => (url.includes('period=30d') ? slow.promise : reply({ ...GOOGLE, period: 'today' }))));
+    const ctl = createInsightsController({ load: loadGoogle, initialPeriod: DEFAULT_GOOGLE_PERIOD });
+    const first = ctl.select('30d');
+    await ctl.select('today');
+    slow.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...GOOGLE, period: '30d' }) });
+    await first;
+    expect(ctl.getState().period).toBe('today');
+    expect(ctl.getState().data.period).toBe('today');
+  });
+});
+
+describe('F490: ctrPercent and formatPosition', () => {
+  it('shows a fraction as a percentage with one decimal, and a dash with no impressions', () => {
+    expect(ctrPercent(0.0234, 100)).toBe('2.3%');
+    expect(ctrPercent(0.5, 10)).toBe('50.0%');
+    expect(ctrPercent(0, 10)).toBe('0.0%');
+    expect(ctrPercent(0.1, 0)).toBe('—');
+    expect(ctrPercent(0.1, undefined)).toBe('—');
+    expect(ctrPercent('x', 10)).toBe('0.0%');
+  });
+  it('shows a position with one decimal and 0.0 for a non-number', () => {
+    expect(formatPosition(7.25)).toBe('7.3');
+    expect(formatPosition(12)).toBe('12.0');
+    expect(formatPosition(undefined)).toBe('0.0');
+    expect(formatPosition('n/a')).toBe('0.0');
   });
 });
