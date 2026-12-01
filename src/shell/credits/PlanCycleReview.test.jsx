@@ -185,3 +185,39 @@ it('does not change what is sent to Checkout or how a success is handled',async(
  await pay(render()).props.onClick();
  expect(f.checkout).toHaveBeenCalledWith({planId:'max',quoteId:'quote-fixture',user});expect(updated).toHaveBeenCalled();
 });
+
+// F514 review fixes: a payment that reached Razorpay but is not confirmed must not be payable again at once.
+it('disables Pay online while a payment is pending, and says why, until purchases are reviewed',async()=>{
+ f.states=['max',liveQuote(),null,false,'',null,0,'ready'];
+ f.checkout.mockResolvedValue({ok:false,pending:true,purchaseId:'order-fixture',reason:'Payment confirmation is pending. Check your purchases before paying again.'});
+ await pay(render()).props.onClick();
+ let tree=render();
+ expect(pay(tree).props.disabled).toBe(true);expect(text(tree)).toContain('Check your purchases before paying again');
+ const target={scrollIntoView:vi.fn(),focus:vi.fn()};
+ vi.stubGlobal('document',{getElementById:()=>target});vi.stubGlobal('requestAnimationFrame',cb=>cb());
+ try{all(tree,n=>n.type==='button'&&text(n)==='Show my purchases')[0].props.onClick();}finally{vi.unstubAllGlobals();}
+ tree=render();expect(pay(tree).props.disabled).toBe(false);
+});
+it('a refreshed quote lifts the pending hold',async()=>{
+ f.states=['max',liveQuote(),null,false,'',null,0,'ready'];
+ f.checkout.mockResolvedValue({ok:false,pending:true,purchaseId:'order-fixture',reason:'x'});
+ await pay(render()).props.onClick();
+ all(render(),n=>n.type==='button'&&text(n)==='Refresh quote')[0].props.onClick();
+ expect(f.states[8]).toBeNull();
+});
+it('treats a failed verification after Razorpay accepted the payment as pending, not "not completed"',async()=>{
+ // billing.js verify handler: a 4xx such as a signature mismatch returns pending:false but carries the purchaseId
+ f.states=['max',liveQuote(),null,false,'',null,0,'ready'];
+ f.checkout.mockResolvedValue({ok:false,pending:false,purchaseId:'order-fixture',reason:'Signature mismatch.',mode:'razorpay'});
+ await pay(render()).props.onClick();
+ const tree=render();
+ expect(text(tree)).toContain('Payment still being confirmed');expect(text(tree)).not.toContain('Payment not completed');
+ expect(text(tree)).toContain('Check your purchases before paying again');expect(pay(tree).props.disabled).toBe(true);
+});
+it('keeps "not completed" for dismissed, failed and retryable results (no payment was taken)',async()=>{
+ for(const result of [{ok:false,reason:'Payment cancelled.',mode:'razorpay'},{ok:false,reason:'Payment failed.',mode:'razorpay'},{ok:false,retryable:true,purchaseId:'order-fixture',reason:'Checkout did not start. You can retry this purchase.'}]){
+  f.states=['max',liveQuote(),null,false,'',null,0,'ready'];f.checkout.mockResolvedValue(result);
+  await pay(render()).props.onClick();const tree=render();
+  expect(text(tree)).toContain('Payment not completed');expect(pay(tree).props.disabled).toBe(false);
+ }
+});
