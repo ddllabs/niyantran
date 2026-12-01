@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
 import { markGoogleAuthStart } from '../lib/siteHead.js';
 
@@ -39,6 +39,15 @@ export default function GoogleSignInButton({
   const facadeLabel =
     label ||
     (text === 'signup_with' ? 'Sign up with Google' : text === 'continue_with' ? 'Continue with Google' : 'Sign in with Google');
+
+  // F514: after the redirect to Google, Back can restore this page from the back/forward cache with the
+  // button still busy and disabled. A restored (persisted) page shows it ready again.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const restored = (event) => { if (event.persisted) setBusy(false); };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
 
   async function handleGoogleClick() {
     if (disabled || busy) return;

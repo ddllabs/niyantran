@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { fetchPlanPeriods, openInvoice } from '../../lib/billing.js';
+import { fetchPlanPeriods } from '../../lib/billing.js';
 import { creditsText } from '../../lib/creditsStore.js';
 import { PUBLIC_PLANS } from '../../lib/publicPlans.js';
+import InvoicePreview from './InvoicePreview.jsx';
 
 const day = value => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -9,6 +10,9 @@ const day = value => new Date(value).toLocaleDateString('en-IN', { day: 'numeric
 export default function PlanPeriods({ revision = 0, compact = false }) {
   const [periods, setPeriods] = useState(null);
   const [error, setError] = useState('');
+  // F514: the invoice opens in the in-page dialog (as in the billing history). A window opened after an await
+  // is blocked by iOS, and the dialog needs no pop-up permission.
+  const [invoiceId, setInvoiceId] = useState(null);
   useEffect(() => {
     let live = true;
     fetchPlanPeriods().then(list => { if (live) { setPeriods(list); setError(''); } })
@@ -26,9 +30,10 @@ export default function PlanPeriods({ revision = 0, compact = false }) {
           <strong>{name.charAt(0) + name.slice(1).toLowerCase()} · {period.status === 'scheduled' ? compact ? 'Paid · starts next cycle' : 'Scheduled' : 'Active'}</strong>
           <span>{day(period.startsAt)} – {day(period.endsAt)}</span>
           <span>{creditsText(period.credits)} allowance{period.status === 'scheduled' ? ' — available when this period starts; excluded from your current balance.' : ' for this period.'}</span>
-          {period.invoiceId ? <button type="button" className="plan-up-inv-link" onClick={() => openInvoice(period.invoiceId)}>Open invoice</button> : null}
+          {period.invoiceId ? <button type="button" className="plan-up-inv-link" onClick={() => setInvoiceId(period.invoiceId)}>Open invoice</button> : null}
         </li>;
       })}</ul> : <p className="plan-up-note">No upcoming paid periods. Your current plan is shown above.</p>}
     <p className="plan-up-note">No automatic renewal. Top-up credits keep their own expiry dates.</p>
+    {invoiceId ? <InvoicePreview invoiceId={invoiceId} onClose={() => setInvoiceId(null)} /> : null}
   </section>;
 }

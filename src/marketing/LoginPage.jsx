@@ -16,6 +16,14 @@ import DataGlobe from './DataGlobe.jsx';
 import { prefetchTerminal } from '../lib/loadTerminal.js';
 import GoogleSignInButton from './GoogleSignInButton.jsx';
 import { trackGaEvent } from '../lib/siteHead.js';
+import { mailProviderFor } from './mailProvider.js';
+
+// A rate limit is not a wrong password: Supabase answers HTTP 429 or one of its rate-limit codes.
+function isRateLimit(error) {
+  const code = String(error?.code || '').toLowerCase();
+  return error?.status === 429 || code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit'
+    || String(error?.message || '').toLowerCase().includes('rate limit');
+}
 
 export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
   const [error, setError] = useState('');
@@ -23,6 +31,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
   const [userId, setUserId] = useState('');
   const [pass, setPass] = useState('');
   const root = useRef(null);
+  const errorBox = useRef(null);
   const [verifiedNotice] = useState(() => {
     if (typeof location === 'undefined') return false;
     return location.href?.includes('verified=true') || location.hash?.includes('verified=true');
@@ -37,6 +46,11 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
       setUserId(lastEmail);
     }
   }, []);
+
+  // F514: on a short phone the error used to land below the fold; bring it into view when it appears.
+  useEffect(() => {
+    if (error) errorBox.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
 
   // A globe label already stored its destination; the visitor is on sign-in, so bring them to it.
   const focusSignIn = () => root.current?.querySelector('input[name="user"]')?.focus();
@@ -80,7 +94,9 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
         const unconfirmed = String(result.error.message || '').toLowerCase().includes('email not confirmed');
         setError(unconfirmed
           ? 'Please confirm your email address before logging in. Check your inbox for the confirmation link.'
-          : 'Sign-in failed. Check your email and password.');
+          : isRateLimit(result.error)
+            ? 'Too many sign-in attempts. Wait a few minutes, then try again.'
+            : 'Sign-in failed. Check your email and password.');
         return;
       }
       const session = result.data?.session;
@@ -132,6 +148,8 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
     }
   }
 
+  const mailProvider = mailProviderFor(userId);
+
   return (
     <div className="mkt-login mkt-login-globe mkt-login-earth" ref={root} onMouseMove={onMove}>
       <div className="mkt-login-art" aria-hidden="true">
@@ -159,12 +177,15 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
 
         <form onSubmit={handleSubmit} autoComplete="off">
           <label className="mkt-field">
-            <span>User ID</span>
+            <span>Email</span>
             <input
               name="user"
               type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
               autoComplete="username"
-              spellCheck="false"
+              spellCheck={false}
               required
               autoFocus={typeof window !== 'undefined' ? window.innerWidth >= 768 : false}
               value={userId}
@@ -183,7 +204,10 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
                   color: '#38bdf8',
                   fontSize: '12px',
                   cursor: 'pointer',
-                  padding: 0,
+                  // 44px tap area without moving the label row (F514)
+                  minHeight: '44px',
+                  padding: '0 0 0 8px',
+                  margin: '-14px 0',
                   textDecoration: 'none',
                 }}
               >
@@ -203,6 +227,36 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
             {pending ? 'Signing in…' : 'Sign in'}
           </button>
 
+          {/* F514: directly under the button it belongs to, above the Google button, and scrolled into view */}
+          <div className="mkt-err" role="alert" ref={errorBox} style={error ? { scrollMarginBottom: '16px' } : { minHeight: 0, marginTop: 0 }}>
+            {error}
+            {error.includes('confirm your email') && mailProvider && (
+              <div style={{ marginTop: '10px' }}>
+                <a
+                  href={mailProvider.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    minHeight: '44px',
+                    boxSizing: 'border-box',
+                    background: mailProvider.name === 'Gmail' ? '#ea4335' : '#012ea1',
+                    color: '#ffffff',
+                    padding: '8px 14px',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                    fontWeight: '600',
+                    textDecoration: 'none',
+                  }}
+                >
+                  Open {mailProvider.name} ↗
+                </a>
+              </div>
+            )}
+          </div>
+
           <div className="mkt-google-block mkt-google-below">
             <div className="mkt-auth-or" aria-hidden="true">
               <span>or</span>
@@ -213,32 +267,6 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
             />
           </div>
 
-          <div className="mkt-err" role="alert">
-            {error}
-            {error.includes('confirm your email') && (
-              <div style={{ marginTop: '10px' }}>
-                <a
-                  href="https://mail.google.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    background: '#ea4335',
-                    color: '#ffffff',
-                    padding: '8px 14px',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    fontWeight: '600',
-                    textDecoration: 'none',
-                  }}
-                >
-                  Open Gmail ↗
-                </a>
-              </div>
-            )}
-          </div>
         </form>
 
         <p className="mkt-auth-switch">

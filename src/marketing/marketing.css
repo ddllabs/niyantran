@@ -5005,13 +5005,15 @@ html.mkt-doc #root {
   .mkt-field input, .mkt-field select { font-size: 16px !important; min-height: 44px; }
   .mkt-btn-primary, .mkt-btn-social, .mkt-btn-submit, .mkt-cta { min-height: 44px; }
 }
+/* F514 (OTHER-3): the compact sign-up context above (90px globe beside the headline, 64px below 420px) must
+   survive the page-wide `.mkt-signup-illustration{width:100%;max-width:clamp(...)}` rule, which comes later and
+   would otherwise win. This block used to turn the context back into a centred block with a 300px globe, which
+   put the form 1,459px down on a 360 by 640 phone. */
 @media(max-width:850px){
- .mkt-signup-context{display:block;text-align:center}
- .mkt-signup-illustration{width:min(300px,70vw);max-width:300px;margin:0 auto 20px}
- .mkt-signup-context p{margin-inline:auto}
- .mkt-signup-context-desks{margin-top:16px;padding-top:12px}
+ .mkt-signup-illustration{width:90px;max-width:90px;margin:0}
+ .mkt-signup-context-desks{font-size:11px}
 }
-@media(max-width:420px){.mkt-signup-context h2{font-size:24px}}
+@media(max-width:420px){.mkt-signup-illustration{width:64px;max-width:64px}}
 
 .mkt-signup-legal{margin:4px 0 12px;font-size:12px;line-height:1.5;color:var(--mkt-text)}
 .mkt-signup-legal a{color:var(--mkt-blue);text-underline-offset:2px}
