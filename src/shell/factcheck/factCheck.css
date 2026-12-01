@@ -661,7 +661,8 @@
    height, both set by the page; the fallbacks are the bar's height and a 16:9 video) down to the bottom bar
    (--ltv-bottom). It is its own scroller, so the sticky Start and Cancel row stays at its foot. */
 @media (max-width: 600px) {
-  .fc-panel--idle { gap: 8px; }
+  /* Two classes: T4's phone `.fc-panel { gap: 12px }` comes later in this file and must not win here. */
+  .fc-panel.fc-panel--idle { gap: 8px; }
   .fc-panel--idle .fc-headtext { display: flex; align-items: center; gap: 8px; }
   .fc-panel--idle .fc-headtext p.fc-status {
     flex: none; margin-top: 0; padding: 2px 10px;
@@ -703,6 +704,15 @@
   }
   .fc-choose--sheet .fc-actions [data-fc="confirm"] { flex: 1 1 auto; justify-content: center; }
   .fc-choose--sheet .fc-actions [data-fc="cancel"] { flex: none; justify-content: center; }
+  /* While the sheet is open (FactCheckPanel.jsx sets data-sheet-open on the page) the scroller gets room below its
+     content of one screen less the pinned stage, so even a short page can scroll the stage to its pinned place and the
+     sheet's top meets the video's bottom edge. The panel behind shrinks when the sheet leaves its flow. */
+  .ltv-page[data-sheet-open] .ltv-main {
+    padding-bottom: calc(100vh - var(--ltv-top, 56px) - var(--ltv-bottom, 56px) - var(--ltv-stage-h, calc(100vw * 9 / 16)));
+    padding-bottom: calc(100dvh - var(--ltv-top, 56px) - var(--ltv-bottom, 56px) - var(--ltv-stage-h, calc(100vw * 9 / 16)));
+  }
+  /* F495's hidden microphone check: its raw text is no smaller than 11px on a phone. */
+  .fc-mic-check-text pre { font-size: 11px; }
 }
 @media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
   .fc-choose--sheet { animation: fc-sheet-in 180ms ease-out; }

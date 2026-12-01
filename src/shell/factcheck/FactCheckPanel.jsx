@@ -42,10 +42,16 @@ function useSheet() {
   const [sheet, setSheet] = useState(sheetMatches);
   useEffect(() => {
     const mq = sheetQuery();
-    if (!mq || typeof mq.addEventListener !== 'function') return undefined;
+    if (!mq) return undefined;
     const onChange = () => setSheet(mq.matches === true);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    // Safari before 14 has only the older listener methods.
+    if (typeof mq.addListener !== 'function') return undefined;
+    mq.addListener(onChange);
+    return () => mq.removeListener?.(onChange);
   }, []);
   return sheet;
 }
@@ -63,6 +69,16 @@ function pinStage(el) {
     const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     scroller.scrollBy({ top: down, behavior: calm ? 'auto' : 'smooth' });
   } catch { /* a missing scroll never blocks the start screen */ }
+}
+
+// Runs `fn` after the next frame is laid out (a timer where there are no frames); the result cancels it.
+function nextFrame(fn) {
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    const id = window.requestAnimationFrame(fn);
+    return { cancel: () => window.cancelAnimationFrame?.(id) };
+  }
+  const id = setTimeout(fn, 16);
+  return { cancel: () => clearTimeout(id) };
 }
 
 // Makes everything outside `el` inert: each sibling of `el` and of each of its ancestors up to the body. Returns the
@@ -225,19 +241,32 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   // root's class and dialog attributes differ (the panel's useId order depends on the tree).
   const sheet = useSheet();
   const box = useRef(null);
+  // What had focus when the screen opened (read on the first render, before any effect moves focus): the start button,
+  // or "Re-analyze this block". Focus goes back to it on close while it is still in the page, else to the start button.
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement ?? null));
   useEffect(() => {
     const el = box.current;
     if (!sheet || !el) return undefined;
-    pinStage(el);
+    // The page gets room below its content while the sheet is open (factCheck.css, data-sheet-open), so even a short
+    // page can scroll the video to its pinned place; the scroll waits a frame for that room to be laid out.
+    const page = el.closest?.('.ltv-page') ?? null;
+    page?.setAttribute('data-sheet-open', '');
+    const frame = nextFrame(() => pinStage(el));
     const undo = inertOutside(el);
     if (!el.contains(el.ownerDocument?.activeElement)) el.focus({ preventScroll: true });
     return () => {
+      frame.cancel();
+      page?.removeAttribute('data-sheet-open');
       undo();
       setTimeout(() => {
         const active = document.activeElement;
-        if (!active || active === document.body) document.getElementById('fc-entry')?.focus();
+        if (active && active !== document.body) return;
+        if (opener && opener !== document.body && opener.isConnected) opener.focus();
+        else document.getElementById('fc-entry')?.focus();
       }, 0);
     };
+    // The opener is fixed for the life of this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
   const sheetProps = sheet ? {
     role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a length', tabIndex: -1,
