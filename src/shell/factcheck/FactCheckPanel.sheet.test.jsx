@@ -171,3 +171,61 @@ describe('phone: running and ended head', () => {
     expect(render({ ...v, capture: { ...v.capture, route: 'element', lastCapture: 'element' } })).not.toContain('data-fc="mic-label"');
   });
 });
+
+// The cascade, not only the text: which `gap` the idle card (.fc-panel.fc-panel--idle) gets at a given width, from
+// every rule in factCheck.css that applies to it (selectors made only of its own classes), by specificity then order.
+function cascadeFor(source, classes, prop, width) {
+  const src = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = []; const stack = []; let buf = '';
+  for (const ch of src) {
+    if (ch === '{') { stack.push(buf.trim()); buf = ''; } else if (ch === '}') {
+      const prelude = stack.pop();
+      if (prelude !== undefined && !prelude.startsWith('@')) rules.push({ selector: prelude, body: buf, at: [...stack] });
+      buf = '';
+    } else buf += ch;
+  }
+  const feature = (f) => {
+    const max = f.match(/max-width:\s*(\d+)px/); if (max) return width <= Number(max[1]);
+    const min = f.match(/min-width:\s*(\d+)px/); if (min) return width >= Number(min[1]);
+    return /prefers-reduced-motion:\s*no-preference|container-type/.test(f);
+  };
+  const applies = (at) => at.every((p) => {
+    if (p.startsWith('@keyframes')) return false;
+    if (!p.startsWith('@media') && !p.startsWith('@supports')) return false; // a nested style rule: not a plain match
+    return p.replace(/^@\w+/, '').split(',').some((part) => (part.match(/\([^)]*\)/g) || []).every(feature));
+  });
+  let best = null;
+  rules.forEach((r, order) => {
+    if (!applies(r.at)) return;
+    const decl = r.body.match(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`));
+    if (!decl) return;
+    for (const sel of r.selector.split(',').map((x) => x.trim())) {
+      const own = /^(\.[\w-]+)+$/.test(sel) && sel.slice(1).split('.').every((c) => classes.includes(c));
+      if (!own) continue;
+      const spec = sel.split('.').length - 1;
+      if (!best || spec > best.spec || (spec === best.spec && order > best.order)) best = { spec, order, value: decl[1].trim(), sel };
+    }
+  });
+  return best;
+}
+
+describe('the idle card on a phone keeps its 8px gaps (the cascade with the T4 block loaded)', () => {
+  it('8px at 390 and 360 wide, not the running panel’s 12px', () => {
+    for (const w of [390, 360]) expect(cascadeFor(css, ['fc-panel', 'fc-panel--idle'], 'gap', w)?.value).toBe('8px');
+  });
+  it('the running panel still gets 12px on a phone, and wider than 600px the idle card keeps the old 10px', () => {
+    expect(cascadeFor(css, ['fc-panel'], 'gap', 390)?.value).toBe('12px');
+    expect(cascadeFor(css, ['fc-panel', 'fc-panel--idle'], 'gap', 800)?.value).toBe('10px');
+  });
+});
+
+describe('room for a short page, and the microphone check text (F500 T3 block)', () => {
+  it('while the sheet is open the scroller gets one screen less the stage below its content', () => {
+    const r = rule('.ltv-page[data-sheet-open] .ltv-main');
+    expect(r).toContain('padding-bottom: calc(100dvh - var(--ltv-top, 56px) - var(--ltv-bottom, 56px) - var(--ltv-stage-h, calc(100vw * 9 / 16)));');
+    expect(r).toContain('padding-bottom: calc(100vh - '); // the fallback before it, for browsers without dvh
+  });
+  it('the hidden microphone check’s raw text is 11px on a phone (10px elsewhere, as before)', () => {
+    expect(rule('.fc-mic-check-text pre')).toMatch(/font-size: 11px;/);
+  });
+});

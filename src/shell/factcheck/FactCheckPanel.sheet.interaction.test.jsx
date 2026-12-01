@@ -44,17 +44,23 @@ function buildPage() {
   main.rectTop = 56; stage.rectTop = 56;
   main.getBoundingClientRect = () => ({ top: main.rectTop });
   stage.getBoundingClientRect = () => ({ top: stage.rectTop });
-  main.scrollBy = vi.fn();
   main.querySelector = (sel) => (sel === '.ltv-player-stage' ? stage : null);
-  sheet.closest = (sel) => (sel === '.ltv-main' ? main : null);
-  return { first, last, sheet, intro, head, fcBody, panel, stage, main, topbar, nav, root, portal, body, entry };
+  // The page (.ltv-page) is a plain record of attribute calls, in order with the scroll.
+  const ltvPage = { log: [], attrs: new Set() };
+  ltvPage.setAttribute = (a) => { ltvPage.attrs.add(a); ltvPage.log.push(`set ${a}`); };
+  ltvPage.removeAttribute = (a) => { ltvPage.attrs.delete(a); ltvPage.log.push(`remove ${a}`); };
+  main.scrollBy = vi.fn(() => ltvPage.log.push('scroll'));
+  sheet.closest = (sel) => (sel === '.ltv-main' ? main : sel === '.ltv-page' ? ltvPage : null);
+  return { ltvPage, first, last, sheet, intro, head, fcBody, panel, stage, main, topbar, nav, root, portal, body, entry };
 }
 const inertNames = () => ['first', 'last', 'sheet', 'intro', 'head', 'fcBody', 'panel', 'stage', 'main', 'topbar', 'nav', 'root', 'portal']
   .filter((k) => page[k].inert);
 
-function setQuery(matches, calm = false) {
+function setQuery(matches, calm = false, legacy = false) {
   listeners = [];
-  const mq = { matches, addEventListener: (_t, fn) => listeners.push(fn), removeEventListener: (_t, fn) => { listeners = listeners.filter((f) => f !== fn); } };
+  const add = (...a) => listeners.push(a[a.length - 1]);
+  const remove = (...a) => { listeners = listeners.filter((f) => f !== a[a.length - 1]); };
+  const mq = legacy ? { matches, addListener: add, removeListener: remove } : { matches, addEventListener: add, removeEventListener: remove };
   globalThis.window = { matchMedia: (q) => (q === PHONE ? mq : { matches: calm && q === '(prefers-reduced-motion: reduce)' }) };
   return mq;
 }
@@ -151,6 +157,8 @@ describe('on a phone, the video is pinned when the sheet opens', () => {
     setQuery(true);
     page.stage.rectTop = 164; // the selector (108px) is still above the stage
     harness.render(Choose, props());
+    expect(page.main.scrollBy).not.toHaveBeenCalled(); // waits a frame for the page's extra room
+    vi.advanceTimersByTime(20);
     expect(page.main.scrollBy).toHaveBeenCalledTimes(1);
     expect(page.main.scrollBy).toHaveBeenCalledWith({ top: 108, behavior: 'smooth' });
   });
@@ -158,6 +166,7 @@ describe('on a phone, the video is pinned when the sheet opens', () => {
     setQuery(true, true);
     page.stage.rectTop = 164;
     harness.render(Choose, props());
+    vi.advanceTimersByTime(20);
     expect(page.main.scrollBy).toHaveBeenCalledWith({ top: 108, behavior: 'auto' });
   });
   it('does not move when the stage is already pinned, and never scrolls up', () => {
@@ -166,6 +175,7 @@ describe('on a phone, the video is pinned when the sheet opens', () => {
       setQuery(true);
       page.stage.rectTop = top;
       harness.render(Choose, props());
+      vi.advanceTimersByTime(20);
       expect(page.main.scrollBy).not.toHaveBeenCalled();
     }
   });
@@ -173,16 +183,93 @@ describe('on a phone, the video is pinned when the sheet opens', () => {
     setQuery(true);
     page.stage.rectTop = 164;
     harness.render(Choose, props());
+    vi.advanceTimersByTime(20);
     harness.render(Choose, props());
     harness.unmount();
     vi.runAllTimers();
     expect(page.main.scrollBy).toHaveBeenCalledTimes(1);
   });
-  it('not on a phone: no scroll', () => {
+  it('not on a phone: no scroll and no page attribute', () => {
     setQuery(false);
     page.stage.rectTop = 164;
     harness.render(Choose, props());
+    vi.runAllTimers();
     expect(page.main.scrollBy).not.toHaveBeenCalled();
+    expect(page.ltvPage.log).toEqual([]);
+  });
+  it('marks the page while open (before the scroll) and unmarks it on close', () => {
+    setQuery(true);
+    page.stage.rectTop = 164;
+    harness.render(Choose, props());
+    expect(page.ltvPage.attrs.has('data-sheet-open')).toBe(true);
+    vi.advanceTimersByTime(20);
+    harness.unmount();
+    expect(page.ltvPage.log).toEqual(['set data-sheet-open', 'scroll', 'remove data-sheet-open']);
+    expect(page.ltvPage.attrs.size).toBe(0);
+  });
+  it('unmarks the page when a phone turns wider', () => {
+    const mq = setQuery(true);
+    harness.render(Choose, props());
+    mq.matches = false;
+    listeners.forEach((fn) => fn());
+    harness.render(Choose, props());
+    expect(page.ltvPage.attrs.size).toBe(0);
+  });
+  it('scrolls after the next animation frame where there is one, and not if the sheet closed first', () => {
+    setQuery(true);
+    const frames = [];
+    globalThis.window.requestAnimationFrame = (fn) => frames.push(fn);
+    globalThis.window.cancelAnimationFrame = (id) => { frames[id - 1] = null; };
+    page.stage.rectTop = 164;
+    harness.render(Choose, props());
+    vi.runAllTimers();
+    expect(page.main.scrollBy).not.toHaveBeenCalled();
+    frames[0]();
+    expect(page.main.scrollBy).toHaveBeenCalledTimes(1);
+    harness.unmount();
+    // A second opening closed before its frame: the frame is cancelled.
+    harness.reset(); page = buildPage(); globalThis.document = doc; harness.refFactory = () => page.sheet;
+    harness.render(Choose, props());
+    harness.unmount();
+    expect(frames[1]).toBeNull();
+  });
+});
+
+describe('on a phone, focus returns to what opened the sheet', () => {
+  it('to the opener (Re-analyze this block) while it is still in the page', () => {
+    setQuery(true);
+    const opener = { isConnected: true, focus: vi.fn() };
+    doc.activeElement = opener; // focus at the first render
+    harness.render(Choose, props());
+    harness.unmount();
+    doc.activeElement = doc.body;
+    vi.runAllTimers();
+    expect(opener.focus).toHaveBeenCalledTimes(1);
+    expect(page.entry.focus).not.toHaveBeenCalled();
+  });
+  it('to the start button when the opener has left the page', () => {
+    setQuery(true);
+    const opener = { isConnected: false, focus: vi.fn() };
+    doc.activeElement = opener;
+    harness.render(Choose, props());
+    harness.unmount();
+    doc.activeElement = doc.body;
+    vi.runAllTimers();
+    expect(opener.focus).not.toHaveBeenCalled();
+    expect(page.entry.focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('older Safari (addListener only)', () => {
+  it('follows the phone query through the older listener methods', () => {
+    const mq = setQuery(true, false, true);
+    harness.render(Choose, props());
+    expect(listeners).toHaveLength(1);
+    mq.matches = false;
+    listeners.forEach((fn) => fn());
+    const out = harness.render(Choose, props());
+    expect(out.props.role).toBeUndefined();
+    expect(inertNames()).toEqual(['portal']);
   });
 });
 
