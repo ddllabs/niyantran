@@ -653,3 +653,9 @@
 .fc-mic-check-table th, .fc-mic-check-table td { border: 1px solid var(--border, rgba(127,127,127,.3)); padding: 2px 4px; text-align: left; vertical-align: top; }
 .fc-mic-check-table tr[data-best] { font-weight: 600; }
 .fc-mic-check-text pre { white-space: pre-wrap; word-break: break-word; font-size: 10px; margin: 4px 0 0; }
+
+/* ===== F500 T3: phone idle card and the picker as a bottom sheet. Task T3 edits only between these two comments (plus deleting old rules this block replaces). ===== */
+/* ===== end F500 T3 ===== */
+
+/* ===== F500 T4: phone running panel (status row, tabs, tally tiles, now hearing, claim cards). Task T4 edits only between these two comments. ===== */
+/* ===== end F500 T4 ===== */

@@ -1113,3 +1113,9 @@
 .theme-dark .ltv-offline-badge { color: #fca5a5; }
 .theme-dark .ltv-archive-badge { color: #a5b4fc; }
 .theme-dark .ltv-video-playback-badge { color: #d8b4fe; }
+
+/* ===== F500 T1: phone page height and pinned video. Task T1 edits only between these two comments (plus deleting the old rules this block replaces). ===== */
+/* ===== end F500 T1 ===== */
+
+/* ===== F500 T2: phone selector row, now playing, player controls and contextual chips. Task T2 edits only between these two comments. ===== */
+/* ===== end F500 T2 ===== */
