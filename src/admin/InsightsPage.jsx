@@ -1,5 +1,6 @@
 // F485: the admin "Insights" page (docs/specs/2026-12-01-admin-insights.md section 4). Platform shows live visitors, page views,
-// paths and the sign-up funnel by campaign from our own events; Google Analytics and Search only say they are not connected.
+// paths and the sign-up funnel by campaign from our own events. F490: Google Analytics and Search show Google's figures, or
+// say they are not connected.
 // The view is a plain function of its inputs, so every state renders without a browser; the component wires it to the two
 // controllers of insights.js, which hold the refresh and period rules.
 //
@@ -7,12 +8,15 @@
 // never as a link address. The server's error text is never shown; every failure is one fixed sentence.
 import { useEffect, useRef, useState } from 'react';
 import {
-  DEFAULT_PERIOD, GOOGLE_ANALYTICS_URL, INSIGHTS_PERIODS, SEARCH_CONSOLE_URL,
-  createInsightsController, createRealtimePoller, formatReadTime, stepPercent,
+  DEFAULT_GOOGLE_PERIOD, DEFAULT_PERIOD, DEFAULT_SEARCH_PERIOD, GOOGLE_ANALYTICS_URL, GOOGLE_PERIODS, INSIGHTS_PERIODS,
+  SEARCH_CONSOLE_URL, SEARCH_PERIODS,
+  createInsightsController, createRealtimePoller, ctrPercent, formatPosition, formatReadTime, loadGoogle, loadSearch, stepPercent,
 } from './insights.js';
 
 export const LOAD_ERROR = 'The figures could not be loaded.';
 export const EMPTY = 'No page views in this period yet.';
+export const GOOGLE_EMPTY = 'No data from Google for this period yet.';
+export const SEARCH_EMPTY = 'No search data for this period yet. A new site can take a few days to appear.';
 const REALTIME_ERROR = 'The live figures could not be read.';
 const NOT_CONNECTED_TEXT = 'Figures appear here once the developer adds a Google service account with read access to the Analytics property (Search Console for Search).';
 
@@ -37,17 +41,36 @@ function Section({ title, children }) {
   );
 }
 
-function Table({ label, head, rows, empty }) {
+function Table({ label, head, rows, empty, lead = 1 }) {
   return (
     <div className="adm-table-wrap adm-ins-wrap">
       <table className="adm-table" aria-label={label}>
         <thead>
-          <tr>{head.map((h, i) => <th key={h} scope="col" className={i > 0 ? 'adm-ins-num' : undefined}>{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={h} scope="col" className={i >= lead ? 'adm-ins-num' : undefined}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.length ? rows : <tr><td className="adm-empty" colSpan={head.length}>{empty}</td></tr>}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function PeriodSwitch({ periods, current, onPick }) {
+  return (
+    <div className="adm-seg adm-ins-periods" role="group" aria-label="Period">
+      <span className="adm-seg-label">Period</span>
+      {periods.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          className="adm-btn ghost adm-seg-btn"
+          aria-pressed={current === p.id}
+          onClick={() => onPick(p.id)}
+        >
+          {p.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -88,16 +111,16 @@ function Realtime({ realtime }) {
   );
 }
 
-function Days({ days }) {
+function Days({ days, field = 'views', label = 'Views by day' }) {
   const rows = list(days);
-  const max = Math.max(1, ...rows.map((d) => num(d?.views)));
+  const max = Math.max(1, ...rows.map((d) => num(d?.[field])));
   return (
-    <div className="adm-dist" role="list" aria-label="Views by day">
+    <div className="adm-dist" role="list" aria-label={label}>
       {rows.map((d, i) => (
         <div key={i} className="adm-ins-day" role="listitem">
           <span className="adm-ins-day-label">{String(d?.day ?? '')}</span>
-          <div className="adm-bar"><i style={{ width: `${(100 * num(d?.views)) / max}%`, background: 'var(--adm-blue)' }} /></div>
-          <b>{fmt(d?.views)}</b>
+          <div className="adm-bar"><i style={{ width: `${(100 * num(d?.[field])) / max}%`, background: 'var(--adm-blue)' }} /></div>
+          <b>{fmt(d?.[field])}</b>
         </div>
       ))}
     </div>
@@ -231,6 +254,223 @@ function PlatformFigures({ insights, onRetry }) {
   );
 }
 
+// F490: Google's strings (paths, titles, queries, sources, campaigns, countries, event names) come from visitors and the web.
+// They are rendered as text only: never as markup and never as a link address. A long value wraps and keeps the whole text
+// in its title.
+const str = (v) => String(v ?? '');
+function Txt({ v }) {
+  return <span className="adm-ins-text" title={str(v)}>{str(v)}</span>;
+}
+const sumOf = (rows, field) => list(rows).reduce((n, r) => n + num(r?.[field]), 0);
+
+function Kpi({ label, value }) {
+  return <article className="adm-kpi"><div className="adm-kpi-label">{label}</div><strong>{value}</strong></article>;
+}
+
+function rangeText(data) {
+  const from = str(data.from);
+  const to = str(data.to);
+  return from && to ? `${from} – ${to}` : '';
+}
+
+function GoogleFigures({ data }) {
+  const t = data.totals || {};
+  const live = num(data.realtime?.users_30m);
+  const devices = list(data.devices);
+  const deviceSessions = sumOf(devices, 'sessions');
+  return (
+    <>
+      <div className="adm-kpis adm-ins-kpis adm-ins-kpis-wide">
+        <Kpi label="Users" value={fmt(t.users)} />
+        <Kpi label="New users" value={fmt(t.new_users)} />
+        <Kpi label="Sessions" value={fmt(t.sessions)} />
+        <Kpi label="Page views" value={fmt(t.views)} />
+        <Kpi label="Key events" value={fmt(t.key_events)} />
+      </div>
+      <div className="adm-card adm-ins-live" aria-label="Users now">
+        <p className="adm-ins-live-line" role="status"><b>{fmt(live)}</b> {plural(live, 'user', 'users')} in the last 30 minutes</p>
+      </div>
+      <Section title="Views by day"><Days days={data.days} /></Section>
+      <div className="adm-ins-pair">
+        <Section title="Channels">
+          <Table
+            label="Channels"
+            head={['Channel', 'Sessions', 'Users', 'Key events']}
+            rows={list(data.channels).map((r, i) => (
+              <tr key={i}><th scope="row"><Txt v={r?.channel} /></th><td className="adm-ins-num">{fmt(r?.sessions)}</td><td className="adm-ins-num">{fmt(r?.users)}</td><td className="adm-ins-num">{fmt(r?.key_events)}</td></tr>
+            ))}
+            empty="No channels yet."
+          />
+        </Section>
+        <Section title="Devices">
+          <Table
+            label="Devices"
+            head={['Device', 'Sessions', 'Share', 'Users']}
+            rows={devices.map((r, i) => (
+              <tr key={i}><th scope="row"><Txt v={r?.device} /></th><td className="adm-ins-num">{fmt(r?.sessions)}</td><td className="adm-ins-num">{stepPercent(r?.sessions, deviceSessions)}</td><td className="adm-ins-num">{fmt(r?.users)}</td></tr>
+            ))}
+            empty="No devices yet."
+          />
+        </Section>
+      </div>
+      <Section title="Sources">
+        <Table
+          label="Sources"
+          lead={3}
+          head={['Source', 'Medium', 'Campaign', 'Sessions', 'Users', 'Key events']}
+          rows={list(data.sources).map((r, i) => (
+            <tr key={i}><th scope="row"><Txt v={r?.source} /></th><td><Txt v={r?.medium} /></td><td><Txt v={r?.campaign} /></td><td className="adm-ins-num">{fmt(r?.sessions)}</td><td className="adm-ins-num">{fmt(r?.users)}</td><td className="adm-ins-num">{fmt(r?.key_events)}</td></tr>
+          ))}
+          empty="No sources yet."
+        />
+      </Section>
+      <Section title="Top pages">
+        <Table
+          label="Top pages"
+          lead={2}
+          head={['Path', 'Title', 'Views', 'Users']}
+          rows={list(data.pages).map((r, i) => (
+            <tr key={i}><th scope="row" className="adm-ins-page"><Txt v={r?.path} /></th><td><Txt v={r?.title} /></td><td className="adm-ins-num">{fmt(r?.views)}</td><td className="adm-ins-num">{fmt(r?.users)}</td></tr>
+          ))}
+          empty="No pages yet."
+        />
+      </Section>
+      <div className="adm-ins-pair">
+        <Section title="Countries">
+          <Table
+            label="Countries"
+            head={['Country', 'Users']}
+            rows={list(data.countries).map((r, i) => (
+              <tr key={i}><th scope="row"><Txt v={r?.country} /></th><td className="adm-ins-num">{fmt(r?.users)}</td></tr>
+            ))}
+            empty="No countries yet."
+          />
+        </Section>
+        <Section title="Events">
+          <Table
+            label="Events"
+            head={['Event', 'Count']}
+            rows={list(data.events).map((r, i) => (
+              <tr key={i}><th scope="row"><Txt v={r?.name} /></th><td className="adm-ins-num">{fmt(r?.count)}</td></tr>
+            ))}
+            empty="No events yet."
+          />
+        </Section>
+      </div>
+    </>
+  );
+}
+
+function SearchFigures({ data }) {
+  const t = data.totals || {};
+  const ctrRow = (r) => ctrPercent(r?.ctr, r?.impressions);
+  const posRow = (r) => formatPosition(r?.position);
+  return (
+    <>
+      <div className="adm-kpis adm-ins-kpis adm-ins-kpis-wide">
+        <Kpi label="Clicks" value={fmt(t.clicks)} />
+        <Kpi label="Impressions" value={fmt(t.impressions)} />
+        <Kpi label="CTR" value={ctrPercent(t.ctr, t.impressions)} />
+        <Kpi label="Average position" value={formatPosition(t.position)} />
+      </div>
+      <Section title="Clicks by day"><Days days={data.days} field="clicks" label="Clicks by day" /></Section>
+      <Section title="Queries">
+        <Table
+          label="Queries"
+          head={['Query', 'Clicks', 'Impressions', 'CTR', 'Position']}
+          rows={list(data.queries).map((r, i) => (
+            <tr key={i}><th scope="row"><Txt v={r?.query} /></th><td className="adm-ins-num">{fmt(r?.clicks)}</td><td className="adm-ins-num">{fmt(r?.impressions)}</td><td className="adm-ins-num">{ctrRow(r)}</td><td className="adm-ins-num">{posRow(r)}</td></tr>
+          ))}
+          empty="No queries yet."
+        />
+      </Section>
+      <Section title="Pages">
+        <Table
+          label="Pages"
+          head={['Page', 'Clicks', 'Impressions', 'CTR', 'Position']}
+          rows={list(data.pages).map((r, i) => (
+            <tr key={i}><th scope="row" className="adm-ins-page"><Txt v={r?.page} /></th><td className="adm-ins-num">{fmt(r?.clicks)}</td><td className="adm-ins-num">{fmt(r?.impressions)}</td><td className="adm-ins-num">{ctrRow(r)}</td><td className="adm-ins-num">{posRow(r)}</td></tr>
+          ))}
+          empty="No pages yet."
+        />
+      </Section>
+      <div className="adm-ins-pair">
+        <Section title="Countries">
+          <Table
+            label="Countries"
+            head={['Country', 'Clicks', 'Impressions']}
+            rows={list(data.countries).map((r, i) => (
+              <tr key={i}><th scope="row"><Txt v={r?.country} /></th><td className="adm-ins-num">{fmt(r?.clicks)}</td><td className="adm-ins-num">{fmt(r?.impressions)}</td></tr>
+            ))}
+            empty="No countries yet."
+          />
+        </Section>
+        <Section title="Devices">
+          <Table
+            label="Devices"
+            head={['Device', 'Clicks', 'Impressions']}
+            rows={list(data.devices).map((r, i) => (
+              <tr key={i}><th scope="row"><Txt v={r?.device} /></th><td className="adm-ins-num">{fmt(r?.clicks)}</td><td className="adm-ins-num">{fmt(r?.impressions)}</td></tr>
+            ))}
+            empty="No devices yet."
+          />
+        </Section>
+      </div>
+    </>
+  );
+}
+
+const googleIsEmpty = (d) => {
+  const t = d.totals || {};
+  return ['users', 'new_users', 'sessions', 'views', 'key_events'].every((k) => num(t[k]) === 0)
+    && ['channels', 'sources', 'pages', 'devices', 'countries', 'events'].every((k) => list(d[k]).length === 0)
+    && sumOf(d.days, 'views') === 0 && sumOf(d.days, 'sessions') === 0;
+};
+const searchIsEmpty = (d) => {
+  const t = d.totals || {};
+  return ['clicks', 'impressions'].every((k) => num(t[k]) === 0)
+    && ['queries', 'pages', 'countries', 'devices'].every((k) => list(d[k]).length === 0)
+    && sumOf(d.days, 'clicks') === 0 && sumOf(d.days, 'impressions') === 0;
+};
+
+// F490: one sub-tab of Google figures. Not connected keeps its own block; a connected answer shows the period switch, the
+// date range, a small link out, and either the figures or the empty sentence.
+function GoogleSource({ kind, state, onPeriod, onRetry }) {
+  const { status, data } = state;
+  if (status === 'ready' && data?.connected === false) return <NotConnected kind={kind} />;
+  const search = kind === 'search';
+  const link = search ? { href: SEARCH_CONSOLE_URL, label: 'Open in Search Console' } : { href: GOOGLE_ANALYTICS_URL, label: 'Open in Google Analytics' };
+  const connected = status === 'ready' && data?.connected === true;
+  let body;
+  if (status === 'loading') {
+    body = <p className="adm-lede" role="status">Loading…</p>;
+  } else if (!connected) {
+    body = (
+      <div className="adm-card adm-ins-error" role="alert">
+        <p>{LOAD_ERROR}</p>
+        <button type="button" className="adm-btn tiny" onClick={onRetry}>Try again</button>
+      </div>
+    );
+  } else if (search ? searchIsEmpty(data) : googleIsEmpty(data)) {
+    body = <p className="adm-lede" role="status">{search ? SEARCH_EMPTY : GOOGLE_EMPTY}</p>;
+  } else {
+    body = search ? <SearchFigures data={data} /> : <GoogleFigures data={data} />;
+  }
+  return (
+    <>
+      <PeriodSwitch periods={search ? SEARCH_PERIODS : GOOGLE_PERIODS} current={state.period} onPick={onPeriod} />
+      {connected ? (
+        <p className="adm-ins-open">
+          {rangeText(data) ? <span className="adm-muted adm-ins-range">{rangeText(data)}</span> : null}
+          <a className="adm-btn tiny ghost" href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
+        </p>
+      ) : null}
+      {connected && search ? <p className="adm-lede adm-ins-note">Search Console figures run two to three days behind.</p> : null}
+      {body}
+    </>
+  );
+}
+
 function NotConnected({ kind }) {
   const link = kind === 'analytics'
     ? { href: GOOGLE_ANALYTICS_URL, label: 'Open Google Analytics' }
@@ -244,7 +484,13 @@ function NotConnected({ kind }) {
   );
 }
 
-export function InsightsView({ tab, onTab, insights, realtime, onPeriod, onRetry }) {
+const GOOGLE_INITIAL = { period: DEFAULT_GOOGLE_PERIOD, status: 'loading', data: null };
+const SEARCH_INITIAL = { period: DEFAULT_SEARCH_PERIOD, status: 'loading', data: null };
+
+export function InsightsView({
+  tab, onTab, insights, realtime, onPeriod, onRetry,
+  google = GOOGLE_INITIAL, search = SEARCH_INITIAL, onGooglePeriod = () => {}, onGoogleRetry = () => {}, onSearchPeriod = () => {}, onSearchRetry = () => {},
+}) {
   return (
     <>
       <h1 className="adm-h1">Insights</h1>
@@ -259,27 +505,31 @@ export function InsightsView({ tab, onTab, insights, realtime, onPeriod, onRetry
       {tab === 'platform' ? (
         <>
           <Realtime realtime={realtime} />
-          <div className="adm-seg adm-ins-periods" role="group" aria-label="Period">
-            <span className="adm-seg-label">Period</span>
-            {INSIGHTS_PERIODS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="adm-btn ghost adm-seg-btn"
-                aria-pressed={insights.period === p.id}
-                onClick={() => onPeriod(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+          <PeriodSwitch periods={INSIGHTS_PERIODS} current={insights.period} onPick={onPeriod} />
           <PlatformFigures insights={insights} onRetry={onRetry} />
         </>
+      ) : tab === 'analytics' ? (
+        <GoogleSource kind="analytics" state={google} onPeriod={onGooglePeriod} onRetry={onGoogleRetry} />
       ) : (
-        <NotConnected kind={tab} />
+        <GoogleSource kind="search" state={search} onPeriod={onSearchPeriod} onRetry={onSearchRetry} />
       )}
     </>
   );
+}
+
+// F490: a Google sub-tab reads nothing until it is first opened. The controller then reads the default period; leaving the
+// sub-tab keeps the figures, and unmounting the page disposes the controller so a late answer changes nothing.
+function useLazySource(load, initialPeriod, active) {
+  const [state, setState] = useState({ period: initialPeriod, status: 'loading', data: null });
+  const controller = useRef(null);
+  useEffect(() => {
+    if (!active || controller.current) return;
+    const ctl = createInsightsController({ load, onChange: setState, initialPeriod });
+    controller.current = ctl;
+    ctl.select(initialPeriod);
+  }, [active, load, initialPeriod]);
+  useEffect(() => () => controller.current?.dispose(), []);
+  return [state, (p) => controller.current?.select(p), () => controller.current?.retry()];
 }
 
 export function InsightsPage() {
@@ -303,6 +553,9 @@ export function InsightsPage() {
     return () => poller.stop();
   }, [tab]);
 
+  const [google, onGooglePeriod, onGoogleRetry] = useLazySource(loadGoogle, DEFAULT_GOOGLE_PERIOD, tab === 'analytics');
+  const [search, onSearchPeriod, onSearchRetry] = useLazySource(loadSearch, DEFAULT_SEARCH_PERIOD, tab === 'search');
+
   return (
     <InsightsView
       tab={tab}
@@ -311,6 +564,12 @@ export function InsightsPage() {
       realtime={realtime}
       onPeriod={(p) => controller.current?.select(p)}
       onRetry={() => controller.current?.retry()}
+      google={google}
+      search={search}
+      onGooglePeriod={onGooglePeriod}
+      onGoogleRetry={onGoogleRetry}
+      onSearchPeriod={onSearchPeriod}
+      onSearchRetry={onSearchRetry}
     />
   );
 }

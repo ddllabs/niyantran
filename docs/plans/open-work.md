@@ -218,8 +218,6 @@
 
 - [ ] **F487 — The admin user directory fixture's privilege checks may pass without checking.** *Ready to build; the live grants are correct.* PL/pgSQL keeps the state of an expression it has already run in the same transaction, so a later static call as another role can skip the EXECUTE check. `supabase/tests/admin_insights.sql` calls through dynamic `EXECUTE` for that reason; `supabase/tests/admin_user_directory.sql` calls statically and may only pass because no earlier call warmed that state. Make its calls dynamic and show the 42501 assertions fail when the revoke is removed. Found while building F485. *2026-12-01*
 
-- [ ] **F488 — Google Analytics and Search tabs in admin Insights need a Google service account.** *Blocked on the developer.* The two tabs say "Not connected yet". They need a Google Cloud service account with read access to the Analytics property (`p566331358`) and the Search Console property `https://www.nter.pro/`, its key stored as a server-side Vercel variable (never `VITE_`), then server routes that read the Analytics Data API and the Search Console API. Meta ad impressions, clicks and spend are a separate piece (Meta Marketing API). *2026-12-01*
-
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -228,7 +226,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F489 used by the other agent of 2026-11-30, F490 next for that agent) and goes in the
+- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F491 used by the other agent of 2026-11-30, F492 next for that agent) and goes in the
   right section.
 
 ## Frontend follow-up

@@ -5,6 +5,8 @@
  *   GET  /api/analytics/summary                                           (internal admin)
  *   GET  /api/analytics/realtime                                          (internal admin)
  *   GET  /api/analytics/insights?period=today|7d|30d                      (internal admin)
+ *   GET  /api/analytics/google?period=today|7d|30d                        (internal admin, F490)
+ *   GET  /api/analytics/search?period=7d|28d|90d                          (internal admin, F490)
  *
  * Writes and reads use the server-side secret key, after this route's own
  * checks; the table grants clients nothing. A caller-supplied `userEmail` is
@@ -15,6 +17,7 @@ import { createHmac } from 'node:crypto';
 import { getSupabaseAdminClient } from './authEmailProvider.mjs';
 import { authorizeLocalUser, localClientForToken } from './usersApi.mjs';
 import { isPageKey } from '../src/lib/pageKey.js';
+import { googleInsightsAnswer } from './googleInsights.mjs';
 
 // Bounds mirror the CHECK constraints in 20260928100100_analytics_events.sql.
 const NAME_PATTERN = /^[a-z0-9][a-z0-9_.:-]*$/;
@@ -270,11 +273,25 @@ export async function handleAnalyticsApi(req, res, next, deps = {}) {
     return recordEvent(req, res, resolved);
   }
 
-  const isRead = req.method === 'GET' && ['/api/analytics/events', '/api/analytics/summary', '/api/analytics/realtime', '/api/analytics/insights'].includes(url.pathname);
+  const isRead =
+    req.method === 'GET' &&
+    [
+      '/api/analytics/events',
+      '/api/analytics/summary',
+      '/api/analytics/realtime',
+      '/api/analytics/insights',
+      '/api/analytics/google',
+      '/api/analytics/search',
+    ].includes(url.pathname);
   if (!isRead) return json(res, { ok: false, error: 'Not found' }, 404);
 
   const caller = await authorizeLocalUser(req, res, { admin: true, clientForToken: resolved.clientForToken });
   if (!caller) return;
+  // F490: the Google routes run only after the admin check above, so their answer cache is never served to anyone else.
+  if (url.pathname === '/api/analytics/google' || url.pathname === '/api/analytics/search') {
+    const { status, body } = await googleInsightsAnswer(url.pathname.slice('/api/analytics/'.length), url.searchParams.get('period'), req.headers);
+    return json(res, body, status);
+  }
   try {
     if (url.pathname === '/api/analytics/events') return await listEvents(url, res, resolved);
     if (url.pathname === '/api/analytics/realtime') return await realtime(res, resolved);

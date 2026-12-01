@@ -14,6 +14,15 @@ export const INSIGHTS_PERIODS = [
   { id: '30d', label: '30 days' },
 ];
 export const DEFAULT_PERIOD = '7d';
+// F490: the Google Analytics and Search Console sub-tabs have their own period sets (Search Console has no "today").
+export const GOOGLE_PERIODS = INSIGHTS_PERIODS;
+export const DEFAULT_GOOGLE_PERIOD = '7d';
+export const SEARCH_PERIODS = [
+  { id: '7d', label: '7 days' },
+  { id: '28d', label: '28 days' },
+  { id: '90d', label: '90 days' },
+];
+export const DEFAULT_SEARCH_PERIOD = '28d';
 export const REALTIME_REFRESH_MS = 15000;
 export const GOOGLE_ANALYTICS_URL = 'https://analytics.google.com/analytics/web/';
 export const SEARCH_CONSOLE_URL = 'https://search.google.com/search-console';
@@ -44,6 +53,32 @@ export function loadInsights(period) {
     `/api/analytics/insights?period=${encodeURIComponent(period)}`,
     (b) => isObject(b.traffic) && isObject(b.flows) && isObject(b.funnel),
   );
+}
+
+// F490: a connected answer has a totals object; "not connected" is a valid answer with no figures.
+const validGoogleAnswer = (b) => b.connected === false || (b.connected === true && isObject(b.totals));
+
+/** Google Analytics figures for one period: { ok: true, data } (connected or not) or { ok: false }. */
+export function loadGoogle(period) {
+  return adminGet(`/api/analytics/google?period=${encodeURIComponent(period)}`, validGoogleAnswer);
+}
+
+/** Search Console figures for one period: { ok: true, data } (connected or not) or { ok: false }. */
+export function loadSearch(period) {
+  return adminGet(`/api/analytics/search?period=${encodeURIComponent(period)}`, validGoogleAnswer);
+}
+
+/** F490: a click-through rate (a fraction) as a percentage with one decimal; a dash when there were no impressions. */
+export function ctrPercent(ctr, impressions) {
+  const c = Number(ctr);
+  const i = Number(impressions);
+  if (!Number.isFinite(i) || i <= 0) return '—';
+  return `${(Number.isFinite(c) ? c * 100 : 0).toFixed(1)}%`;
+}
+
+/** F490: an average position with one decimal; a non-number is 0.0. */
+export function formatPosition(v) {
+  return (Number.isFinite(Number(v)) ? Number(v) : 0).toFixed(1);
 }
 
 /** `n` as a share of `base` with at most one decimal, or a dash when the base is not a positive number. */
