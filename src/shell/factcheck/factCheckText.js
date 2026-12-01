@@ -193,6 +193,39 @@ export function priceChangedText(creditsPerMinute) {
     : 'The price changed. Review and start again.';
 }
 
+// F492: the microphone route of the hidden capture test. None of these mention tab sharing: on this route the
+// browser asks for the microphone, not for a tab.
+export const MIC_STEPS_TEXT = 'Fact-check will listen through this device’s microphone. Turn the volume up, do not use headphones, keep the screen on, and keep the room quiet.';
+export const MIC_WAITING_TEXT = 'Waiting for your browser’s microphone prompt. Allow the microphone to start.';
+export const MIC_SILENT_TEXT = 'No sound is reaching the microphone. Turn the volume up and check headphones are not connected.';
+export const MIC_ENDED_TEXT = 'The microphone stopped or was interrupted for more than 5 seconds (permission withdrawn, another app or a call took it, or the page was put away), so fact-check stopped.';
+export const MIC_FIXED_TEXT = 'Listening through the microphone is offered for a fixed length only.';
+export const NO_SPEECH_TEXT = 'Fact-check stopped because no speech was heard for 90 seconds.';
+// F492: a channel that plays only in its own YouTube window (F426) is not playing on this page.
+export const MIC_EXTERNAL_TEXT = 'Fact-check by microphone needs the video playing on this page. This channel plays only in its own YouTube window, so the microphone may not hear it; on a phone, choose a channel that plays here.';
+/** F492: the microphone track settings the browser applied, compactly: `echo off · noise off · gain off · mic 48000 Hz`. */
+export function micSettingsText(settings) {
+  const word = (v) => (v === true ? 'on' : v === false ? 'off' : '?');
+  const rate = typeof settings.sampleRate === 'number' ? ` · mic ${settings.sampleRate} Hz` : '';
+  return `echo ${word(settings.echoCancellation)} · noise ${word(settings.noiseSuppression)} · gain ${word(settings.autoGainControl)}${rate}`;
+}
+
+/** F492: { text, retry } for a capture error on the microphone route. */
+export function microphoneErrorMessage(e, captureFailures = 0) {
+  const free = 'Nothing was charged.';
+  switch (e?.reason) {
+    case 'handler': return { text: 'Processing the microphone’s sound failed, so the session ended. You were charged only for the time used.', retry: true };
+    case 'denied': return { text: `The microphone was not allowed. ${free} Fact-check listens through this device’s microphone: allow it when the browser asks, or in this site’s settings.`, retry: true };
+    case 'blocked': return { text: `This page is not allowed to use the microphone. ${free}`, retry: false };
+    case 'no_microphone': return { text: `No microphone was found on this device. ${free}`, retry: true };
+    case 'mic_busy': return { text: `The microphone is in use by another app or a call. ${free} Close it and try again.`, retry: true };
+    case 'unsupported': return { text: `This browser cannot use the microphone on this page. ${free}`, retry: false };
+    default:
+      if (captureFailures >= 2) return { text: `Listening through the microphone failed twice in a row, so trying again is unlikely to help. ${free}`, retry: false };
+      return { text: `Fact-check could not use the microphone. ${free}`, retry: true };
+  }
+}
+
 /** The confirm button: when the player is muted it is unmuted first, then the session is started. */
 export function confirmStart({ isMuted, onUnmute, onConfirm }, minutes, creditsPerMinute) {
   if (isMuted) onUnmute();
