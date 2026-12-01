@@ -55,7 +55,7 @@ export default function BillingWorkspace({ ent,user,initialPlan,config,credits,c
       {notice ? <p role="status" className="billing-feedback">{notice}</p> : null}
     </section>
     {ready ? <>
-    <div id="billing-plan-picker"><PlanCycleReview key={renewalReview?.key || initialPlan} ent={ent} user={user} initialPlan={renewalReview ? renewalReview.plan : initialPlan} onUpdated={updated}/></div>
+    <div id="billing-plan-picker"><PlanCycleReview key={renewalReview?.key || initialPlan} ent={ent} user={user} initialPlan={renewalReview ? renewalReview.plan : initialPlan} onUpdated={updated} onReviewPurchases={onUpdated}/></div>
     {active ? <PlanPeriods revision={revision} compact /> : null}
     <Purchases user={user} onUpdated={onUpdated} revision={revision} showHistory={false} suppliedConfig={config}/>
     <BillingHistory invoices={invoices} invoiceError={invoiceError} revision={revision} onRefresh={onUpdated}/>

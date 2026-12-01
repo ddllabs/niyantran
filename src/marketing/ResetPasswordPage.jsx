@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
 
+// F514: a 44 by 44 px tap area for Show and Hide, inside the 44 px field (the visible text stays small).
+const toggleStyle = {
+  position: 'absolute',
+  right: 0,
+  minWidth: 44,
+  minHeight: 44,
+  padding: '0 8px',
+  background: 'none',
+  border: 'none',
+  color: '#5c564e',
+  cursor: 'pointer',
+  fontSize: '12px',
+};
+
 export default function ResetPasswordPage({ onLogin }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -269,25 +283,20 @@ export default function ResetPasswordPage({ onLogin }) {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     name="newPassword"
+                    autoComplete="new-password"
                     required
                     autoFocus
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={pending}
-                    style={{ width: '100%', paddingRight: '40px' }}
+                    style={{ width: '100%', paddingRight: '52px' }}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      background: 'none',
-                      border: 'none',
-                      color: '#5c564e',
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                    }}
+                    aria-label={showPassword ? 'Hide new password' : 'Show new password'}
+                    aria-pressed={showPassword}
+                    style={toggleStyle}
                   >
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
@@ -300,24 +309,19 @@ export default function ResetPasswordPage({ onLogin }) {
                   <input
                     type={showConfirm ? 'text' : 'password'}
                     name="confirmPassword"
+                    autoComplete="new-password"
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     disabled={pending}
-                    style={{ width: '100%', paddingRight: '40px' }}
+                    style={{ width: '100%', paddingRight: '52px' }}
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirm(!showConfirm)}
-                    style={{
-                      position: 'absolute',
-                      right: '10px',
-                      background: 'none',
-                      border: 'none',
-                      color: '#5c564e',
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                    }}
+                    aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                    aria-pressed={showConfirm}
+                    style={toggleStyle}
                   >
                     {showConfirm ? 'Hide' : 'Show'}
                   </button>

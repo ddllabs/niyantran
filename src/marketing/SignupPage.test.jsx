@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const fake = vi.hoisted(() => ({ states: [], cursor: 0, signUp: vi.fn(), refresh: vi.fn() }));
+const fake = vi.hoisted(() => ({ states: [], cursor: 0, refs: [], refCursor: 0, signUp: vi.fn(), refresh: vi.fn() }));
 vi.mock('react', async original => ({ ...(await original()), useState: initial => {
   const index = fake.cursor++;
   if (!(index in fake.states)) fake.states[index] = typeof initial === 'function' ? initial() : initial;
   return [fake.states[index], value => { fake.states[index] = typeof value === 'function' ? value(fake.states[index]) : value; }];
-}, useMemo: fn => fn(), useRef: () => ({ current: null }), useEffect: () => {} }));
+}, useMemo: fn => fn(), useRef: initial => { const index = fake.refCursor++; return fake.refs[index] ||= { current: initial ?? null }; }, useEffect: () => {} }));
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: { auth: { signUp: (...args) => fake.signUp(...args) } } }));
 vi.mock('../lib/entitlementStore.js', () => ({ refreshEntitlement: (...args) => fake.refresh(...args), serverEntitlement: () => null }));
 vi.mock('../lib/userStore.js', () => ({ setSessionUser: vi.fn(), PENDING_PERSONA_KEY: 'persona', userTypeOf: () => ({ id: 'policy', startTab: 'national' }) }));
@@ -24,7 +24,7 @@ function find(node, predicate) {
   for (const child of [node.props?.children].flat(Infinity)) { const match = find(child, predicate); if (match) return match; }
   return null;
 }
-function render(success) { fake.cursor = 0; return SignupPage({ onSuccess: success, onLogin: vi.fn() }); }
+function render(success) { fake.cursor = 0; fake.refCursor = 0; return SignupPage({ onSuccess: success, onLogin: vi.fn() }); }
 async function signup(success) {
   let tree = render(success);
   find(tree, node => node.props?.role === 'radio').props.onClick();
@@ -33,7 +33,7 @@ async function signup(success) {
   return render(success);
 }
 beforeEach(() => {
-  vi.clearAllMocks(); fake.states = []; fake.cursor = 0;
+  vi.clearAllMocks(); fake.states = []; fake.cursor = 0; fake.refs = []; fake.refCursor = 0;
   fake.refresh.mockResolvedValue(null);
   fake.signUp.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null });
   vi.stubGlobal('location', { hash: '#/signup?plan=enterprise' });
@@ -69,7 +69,7 @@ describe('free signup', () => {
   it('keeps email verification when Auth returns no session', async () => {
     fake.signUp.mockResolvedValue({ data: { session: null }, error: null });
     const success = vi.fn(); const tree = await signup(success);
-    expect(find(tree, node => node.type === 'h1').props.children).toBe('VERIFY GMAIL');
+    expect(find(tree, node => node.type === 'h1').props.children).toBe('VERIFY YOUR EMAIL');
     expect(success).not.toHaveBeenCalled();
     expect(setSessionUser).not.toHaveBeenCalled();
   });
@@ -95,4 +95,62 @@ it('tells new users which Terms and Privacy Policy they accept, without a pre-ti
   const links = [notice.props.children].flat(Infinity).filter(n => n?.type === 'a').map(a => a.props.href);
   expect(links).toEqual(['#/terms', '#/privacy']);
   expect(find(tree, node => node.props?.type === 'checkbox' && node.props?.defaultChecked)).toBeNull();
+});
+
+// F514 OTHER-14: the verify-email page did not know the provider and said Gmail for every address.
+describe('verify-email page (F514 OTHER-14)', () => {
+  const text = node => (node == null || typeof node === 'boolean' ? '' : typeof node !== 'object' ? String(node) : [node.props?.children].flat(Infinity).map(text).join(''));
+  async function verifyPageFor(email) {
+    fake.states = []; fake.refs = [];
+    fake.signUp.mockResolvedValue({ data: { session: null }, error: null });
+    let tree = render(vi.fn());
+    find(tree, node => node.props?.role === 'radio').props.onClick();
+    tree = render(vi.fn());
+    await find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {}, target: { name: 'Test User', user: email, pass: 'test-password', pass2: 'test-password' } });
+    return render(vi.fn());
+  }
+  it('stays generic for an address whose provider is unknown', async () => {
+    const tree = await verifyPageFor('someone@company.example');
+    expect(text(tree)).not.toMatch(/gmail/i);
+    expect(find(tree, node => node.type === 'a' && /mail\.google\.com/.test(String(node.props?.href)))).toBeNull();
+  });
+  it('names the provider only for an address that really is on it', async () => {
+    const tree = await verifyPageFor('someone@gmail.com');
+    const link = find(tree, node => node.type === 'a' && /mail\.google\.com/.test(String(node.props?.href)));
+    expect(text(link)).toMatch(/Open Gmail/);
+    const other = await verifyPageFor('someone@outlook.com');
+    expect(text(other)).not.toMatch(/gmail/i);
+    expect(text(find(other, node => node.type === 'a' && /outlook/.test(String(node.props?.href))))).toMatch(/Open Outlook/);
+  });
+});
+
+// F514 OTHER-3: a persona error was shown far below the cards with no scroll and no focus.
+describe('persona error (F514 OTHER-3)', () => {
+  const text = node => (node == null || typeof node === 'boolean' ? '' : typeof node !== 'object' ? String(node) : [node.props?.children].flat(Infinity).map(text).join(''));
+  it('scrolls to and focuses the persona choices and announces the error beside them', async () => {
+    const radio = { focus: vi.fn() };
+    const group = { scrollIntoView: vi.fn(), querySelector: vi.fn(() => radio) };
+    let tree = render(vi.fn());
+    fake.refs[1].current = group; // the second ref in the page is the persona group
+    await find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {}, target: { name: 'Test User', user: 'test@example.invalid', pass: 'test-password', pass2: 'test-password' } });
+    expect(fake.signUp).not.toHaveBeenCalled();
+    expect(group.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(radio.focus).toHaveBeenCalledTimes(1);
+    tree = render(vi.fn());
+    const alert = find(tree, node => node.props?.id === 'signup-persona-error');
+    expect(alert.props.role).toBe('alert');
+    expect(text(alert)).toBe('Choose who you are working as.');
+    const radiogroup = find(tree, node => node.props?.role === 'radiogroup');
+    expect(radiogroup.props['aria-invalid']).toBe(true);
+    expect(radiogroup.props['aria-describedby']).toBe('signup-persona-error');
+  });
+  it('clears the persona error once a persona is chosen', async () => {
+    let tree = render(vi.fn());
+    await find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {}, target: { name: 'T', user: 'a@example.invalid', pass: 'x', pass2: 'x' } });
+    tree = render(vi.fn());
+    find(tree, node => node.props?.role === 'radio').props.onClick();
+    tree = render(vi.fn());
+    expect(text(find(tree, node => node.props?.id === 'signup-persona-error'))).toBe('');
+    expect(find(tree, node => node.props?.role === 'radiogroup').props['aria-invalid']).toBe(false);
+  });
 });

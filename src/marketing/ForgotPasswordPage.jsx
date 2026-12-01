@@ -1,5 +1,17 @@
 import { useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
+import { mailProviderFor } from './mailProvider.js';
+
+const linkButton = {
+  background: 'none',
+  border: 'none',
+  color: '#012ea1',
+  fontSize: '13px',
+  cursor: 'pointer',
+  textDecoration: 'underline',
+  padding: '0 8px',
+  minHeight: 44,
+};
 
 export default function ForgotPasswordPage({ onLogin }) {
   const [email, setEmail] = useState('');
@@ -68,6 +80,8 @@ export default function ForgotPasswordPage({ onLogin }) {
     }
   }
 
+  const mailProvider = mailProviderFor(email);
+
   return (
     <div className="mkt-login mkt-login-globe" ref={root} onMouseMove={onMove}>
       <div className="mkt-login-art" aria-hidden="true">
@@ -100,6 +114,7 @@ export default function ForgotPasswordPage({ onLogin }) {
         </p>
 
         {successNotice ? (
+          <>
           <div
             style={{
               padding: '14px',
@@ -119,17 +134,19 @@ export default function ForgotPasswordPage({ onLogin }) {
             <div style={{ marginTop: '8px', fontSize: '12px', color: '#5c564e' }}>
               Check your inbox and spam folder.
             </div>
-            {email.toLowerCase().includes('gmail.com') && (
+            {mailProvider && (
               <div style={{ marginTop: '12px' }}>
                 <a
-                  href="https://mail.google.com"
+                  href={mailProvider.href}
                   target="_blank"
                   rel="noreferrer"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    background: '#ea4335',
+                    minHeight: '44px',
+                    boxSizing: 'border-box',
+                    background: mailProvider.name === 'Gmail' ? '#ea4335' : '#012ea1',
                     color: '#ffffff',
                     padding: '8px 14px',
                     borderRadius: '6px',
@@ -138,11 +155,20 @@ export default function ForgotPasswordPage({ onLogin }) {
                     textDecoration: 'none',
                   }}
                 >
-                  Open Gmail ↗
+                  Open {mailProvider.name} ↗
                 </a>
               </div>
             )}
           </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px', marginBottom: '8px' }}>
+            <button type="button" onClick={handleSubmit} disabled={pending || cooldown > 0} style={{ ...linkButton, color: cooldown > 0 ? '#64748b' : '#012ea1', cursor: cooldown > 0 || pending ? 'default' : 'pointer' }}>
+              {pending ? 'Sending…' : cooldown > 0 ? `Send again in ${cooldown}s` : 'Send again'}
+            </button>
+            <button type="button" onClick={() => { setSuccessNotice(''); setError(''); setEmail(''); }} style={{ ...linkButton, color: '#5c564e' }}>
+              Use a different email
+            </button>
+          </div>
+          </>
         ) : (
           <form onSubmit={handleSubmit} autoComplete="off">
             <label className="mkt-field">
@@ -193,7 +219,8 @@ export default function ForgotPasswordPage({ onLogin }) {
               fontSize: '13px',
               cursor: 'pointer',
               textDecoration: 'underline',
-              padding: '6px',
+              padding: '6px 12px',
+              minHeight: 44,
             }}
           >
             ← Back to sign in
