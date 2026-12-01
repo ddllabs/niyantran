@@ -4931,14 +4931,13 @@ html.mkt-doc #root {
 .mkt-pr-earth.mkt-globe-slot>.nter-globe-scene{width:100%}
 .mkt-signup-context{max-width:600px;width:100%}
 .mkt-signup-illustration{width:100%;max-width:clamp(280px,calc(100vw - 890px),550px);aspect-ratio:auto}
+/* F501: the page root is freed for the marketing pages only (MarketingSite marks html and body with
+   mkt-doc); this stylesheet is always loaded, and the signed-in app and /admin keep index.css's
+   bounded root. */
 @media(max-width:999px){
-  html,
-  body,
   html.mkt-doc,
   body.mkt-doc,
-  html.mkt-doc body,
-  html:has(.mkt-auth),
-  body:has(.mkt-auth) {
+  html.mkt-doc body {
     height: auto !important;
     min-height: 100% !important;
     max-height: none !important;
@@ -4947,7 +4946,6 @@ html.mkt-doc #root {
     -webkit-overflow-scrolling: touch !important;
   }
   html.mkt-doc #root,
-  #root,
   .mkt,
   .mkt-auth {
     height: auto !important;
