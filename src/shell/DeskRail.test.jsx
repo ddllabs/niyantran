@@ -104,12 +104,15 @@ describe('the rail\'s closing rules', () => {
 
   it('leaves Escape to a dialog opened over it, and closes when focus leaves it', () => {
     expect(code).toMatch(/if \(e\.key !== 'Escape' \|\| e\.defaultPrevented \|\| doc\.querySelector\('dialog\[open\], \[aria-modal="true"\]'\)\) return;/);
-    expect(code).toMatch(/const onFocusOut = \(e\) => \{ const to = e\.relatedTarget; if \(to && !nav\.current\?\.contains\(to\) && !to\.closest\?\.\('\.desk-rail-toggle'\)\) close\(false\); \};/);
+    // F511: the rail's controls are the toggle and anything that says it controls the rail (the phone menu button, Desks).
+    expect(code).toContain(`export const RAIL_CONTROLS = '.desk-rail-toggle, [aria-controls="desk-rail"]';`);
+    expect(code).toMatch(/const onFocusOut = \(e\) => \{ const to = e\.relatedTarget; if \(to && !nav\.current\?\.contains\(to\) && !to\.closest\?\.\(RAIL_CONTROLS\)\) close\(false\); \};/);
   });
 
   it('closes from a tap on the scrim itself, so the tap does not reach the page under it', () => {
     expect(code).toContain('<div className="desk-rail-scrim" aria-hidden="true" onClick={() => onOpenChange(false)} />');
-    expect(code).toMatch(/if \(nav\.current\?\.contains\(e\.target\) \|\| e\.target\?\.closest\?\.\('\.desk-rail-toggle, \.desk-rail-scrim'\)\) return;/);
+    expect(code).toContain('const RAIL_OWNERS = `${RAIL_CONTROLS}, .desk-rail-scrim`;');
+    expect(code).toMatch(/if \(nav\.current\?\.contains\(e\.target\) \|\| e\.target\?\.closest\?\.\(RAIL_OWNERS\)\) return;/);
   });
 });
 

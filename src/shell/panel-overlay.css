@@ -159,6 +159,25 @@
     height: min(80dvh, 720px);
     border-radius: 20px 20px 0 0;
     overflow: hidden;
-    box-shadow: 0 0 0 100vmax rgba(17, 24, 39, 0.38), 0 -8px 30px rgba(17, 24, 39, 0.15);
+    box-shadow: 0 -8px 30px rgba(17, 24, 39, 0.15);
+    /* F511 (SHELL-7): the sheet's last line clears the home indicator. */
+    padding-bottom: var(--sab, 0px);
+    box-sizing: border-box;
+  }
+}
+
+/* F511 (SHELL-7): the dim behind the phone's source sheet is an element (SidePanel.jsx), so a tap on it closes the
+   source, as the sheet's Back does. It replaces the sheet's 100vmax box-shadow, which took no taps. */
+.cov-dim {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .cov-dim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(17, 24, 39, 0.38);
   }
 }

@@ -6,6 +6,8 @@ export default function MobileBottomNav({
   filesOpen = false,
   accountOpen = false,
   liveTvOpen = false, // F484: Live TV leaves the desk underneath on 'home'
+  desksOpen = false, // F511: the desk drawer is open (Desks toggles it)
+  accountRef, // F511: the Account button, where focus returns when the account sheet closes
   onDesk,
   onOpenDesks,
   onOpenAi,
@@ -32,6 +34,8 @@ export default function MobileBottomNav({
         className="mob-nav-item"
         onClick={() => onOpenDesks?.()}
         aria-label={hi ? 'डेस्क नेविगेशन' : 'Browse desks'}
+        aria-expanded={desksOpen}
+        aria-controls={desksOpen ? 'desk-rail' : undefined}
       >
         <LayoutGrid size={20} aria-hidden="true" />
         <span>{hi ? 'डेस्क' : 'Desks'}</span>
@@ -60,6 +64,7 @@ export default function MobileBottomNav({
       </button>
 
       <button
+        ref={accountRef}
         type="button"
         className={`mob-nav-item${accountOpen ? ' active' : ''}`}
         onClick={() => onOpenAccount?.()}
