@@ -33,8 +33,13 @@ describe('F513 useFileManagerLayout', () => {
     expect(layout()).toEqual({ phone: false, tap: false });
   });
 
-  it('is the phone layout, and a tap opens, when the phone width applies', () => {
+  it('is the phone layout but keeps desktop selection for a mouse in a narrow window', () => {
     vi.stubGlobal('window', windowWith([PHONE_QUERY]));
+    expect(layout()).toEqual({ phone: true, tap: false });
+  });
+
+  it('is the phone layout, and a tap opens, on a phone (narrow and coarse)', () => {
+    vi.stubGlobal('window', windowWith([PHONE_QUERY, TOUCH_QUERY]));
     expect(layout()).toEqual({ phone: true, tap: true });
   });
 

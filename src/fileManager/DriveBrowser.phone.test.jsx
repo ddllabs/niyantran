@@ -29,11 +29,13 @@ beforeEach(() => {
   layout.tap = false;
   handlers = Object.fromEntries(['onSelectFolder', 'onSelectFile', 'onOpenFolder', 'onPreviewFile', 'onMoveItem', 'onUploadClick', 'onDownloadFile', 'onChatWithFile', 'onRenameItem', 'onTrashItem'].map((n) => [n, vi.fn()]));
   props = { folders: [folder], files: [file], selectedFolderIds: [], selectedFileIds: [], viewMode: 'grid', onSelectAll: vi.fn(), onIndexFile: vi.fn(), ...handlers };
+  vi.useFakeTimers();
   vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal('window', { innerWidth: 700, addEventListener: vi.fn(), removeEventListener: vi.fn() }); // 700 px: wider than 640, inside the phone layout
 });
 afterEach(() => {
   harness.unmount();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -43,6 +45,7 @@ describe('F513 OTHER-2 — a tap opens, the checkbox selects (phones and touch s
     layout.tap = true;
     const [folderCard, fileCard] = find(render(), 'fm-grid-card');
     folderCard.props.onClick(event());
+    vi.advanceTimersByTime(500); // two separate taps, not a double tap
     fileCard.props.onClick(event());
     expect(handlers.onOpenFolder).toHaveBeenCalledTimes(1);
     expect(handlers.onOpenFolder).toHaveBeenCalledWith(folder);
@@ -57,6 +60,7 @@ describe('F513 OTHER-2 — a tap opens, the checkbox selects (phones and touch s
     const rows = find(render({ viewMode: 'list' }), 'fm-table').flatMap((t) => [...elements(t)].filter((e) => e.type === 'tr'));
     const bodyRows = rows.filter((r) => r.props.onClick);
     bodyRows[0].props.onClick(event());
+    vi.advanceTimersByTime(500);
     bodyRows[1].props.onClick(event());
     expect(handlers.onOpenFolder).toHaveBeenCalledWith(folder);
     expect(handlers.onPreviewFile).toHaveBeenCalledWith(file);
@@ -85,14 +89,55 @@ describe('F513 OTHER-2 — a tap opens, the checkbox selects (phones and touch s
     names[0].props.onClick(ev);
     expect(ev.stopPropagation).toHaveBeenCalled(); // the card's own click must not open it a second time
     expect(handlers.onOpenFolder).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(500);
     names[1].props.onClick(event());
     expect(handlers.onPreviewFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores the second tap of a double tap, which lands on whatever the opened folder now shows', () => {
+    layout.phone = true;
+    layout.tap = true;
+    const [folderCard, fileCard] = find(render(), 'fm-grid-card');
+    folderCard.props.onClick(event()); // opens the folder at once: a single tap is not delayed
+    expect(handlers.onOpenFolder).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(150);
+    fileCard.props.onClick(event()); // the second click of the double tap, on an item of the new view
+    folderCard.props.onClick(event());
+    expect(handlers.onOpenFolder).toHaveBeenCalledTimes(1);
+    expect(handlers.onPreviewFile).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300); // 450 ms after the first open: a new tap again opens
+    fileCard.props.onClick(event());
+    expect(handlers.onPreviewFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards the name button the same way', () => {
+    layout.phone = true;
+    layout.tap = true;
+    const names = [...elements(render())].filter((e) => e.type === 'button' && hasClass(e, 'fm-grid-card-title'));
+    names[0].props.onClick(event());
+    vi.advanceTimersByTime(100);
+    names[0].props.onClick(event());
+    expect(handlers.onOpenFolder).toHaveBeenCalledTimes(1);
   });
 
   it('has no double-click handler where a single tap already opens (it would open twice)', () => {
     layout.phone = true;
     layout.tap = true;
     for (const card of find(render(), 'fm-grid-card')) expect(card.props.onDoubleClick).toBeUndefined();
+  });
+
+  it('keeps desktop selection for a mouse in a narrow window: phone layout, click selects, double click opens', () => {
+    layout.phone = true; // a 700 px desktop window: the grid, but a fine pointer
+    layout.tap = false;
+    const tree = render({ viewMode: 'list' });
+    expect(find(tree, 'fm-grid')).toHaveLength(1);
+    const [folderCard, fileCard] = find(tree, 'fm-grid-card');
+    folderCard.props.onClick(event({ ctrlKey: true }));
+    expect(handlers.onSelectFolder).toHaveBeenCalledWith('d1', false, true);
+    expect(handlers.onOpenFolder).not.toHaveBeenCalled();
+    fileCard.props.onDoubleClick();
+    expect(handlers.onPreviewFile).toHaveBeenCalledTimes(1);
+    expect([...elements(tree)].some((e) => hasClass(e, 'fm-check-hit'))).toBe(false);
   });
 
   it('leaves the desktop alone: a click selects, a double click opens, the name is a span', () => {

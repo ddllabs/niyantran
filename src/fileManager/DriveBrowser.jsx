@@ -13,7 +13,7 @@
  * - Loading skeletons, empty states (Empty folder, Search, Filters, Organisation, Trash, Artifacts)
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Folder,
   FileText,
@@ -97,6 +97,9 @@ function getFileIcon(mimeType = '', name = '', size = 18) {
   return <FileText size={size} style={{ color: 'var(--muted)' }} />;
 }
 
+/** F513: a second open this soon after the first is the other half of a double tap, not a new choice. */
+const OPEN_GUARD_MS = 400;
+
 export default function DriveBrowser({
   folders = [],
   files = [],
@@ -135,6 +138,7 @@ export default function DriveBrowser({
   // two). `tap` adds coarse pointers: there a tap opens an item and the checkbox selects it. Both are false without
   // a window, so the desktop markup is unchanged.
   const { phone, tap } = useFileManagerLayout();
+  const lastOpenAt = useRef(0);
 
   const effectiveViewMode = phone ? 'grid' : viewMode;
   const hasSelection = selectedFolderIds.length + selectedFileIds.length > 0;
@@ -191,11 +195,21 @@ export default function DriveBrowser({
 
   // F513 OTHER-2: where a tap opens, the row or card opens on one click and the checkbox alone selects. The desktop
   // keeps select on click and open on double click.
+  //
+  // A double tap sends two clicks. The first opens a folder; the second would land on whatever item of the new folder
+  // is then under the finger and open that too. So an open within OPEN_GUARD_MS of the previous one is ignored; a
+  // single tap is never delayed.
+  const openOnce = (open) => {
+    const now = Date.now();
+    if (now - lastOpenAt.current < OPEN_GUARD_MS) return;
+    lastOpenAt.current = now;
+    open();
+  };
   const folderClick = (folder) => (e) => (
-    tap ? onOpenFolder(folder) : onSelectFolder(folder.id, e.shiftKey, e.ctrlKey || e.metaKey)
+    tap ? openOnce(() => onOpenFolder(folder)) : onSelectFolder(folder.id, e.shiftKey, e.ctrlKey || e.metaKey)
   );
   const fileClick = (file) => (e) => (
-    tap ? onPreviewFile(file) : onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)
+    tap ? openOnce(() => onPreviewFile(file)) : onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)
   );
   const folderDoubleClick = (folder) => (tap ? undefined : () => onOpenFolder(folder));
   const fileDoubleClick = (file) => (tap ? undefined : () => onPreviewFile(file));
@@ -227,7 +241,7 @@ export default function DriveBrowser({
       title={title}
       onClick={(e) => {
         e.stopPropagation();
-        onOpen();
+        openOnce(onOpen);
       }}
     >
       {children}
