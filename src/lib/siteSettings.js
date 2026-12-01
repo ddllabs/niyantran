@@ -28,7 +28,8 @@ export const SITE_SETTINGS = Object.freeze({
   twitterCard: 'summary_large_image',
   twitterHandle: '',
   faviconUrl: '/brand/logo.png?v=2',
-  googleAnalyticsId: '',
+  // F483: a GA4 measurement ID is public by design.
+  googleAnalyticsId: 'G-FQ331RLD48',
   googleTagManagerId: '',
   customHeadHtml: '',
   contactEmail: COMPANY.email,

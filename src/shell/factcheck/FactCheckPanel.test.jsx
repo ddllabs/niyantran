@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
-import { FactCheckEntry, FactCheckPanel } from './FactCheckPanel.jsx';
+import { Choose, FactCheckEntry, FactCheckPanel } from './FactCheckPanel.jsx';
 import { liveNodes } from './liveNodes.js';
 
 const sessionBase = {
@@ -660,6 +660,20 @@ describe('open-ended session (F480)', () => {
     expect(btn).not.toMatch(/disabled/);
     expect(btn).toMatch(/aria-pressed="false"/);
     expect(t).not.toContain('Up to 3 hours');
+  });
+  // F484: the two lines sat in the scroll area above the long list of facts, behind the pinned Start row until scrolled.
+  // They now sit in the pinned row, above the buttons, so they are in view and cannot overlap them.
+  it('shows the two Until I stop lines in the pinned Start row, above its buttons', () => {
+    const v = view({ status: 'choosing' }, { balance: 20000 });
+    // A re-analysis preselects by key; 'open' is the key of Until I stop.
+    const html = renderToStaticMarkup(<Choose view={v} isMuted={false} onUnmute={() => {}} onConfirm={() => {}} onCancel={() => {}} reanalysis={{ minutes: 'open', fromS: 0 }} />);
+    const actions = html.indexOf('class="fc-actions"');
+    const lines = html.indexOf('class="fc-open-lines"');
+    expect(text(html)).toContain('at most 90,000 credits');
+    expect(text(html)).toContain('5 minutes held at a time');
+    expect(actions).toBeGreaterThan(-1);
+    expect(lines).toBeGreaterThan(actions);
+    expect(lines).toBeLessThan(html.indexOf('data-fc="confirm"'));
   });
   it('keeps 5 minutes as the default selection', () => {
     const html = render(view({ status: 'choosing' }, { balance: 20000 }));

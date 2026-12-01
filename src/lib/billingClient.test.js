@@ -13,6 +13,8 @@ vi.mock('./userStore.js', () => ({
   setSessionUser: (...args) => state.setSessionUser(...args),
 }));
 vi.mock('./productAnalytics.js', () => ({ trackProductEvent: () => {} }));
+const ga = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('./siteHead.js', () => ({ trackGaEvent: (...args) => ga.track(...args) }));
 const ent = vi.hoisted(() => ({ refresh: null }));
 vi.mock('./entitlementStore.js', () => ({ refreshEntitlement: (...args) => ent.refresh(...args) }));
 
@@ -159,4 +161,31 @@ it.each([null,{}])('fails closed with an explicit error for malformed billing co
  const result=await completeCheckout({planId:'pro'});
  expect(result.reason).toContain('could not be loaded');
  expect(calls.every(c=>c.url==='/api/billing/config')).toBe(true);
+});
+
+describe('F483 purchase event', () => {
+  function pay(verifyReply) {
+    const values = new Map();
+    vi.stubGlobal('sessionStorage', { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v), removeItem: k => values.delete(k) });
+    serve({
+      '/api/billing/config': [200, { enabled: true, keyId: 'rzp_test_x' }],
+      '/api/billing/create-order': [200, { ok: true, orderId: 'order_1', purchaseId: 'p1', amount: 39900, currency: 'INR' }],
+      '/api/billing/verify': verifyReply,
+    });
+    let options;
+    vi.stubGlobal('window', { Razorpay: class { constructor(o) { options = o; } on() {} open() { options.handler({ razorpay_order_id: 'order_1', razorpay_payment_id: 'pay_1', razorpay_signature: 'sig' }); } } });
+    return completeCheckout({ planId: 'pro' });
+  }
+  beforeEach(() => ga.track.mockClear());
+
+  it('sends one purchase with the payment id and the amount in rupees once the server confirms', async () => {
+    const result = await pay([200, { ok: true, invoice: { id: 'inv_1' } }]);
+    expect(result.ok).toBe(true);
+    expect(ga.track).toHaveBeenCalledExactlyOnceWith('purchase', { transaction_id: 'pay_1', value: 399, currency: 'INR' });
+  });
+  it('sends nothing when the server does not confirm the payment', async () => {
+    const result = await pay([200, { ok: false, pending: true }]);
+    expect(result.ok).toBe(false);
+    expect(ga.track).not.toHaveBeenCalled();
+  });
 });

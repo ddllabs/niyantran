@@ -15,6 +15,7 @@ import { refreshCredits } from './creditsStore.js';
 import { refreshEntitlement } from './entitlementStore.js';
 import { sessionUser } from './userStore.js';
 import { trackProductEvent } from './productAnalytics.js';
+import { trackGaEvent } from './siteHead.js';
 
 const RAZORPAY_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
 
@@ -178,6 +179,8 @@ async function openRazorpayCheckout({ keyId, orderId, purchaseId, amount, curren
             provider: 'razorpay',
             invoiceId: body.invoice?.id || null,
           });
+          // F483: the server confirmed this payment; the order amount is in paise.
+          trackGaEvent('purchase', { transaction_id: response.razorpay_payment_id, value: Number(amount) / 100, currency: currency || 'INR' });
           resolve({
             ok: true,
             user: seat,

@@ -44,18 +44,74 @@ function stripInjectedScripts() {
   document.querySelectorAll(`script[${MARK}], noscript[${MARK}], style[${MARK}]`).forEach((n) => n.remove());
 }
 
+// F483: the Analytics tag is marked apart from the other head tags so re-applying the head never
+// strips it and loads it a second time.
+const GA_MARK = 'data-niy-ga';
+
 function injectGa(id) {
+  if (document.head.querySelector(`script[${GA_MARK}]`)) return;
   const s1 = document.createElement('script');
   s1.async = true;
   s1.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
-  s1.setAttribute(MARK, '1');
+  s1.setAttribute(GA_MARK, '1');
   document.head.appendChild(s1);
   const s2 = document.createElement('script');
-  s2.setAttribute(MARK, '1');
+  s2.setAttribute(GA_MARK, '1');
+  // F483: page views are sent by trackPageViews below, once per page, not by Google's history listener.
   s2.textContent =
     `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}` +
-    `gtag('js',new Date());gtag('config',${JSON.stringify(id)});`;
+    `gtag('js',new Date());gtag('config',${JSON.stringify(id)},{send_page_view:false});`;
   document.head.appendChild(s2);
+}
+
+// F483: one page view per page. The address and the title settle at different moments, so a
+// change waits PAGE_VIEW_DELAY_MS, replacing any pending one, then sends once.
+const PAGE_VIEW_DELAY_MS = 300;
+let gaOn = false;
+let pageViewTimer = null;
+let lastPageLocation = '';
+let trackingStarted = false;
+
+const onAdminPath = () => typeof location !== 'undefined' && /^\/admin(\/|$)/.test(location.pathname || '');
+
+// F483: the only query parameters an address may report: the campaign tags that ads put on landing URLs.
+export const GA_CAMPAIGN_PARAMS = [
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
+  'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic',
+  'gclid', 'gbraid', 'wbraid', 'dclid', 'gad_source', 'gad_campaignid',
+  'fbclid', 'msclkid', 'ttclid', 'li_fat_id',
+];
+
+// The address with only the campaign tags of its query string, in their original order and values.
+// Anything after a ? inside the hash is dropped, so nothing typed into a URL is sent.
+function pageLocation() {
+  const hash = String(location.hash || '').split('?')[0];
+  const kept = String(location.search || '').replace(/^\?/, '').split('&')
+    .filter((pair) => GA_CAMPAIGN_PARAMS.includes(pair.split('=')[0]));
+  const search = kept.length ? `?${kept.join('&')}` : '';
+  return `${location.origin}${location.pathname}${search}${hash}`;
+}
+
+function sendPageView() {
+  pageViewTimer = null;
+  if (!gaOn || onAdminPath() || typeof window === 'undefined' || typeof window.gtag !== 'function') return;
+  const page_location = pageLocation();
+  if (page_location === lastPageLocation) return;
+  lastPageLocation = page_location;
+  window.gtag('event', 'page_view', { page_location, page_title: document.title });
+}
+
+function schedulePageView() {
+  if (!gaOn) return;
+  if (pageViewTimer !== null) clearTimeout(pageViewTimer);
+  pageViewTimer = setTimeout(sendPageView, PAGE_VIEW_DELAY_MS);
+}
+
+function trackPageViews() {
+  if (trackingStarted || typeof window === 'undefined' || !window.addEventListener) return;
+  trackingStarted = true;
+  window.addEventListener('hashchange', schedulePageView);
+  window.addEventListener('popstate', schedulePageView);
 }
 
 function injectGtm(id) {
@@ -150,14 +206,22 @@ export function applySiteHead(settings) {
 
   const ga = validId(s.googleAnalyticsId, /^(G-[A-Z0-9]+|UA-\d+-\d+|AW-[A-Z0-9]+|GT-[\w]+)$/i);
   const gtm = validId(s.googleTagManagerId, /^GTM-[A-Z0-9]+$/i);
-  if (gtm) injectGtm(gtm);
-  if (ga) injectGa(ga);
+  // F483: nothing is loaded on the internal admin area.
+  if (!onAdminPath()) {
+    if (gtm) injectGtm(gtm);
+    if (ga) {
+      injectGa(ga);
+      gaOn = true;
+      schedulePageView();
+    }
+  }
   injectCustomHtml(s.customHeadHtml);
 }
 
 // The published values never change while the page is open, so one application is enough.
 export function startSiteHead() {
   applySiteHead();
+  trackPageViews(); // F483: added once, however often this runs (StrictMode runs effects twice)
   return () => {};
 }
 
@@ -165,4 +229,63 @@ export function setPageTitle(pageTitle) {
   const s = loadSiteSettings();
   const name = s.siteName || 'NIYANTRAN TERMINAL';
   document.title = pageTitle ? `${pageTitle} · ${name}` : s.metaTitle || name;
+  schedulePageView(); // F483
+}
+
+// F483: conversion events. Only these events and these parameter keys ever reach Google, so no caller
+// can send a name, an email address or anything typed by accident. A failure here never reaches the app.
+const GA_METHODS = ['email', 'google'];
+const GA_EVENTS = {
+  sign_up: { method: (v) => GA_METHODS.includes(v) },
+  login: { method: (v) => GA_METHODS.includes(v) },
+  purchase: {
+    transaction_id: (v) => typeof v === 'string' && v.length > 0 && v.length <= 100,
+    value: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0,
+    currency: (v) => typeof v === 'string' && /^[A-Z]{3}$/.test(v),
+    items: (v) => Array.isArray(v) && v.length <= 10 && v.every((i) => i && typeof i.item_id === 'string'),
+  },
+};
+
+export function trackGaEvent(name, params) {
+  try {
+    const rules = Object.prototype.hasOwnProperty.call(GA_EVENTS, name) ? GA_EVENTS[name] : null;
+    if (!rules || !gaOn || onAdminPath() || typeof window === 'undefined' || typeof window.gtag !== 'function') return;
+    const clean = {};
+    for (const [key, ok] of Object.entries(rules)) {
+      if (params && Object.prototype.hasOwnProperty.call(params, key) && ok(params[key])) {
+        clean[key] = key === 'items' ? params[key].map((i) => ({ item_id: i.item_id })) : params[key];
+      }
+    }
+    window.gtag('event', name, clean);
+  } catch { /* analytics must never break the app */ }
+}
+
+// F483: Google sign-in returns after a page load, so the click leaves a short-lived mark in this tab.
+// Only a return that follows that click counts as a login; a restored session never does.
+const GOOGLE_MARK = 'niyantranGoogleAuthStart';
+const GOOGLE_MARK_TTL_MS = 10 * 60 * 1000;
+
+export function markGoogleAuthStart() {
+  try { sessionStorage.setItem(GOOGLE_MARK, String(Date.now())); } catch { /* restricted storage */ }
+}
+
+// F483: `createdAtOf` answers when the account was created (may be async). An account made within the last ten
+// minutes was made by this very sign-in, so it is a sign-up; any other return is a login.
+const NEW_ACCOUNT_MS = 10 * 60 * 1000;
+
+export function trackGoogleLoginReturn(event, createdAtOf) {
+  try {
+    if (event !== 'SIGNED_IN' && event !== 'INITIAL_SESSION') return; // either may be the first announcement
+    const at = Number(sessionStorage.getItem(GOOGLE_MARK));
+    if (!at) return;
+    sessionStorage.removeItem(GOOGLE_MARK);
+    if (Date.now() - at > GOOGLE_MARK_TTL_MS) return;
+    const send = (createdAt) => {
+      const made = Date.parse(createdAt);
+      const fresh = Number.isFinite(made) && Date.now() - made >= 0 && Date.now() - made <= NEW_ACCOUNT_MS;
+      trackGaEvent(fresh ? 'sign_up' : 'login', { method: 'google' });
+    };
+    if (typeof createdAtOf !== 'function') { send(null); return; }
+    Promise.resolve().then(createdAtOf).then(send, () => send(null));
+  } catch { /* analytics must never break the app */ }
 }

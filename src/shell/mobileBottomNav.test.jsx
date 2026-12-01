@@ -77,6 +77,16 @@ describe('MobileBottomNav component', () => {
     expect(htmlAccount).toContain('Account');
   });
 
+  // F484: on Live TV the desk underneath is still 'home', but the Home tab is not where the user is.
+  it('marks nothing active on Live TV, and Home when it is closed', () => {
+    const on = renderToStaticMarkup(<MobileBottomNav activeTab="home" liveTvOpen />);
+    expect(on).not.toContain('mob-nav-item active');
+    expect(on).not.toContain('mob-nav-fab active');
+    const off = renderToStaticMarkup(<MobileBottomNav activeTab="home" liveTvOpen={false} />);
+    expect(off).toMatch(/mob-nav-item active"[^>]*aria-label="Home"/);
+    expect(renderToStaticMarkup(<MobileBottomNav activeTab="home" />)).toMatch(/mob-nav-item active"[^>]*aria-label="Home"/);
+  });
+
   it('watchPopover does not close when interaction occurs on mobile navigation or popover', () => {
     const onClose = vi.fn();
     const focusPill = vi.fn();

@@ -60,7 +60,8 @@ This Privacy Policy explains what personal data we collect, why, who we share it
 - Our hosting providers record standard server logs (such as IP address, browser and time of request) to run and secure the service.
 
 ### On your device
-- The Terminal keeps your sign-in session and preferences (such as layout and recent views) in your browser's local storage. We do not use advertising or tracking cookies.`],
+- The Terminal keeps your sign-in session and preferences (such as layout and recent views) in your browser's local storage.
+- We use Google Analytics to count visits and see, in aggregate, which pages are used. It sets cookies in your browser (such as \`_ga\`) and sends Google the address of the page you open, your browser and device type, and your network address, from which Google derives an approximate location. We do not send Google your name, your email address or anything you type. We do not use advertising cookies.`],
   ['purposes', 'Why we use it', `- To create and run your account and keep you signed in.
 - To answer your research questions, find and cite sources, and keep your conversation history.
 - To transcribe voice input.
@@ -79,7 +80,7 @@ We do not sell personal data and we do not show advertising. We do not use your 
 - OpenRouter's web search, run by Exa: when web search is on for a question, the AI model writes a search query from your question and the conversation's material, such as the record in view or attached text, and Exa receives that search query to find public web pages. Exa receives the query, not your name, email address or account. The small site icons shown beside web sources are fetched by our server from DuckDuckGo, which receives only the sites' domain names, not your details or IP address.
 - Razorpay: payment processing.
 - Vercel: hosting of the website and its application programming interface.
-- Google: sign-in with Google, and web fonts loaded by the site.
+- Google: sign-in with Google, web fonts loaded by the site, and Google Analytics for the usage measurement described above. Google may process this data outside India.
 - Content you choose to open from third parties, such as embedded videos or map tiles, is loaded from those providers, which receive your browser's network address.
 
 We may disclose personal data where the law requires it, to protect our rights or users' safety, or as part of a merger or sale of the business with equivalent protection.`],
@@ -106,8 +107,8 @@ Write from your registered email address to the Grievance Officer below. We may 
   ['changes', 'Changes to this policy', `We may update this policy. We will post the new version here with its date and, for material changes, notify you by email or in the Terminal.`],
   ['contact', 'Grievance Officer and contact', contactBody],
 ]);
-// Web search (F130) added the search provider to "Who we share it with" on this date.
-PRIVACY_POLICY.lastUpdated = '13 October 2026';
+// Web search (F130) added the search provider on 13 October 2026; Google Analytics (F483) on this date.
+PRIVACY_POLICY.lastUpdated = '1 December 2026';
 
 
 export const TERMS_OF_SERVICE = {

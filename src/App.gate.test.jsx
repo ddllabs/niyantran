@@ -8,7 +8,7 @@ vi.mock('./marketing/MarketingSite.jsx', () => ({ default: () => 'MARKETING' }))
 vi.mock('./shell/TerminalShell.jsx', () => ({ default: () => 'TERMINAL' }));
 vi.mock('./admin/AdminApp.jsx', () => ({ default: () => 'ADMIN' }));
 vi.mock('./shell/PersonaChooser.jsx', () => ({ default: () => 'CHOOSER' }));
-vi.mock('./lib/siteHead.js', () => ({ startSiteHead: vi.fn() }));
+vi.mock('./lib/siteHead.js', () => ({ startSiteHead: vi.fn(), trackGoogleLoginReturn: vi.fn() }));
 vi.mock('./lib/personas.js', () => ({ applyPersonaForUser: vi.fn(), readPersonaId: vi.fn(() => 'analyst') }));
 vi.mock('./lib/supabaseClient.js', () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
 // The server's answer to my_entitlement() for the stored user (F2).

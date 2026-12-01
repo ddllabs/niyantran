@@ -81,6 +81,20 @@ describe('admin directory paging', () => {
     expect(store.usersPaging()).toEqual({ page: 1, pageSize: 100, total: 0, query: '', by: 'signup', days: null });
   });
 
+  // F484: the page needs to know whether the directory has ever answered.
+  it('says unloaded before any read, loaded after an answer (even an empty one), failed after a first read that failed', async () => {
+    expect(store.directoryState()).toBe('unloaded');
+    fetch.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+    await store.hydrateUsersFromServer();
+    expect(store.directoryState()).toBe('failed');
+    fetch.mockResolvedValueOnce(answer([], 1, 0));
+    await store.hydrateUsersFromServer();
+    expect(store.directoryState()).toBe('loaded');
+    fetch.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+    await store.hydrateUsersFromServer();
+    expect(store.directoryState()).toBe('loaded');
+  });
+
   it('asks for the page and the trimmed search it is given, and keeps what the server says about them', async () => {
     fetch.mockResolvedValueOnce(answer(rows(100, 100), 2, 250));
     const users = await store.hydrateUsersFromServer({ page: 2, q: '  ali  ' });

@@ -54,6 +54,8 @@ const FIRST_PAGE = Object.freeze({ page: 1, q: '', by: 'signup', days: null });
 const DIRECTORY_PERIODS = [1, 7, 15, 30];
 let directoryQuery = FIRST_PAGE;
 let directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0, by: 'signup', days: null };
+// F484: 'unloaded' until a read has answered, then 'loaded'; 'failed' when the first reads fail.
+let directoryLoadState = 'unloaded';
 
 /**
  * 'transient' when the last identity check could not be answered (network,
@@ -92,6 +94,7 @@ function identityChanged(id, event = null) {
   if (id !== observedId) {
     directoryQuery = FIRST_PAGE;
     directoryMeta = { pageSize: DIRECTORY_PAGE_SIZE, total: 0, by: 'signup', days: null };
+    directoryLoadState = 'unloaded';
   }
   observedId = id;
   identityEpoch += 1;
@@ -302,13 +305,18 @@ export function usersPaging() {
   return { page: directoryQuery.page, pageSize: directoryMeta.pageSize, total: directoryMeta.total, query: directoryQuery.q, by: directoryMeta.by, days: directoryMeta.days };
 }
 
+/** F484: 'unloaded', 'loaded' (the directory has answered, even with no users) or 'failed' (no read has answered yet). */
+export function directoryState() {
+  return directoryLoadState;
+}
+
 /**
  * One page of the admin directory. `query` is { page, q, by, days }; left out, the page on
  * screen is read again. Resolves to { ok, superseded?, users }. A read that a newer
  * read or an edit overtook is `superseded` (not an error); the page and search
  * move only when their read succeeds.
  */
-async function readDirectory(query) {
+async function readDirectoryOnce(query) {
   const readSequence = ++directoryReadSequence;
   const mutationVersion = directoryMutationVersion;
   const readIsCurrent = () => readSequence === directoryReadSequence
@@ -358,6 +366,13 @@ async function readDirectory(query) {
     if (identity.epoch === identityEpoch && readIsCurrent()) identityChanged(null);
     return { ok: false, users: [] };
   }
+}
+
+async function readDirectory(query) {
+  const result = await readDirectoryOnce(query);
+  if (result.ok) directoryLoadState = 'loaded';
+  else if (!result.superseded && directoryLoadState === 'unloaded') directoryLoadState = 'failed';
+  return result;
 }
 
 /** Pull the authoritative server list; hydration never writes or unions it. */

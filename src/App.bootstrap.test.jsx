@@ -7,7 +7,8 @@ vi.mock('./marketing/MarketingSite.jsx', () => ({ default: () => 'MARKETING' }))
 vi.mock('./shell/TerminalShell.jsx', () => ({ default: () => 'TERMINAL' }));
 vi.mock('./admin/AdminApp.jsx', () => ({ default: () => 'ADMIN' }));
 vi.mock('./shell/PersonaChooser.jsx', () => ({ default: () => 'CHOOSER' }));
-vi.mock('./lib/siteHead.js', () => ({ startSiteHead: vi.fn() }));
+const ga = vi.hoisted(() => ({ googleReturn: vi.fn() }));
+vi.mock('./lib/siteHead.js', () => ({ startSiteHead: vi.fn(), trackGoogleLoginReturn: (...args) => ga.googleReturn(...args) }));
 vi.mock('./lib/personas.js', () => ({ applyPersonaForUser: vi.fn(), readPersonaId: vi.fn(() => 'analyst') }));
 vi.mock('./lib/supabaseClient.js', () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
 vi.mock('./lib/entitlementStore.js', () => ({ serverEntitlement: () => null, refreshEntitlement: vi.fn(async () => null) }));
@@ -66,7 +67,7 @@ async function mount() {
 const shown = () => (container.firstChild?.nodeType === 1 && container.firstChild.attrs.class === 'app-loading' ? 'LOADING' : container.textContent);
 const settle = () => act(async () => { await Promise.resolve(); });
 // The Auth callback announces an identity the way supabase-js does on start-up.
-const announce = (id) => act(async () => { auth.listener(id, 'INITIAL_SESSION'); });
+const announce = (id, event = 'INITIAL_SESSION') => act(async () => { auth.listener(id, event); });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -213,6 +214,19 @@ describe('several identity events at start-up (new tab)', () => {
     // booting ended by the cap path would leave MARKETING; here the user appears while loading.
     await act(async () => { first.resolve(setSessionUser(user)); });
     expect(shown()).toBe('TERMINAL');
+  });
+});
+
+describe('F483 Google login event', () => {
+  it('passes the Auth event of an announced identity on, and nothing for a sign-out', async () => {
+    ga.googleReturn.mockClear();
+    persist();
+    auth.publish = () => new Promise(() => {});
+    await mount();
+    await announce('uid-1', 'SIGNED_IN');
+    expect(ga.googleReturn).toHaveBeenCalledExactlyOnceWith('SIGNED_IN', expect.any(Function));
+    await announce(null, 'SIGNED_OUT');
+    expect(ga.googleReturn).toHaveBeenCalledTimes(1);
   });
 });
 

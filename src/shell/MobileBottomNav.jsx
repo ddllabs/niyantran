@@ -5,6 +5,7 @@ export default function MobileBottomNav({
   aiOpen = false,
   filesOpen = false,
   accountOpen = false,
+  liveTvOpen = false, // F484: Live TV leaves the desk underneath on 'home'
   onDesk,
   onOpenDesks,
   onOpenAi,
@@ -18,7 +19,7 @@ export default function MobileBottomNav({
     <nav className="mobile-bottom-nav" aria-label={hi ? 'मोबाइल नेविगेशन' : 'Mobile Navigation'}>
       <button
         type="button"
-        className={`mob-nav-item${activeTab === 'home' && !aiOpen && !filesOpen && !accountOpen ? ' active' : ''}`}
+        className={`mob-nav-item${activeTab === 'home' && !aiOpen && !filesOpen && !accountOpen && !liveTvOpen ? ' active' : ''}`}
         onClick={() => onDesk?.('home')}
         aria-label={hi ? 'मुख्य पृष्ठ' : 'Home'}
       >

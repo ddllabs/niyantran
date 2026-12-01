@@ -32,7 +32,15 @@ it('names OpenRouter and Exa for web search, what they receive, and that it may 
   expect(body).toMatch(/including AI model providers, web search and hosting/);
   // F131: site icons for web sources are fetched by our server, so DuckDuckGo never sees the reader.
   expect(body).toMatch(/Exa receives the query[^\n]*site icons[^\n]*our server[^\n]*DuckDuckGo[^\n]*domain names?, not your/);
-  expect(DEFAULT_PRIVACY.lastUpdated).toBe('13 October 2026');
+  expect(DEFAULT_PRIVACY.lastUpdated).toBe('1 December 2026');
+});
+
+// F483: Google Analytics is switched on, so the policy says what it sets and sends, and no longer claims no tracking cookies.
+it('describes Google Analytics, its cookies and what it is sent', () => {
+  const body = text(DEFAULT_PRIVACY);
+  expect(body).not.toContain('We do not use advertising or tracking cookies.');
+  expect(body).toContain("- The Terminal keeps your sign-in session and preferences (such as layout and recent views) in your browser's local storage.\n- We use Google Analytics to count visits and see, in aggregate, which pages are used. It sets cookies in your browser (such as `_ga`) and sends Google the address of the page you open, your browser and device type, and your network address, from which Google derives an approximate location. We do not send Google your name, your email address or anything you type. We do not use advertising cookies.");
+  expect(body).toContain('- Google: sign-in with Google, web fonts loaded by the site, and Google Analytics for the usage measurement described above. Google may process this data outside India.');
 });
 
 it('states the owner plans, monthly billing, no GST and Kolkata courts in the terms', () => {

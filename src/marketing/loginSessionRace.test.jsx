@@ -8,6 +8,8 @@ vi.mock('../lib/userPrefsSync.js', () => ({ hydrateUserPrefs: vi.fn(async () => 
 vi.mock('../lib/loadTerminal.js', () => ({ prefetchTerminal: vi.fn() }));
 vi.mock('./DataGlobe.jsx', () => ({ default: () => null }));
 vi.mock('./GoogleSignInButton.jsx', () => ({ default: () => null }));
+const ga = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('../lib/siteHead.js', () => ({ trackGaEvent: (...args) => ga.track(...args) }));
 
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -29,6 +31,7 @@ function submit() {
   return { success, pending };
 }
 beforeEach(async () => {
+  ga.track.mockClear();
   vi.resetModules(); vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('sessionStorage', storage());
@@ -72,6 +75,7 @@ it.each(['slow-verification', 'fast-verification'])('re-login after logout survi
   }
   await pending; await vi.runOnlyPendingTimersAsync();
   expect(success).toHaveBeenCalledOnce();
+  expect(ga.track).toHaveBeenCalledExactlyOnceWith('login', { method: 'email' });
   expect(store.sessionUser()?.id).toBe(session.user.id);
   expect(events).not.toContain(null);
   expect(await store.verifiedLocalIdentity()).toMatchObject({ id: session.user.id });
@@ -87,6 +91,7 @@ it.each(['local-logout', 'sdk-signout', 'account-switch', 'token-switch'])('a re
   if (kind === 'token-switch') { fixture.session = { ...session, access_token: 'another-token' }; emit('TOKEN_REFRESHED'); }
   verification.resolve({ data: { user: session.user } }); await pending;
   expect(success).not.toHaveBeenCalled(); expect(store.sessionUser()).toBeNull();
+  expect(ga.track).not.toHaveBeenCalled();
 });
 
 it.each(['invalid-user', 'inactive-profile'])('failed %s verification keeps the logout latch closed', async (kind) => {
@@ -95,6 +100,7 @@ it.each(['invalid-user', 'inactive-profile'])('failed %s verification keeps the 
   else fixture.profile.status = 'suspended';
   const { pending, success } = submit(); await pending;
   expect(success).not.toHaveBeenCalled(); expect(store.sessionUser()).toBeNull();
+  expect(ga.track).not.toHaveBeenCalled();
   expect(await store.verifiedLocalIdentity()).toBeNull();
 });
 
