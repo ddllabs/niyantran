@@ -74,10 +74,22 @@ let trackingStarted = false;
 
 const onAdminPath = () => typeof location !== 'undefined' && /^\/admin(\/|$)/.test(location.pathname || '');
 
-// The address without any query string (also inside the hash), so nothing typed into a URL is sent.
+// F483: the only query parameters an address may report: the campaign tags that ads put on landing URLs.
+export const GA_CAMPAIGN_PARAMS = [
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
+  'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic',
+  'gclid', 'gbraid', 'wbraid', 'dclid', 'gad_source', 'gad_campaignid',
+  'fbclid', 'msclkid', 'ttclid', 'li_fat_id',
+];
+
+// The address with only the campaign tags of its query string, in their original order and values.
+// Anything after a ? inside the hash is dropped, so nothing typed into a URL is sent.
 function pageLocation() {
   const hash = String(location.hash || '').split('?')[0];
-  return `${location.origin}${location.pathname}${hash}`;
+  const kept = String(location.search || '').replace(/^\?/, '').split('&')
+    .filter((pair) => GA_CAMPAIGN_PARAMS.includes(pair.split('=')[0]));
+  const search = kept.length ? `?${kept.join('&')}` : '';
+  return `${location.origin}${location.pathname}${search}${hash}`;
 }
 
 function sendPageView() {
@@ -218,4 +230,62 @@ export function setPageTitle(pageTitle) {
   const name = s.siteName || 'NIYANTRAN TERMINAL';
   document.title = pageTitle ? `${pageTitle} · ${name}` : s.metaTitle || name;
   schedulePageView(); // F483
+}
+
+// F483: conversion events. Only these events and these parameter keys ever reach Google, so no caller
+// can send a name, an email address or anything typed by accident. A failure here never reaches the app.
+const GA_METHODS = ['email', 'google'];
+const GA_EVENTS = {
+  sign_up: { method: (v) => GA_METHODS.includes(v) },
+  login: { method: (v) => GA_METHODS.includes(v) },
+  purchase: {
+    transaction_id: (v) => typeof v === 'string' && v.length > 0 && v.length <= 100,
+    value: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0,
+    currency: (v) => typeof v === 'string' && /^[A-Z]{3}$/.test(v),
+    items: (v) => Array.isArray(v) && v.length <= 10 && v.every((i) => i && typeof i.item_id === 'string'),
+  },
+};
+
+export function trackGaEvent(name, params) {
+  try {
+    const rules = Object.prototype.hasOwnProperty.call(GA_EVENTS, name) ? GA_EVENTS[name] : null;
+    if (!rules || !gaOn || onAdminPath() || typeof window === 'undefined' || typeof window.gtag !== 'function') return;
+    const clean = {};
+    for (const [key, ok] of Object.entries(rules)) {
+      if (params && Object.prototype.hasOwnProperty.call(params, key) && ok(params[key])) {
+        clean[key] = key === 'items' ? params[key].map((i) => ({ item_id: i.item_id })) : params[key];
+      }
+    }
+    window.gtag('event', name, clean);
+  } catch { /* analytics must never break the app */ }
+}
+
+// F483: Google sign-in returns after a page load, so the click leaves a short-lived mark in this tab.
+// Only a return that follows that click counts as a login; a restored session never does.
+const GOOGLE_MARK = 'niyantranGoogleAuthStart';
+const GOOGLE_MARK_TTL_MS = 10 * 60 * 1000;
+
+export function markGoogleAuthStart() {
+  try { sessionStorage.setItem(GOOGLE_MARK, String(Date.now())); } catch { /* restricted storage */ }
+}
+
+// F483: `createdAtOf` answers when the account was created (may be async). An account made within the last ten
+// minutes was made by this very sign-in, so it is a sign-up; any other return is a login.
+const NEW_ACCOUNT_MS = 10 * 60 * 1000;
+
+export function trackGoogleLoginReturn(event, createdAtOf) {
+  try {
+    if (event !== 'SIGNED_IN' && event !== 'INITIAL_SESSION') return; // either may be the first announcement
+    const at = Number(sessionStorage.getItem(GOOGLE_MARK));
+    if (!at) return;
+    sessionStorage.removeItem(GOOGLE_MARK);
+    if (Date.now() - at > GOOGLE_MARK_TTL_MS) return;
+    const send = (createdAt) => {
+      const made = Date.parse(createdAt);
+      const fresh = Number.isFinite(made) && Date.now() - made >= 0 && Date.now() - made <= NEW_ACCOUNT_MS;
+      trackGaEvent(fresh ? 'sign_up' : 'login', { method: 'google' });
+    };
+    if (typeof createdAtOf !== 'function') { send(null); return; }
+    Promise.resolve().then(createdAtOf).then(send, () => send(null));
+  } catch { /* analytics must never break the app */ }
 }

@@ -140,6 +140,33 @@ describe('Google Analytics page views (F483)', () => {
     expect(JSON.stringify(win.gtag.mock.calls)).not.toMatch(/secret|typed|a%40b/);
   });
 
+  it('keeps only the campaign tags of the query string, in order', async () => {
+    const { win } = setup('https://t.example/?q=secret&utm_source=google&gclid=abc&token=x&utm_medium=cpc#/pricing');
+    const { startSiteHead } = await import('./siteHead.js');
+    startSiteHead();
+    vi.advanceTimersByTime(300);
+    const [view] = pageViews(win);
+    expect(view.page_location).toBe('https://t.example/?utm_source=google&gclid=abc&utm_medium=cpc#/pricing');
+    expect(JSON.stringify(win.gtag.mock.calls)).not.toMatch(/secret|token/);
+  });
+
+  it('reports no ? when the address has no campaign tag, and drops a ? inside the hash', async () => {
+    const { win } = setup('https://t.example/?q=secret&token=x#/national/bills?utm_source=typed');
+    const { startSiteHead } = await import('./siteHead.js');
+    startSiteHead();
+    vi.advanceTimersByTime(300);
+    const [view] = pageViews(win);
+    expect(view.page_location).toBe('https://t.example/#/national/bills');
+    expect(view.page_location).not.toContain('?');
+  });
+
+  it('exports the allowlist of campaign parameters', async () => {
+    const { GA_CAMPAIGN_PARAMS } = await import('./siteHead.js');
+    expect(GA_CAMPAIGN_PARAMS).toEqual(expect.arrayContaining(['utm_source', 'utm_campaign', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid', 'ttclid', 'li_fat_id']));
+    expect(GA_CAMPAIGN_PARAMS).not.toContain('q');
+    expect(GA_CAMPAIGN_PARAMS).toHaveLength(19);
+  });
+
   it('loads nothing and sends nothing on the admin area', async () => {
     for (const path of ['/admin', '/admin/']) {
       vi.resetModules();
@@ -178,5 +205,102 @@ describe('Google Analytics page views (F483)', () => {
     vi.advanceTimersByTime(300);
     expect(JSON.stringify(win.gtag.mock.calls)).not.toMatch(/user_id|email/);
     expect(gaScripts(doc)[0].textContent).not.toMatch(/user_id|email/);
+  });
+
+  describe('conversion events', () => {
+    const events = (win) => win.gtag.mock.calls.filter((c) => c[0] === 'event' && c[1] !== 'page_view');
+
+    it('sends an allowed event with only its allowed parameters', async () => {
+      const { win } = setup('https://t.example/#/signup');
+      const { startSiteHead, trackGaEvent } = await import('./siteHead.js');
+      startSiteHead();
+      trackGaEvent('sign_up', { method: 'email', email: 'a@b.c', name: 'A' });
+      trackGaEvent('login', { method: 'google', user_id: 'u1' });
+      trackGaEvent('purchase', { transaction_id: 'pay_1', value: 399, currency: 'INR', email: 'a@b.c', items: [{ item_id: 'pro', name: 'A B' }] });
+      expect(events(win)).toEqual([
+        ['event', 'sign_up', { method: 'email' }],
+        ['event', 'login', { method: 'google' }],
+        ['event', 'purchase', { transaction_id: 'pay_1', value: 399, currency: 'INR', items: [{ item_id: 'pro' }] }],
+      ]);
+      expect(JSON.stringify(win.gtag.mock.calls)).not.toMatch(/a@b\.c|user_id|A B/);
+    });
+
+    it('drops unknown events and values outside the allowed ones', async () => {
+      const { win } = setup('https://t.example/#/signup');
+      const { startSiteHead, trackGaEvent } = await import('./siteHead.js');
+      startSiteHead();
+      trackGaEvent('page_view', { page_location: 'x' });
+      trackGaEvent('toString', {});
+      trackGaEvent('sign_up', { method: 'a@b.c' });
+      trackGaEvent('purchase', { transaction_id: 'p', value: '399', currency: 'inr' });
+      expect(events(win)).toEqual([['event', 'sign_up', {}], ['event', 'purchase', { transaction_id: 'p' }]]);
+    });
+
+    it('sends nothing on /admin or with Analytics off, and never throws', async () => {
+      const a = setup('https://t.example/admin#/x');
+      let mod = await import('./siteHead.js');
+      mod.startSiteHead();
+      mod.trackGaEvent('login', { method: 'email' });
+      expect(a.win.gtag).not.toHaveBeenCalled();
+      vi.resetModules();
+      const b = setup('https://t.example/#/x');
+      mod = await import('./siteHead.js'); // start never called: Analytics is not on
+      mod.trackGaEvent('login', { method: 'email' });
+      expect(b.win.gtag).not.toHaveBeenCalled();
+      vi.resetModules();
+      const c = setup('https://t.example/#/x');
+      mod = await import('./siteHead.js');
+      mod.startSiteHead();
+      c.win.gtag.mockImplementation(() => { throw new Error('blocked'); });
+      expect(() => mod.trackGaEvent('login', { method: 'email' })).not.toThrow();
+    });
+
+    it('counts a Google login only after a Google click, once', async () => {
+      const store = new Map();
+      const { win } = setup('https://t.example/#/x');
+      vi.stubGlobal('sessionStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
+      const { startSiteHead, markGoogleAuthStart, trackGoogleLoginReturn } = await import('./siteHead.js');
+      startSiteHead();
+      trackGoogleLoginReturn('SIGNED_IN'); // a restored session: no click
+      expect(events(win)).toHaveLength(0);
+      markGoogleAuthStart();
+      trackGoogleLoginReturn('TOKEN_REFRESHED');
+      expect(events(win)).toHaveLength(0);
+      trackGoogleLoginReturn('SIGNED_IN');
+      trackGoogleLoginReturn('SIGNED_IN');
+      expect(events(win)).toEqual([['event', 'login', { method: 'google' }]]);
+      markGoogleAuthStart();
+      vi.advanceTimersByTime(11 * 60 * 1000);
+      trackGoogleLoginReturn('SIGNED_IN'); // an abandoned attempt
+      expect(events(win)).toHaveLength(1);
+    });
+
+    // F483: an account created by this very sign-in is a sign-up; an older one, or an unknown age, is a login.
+    it('counts a Google return as a sign-up when the account was just created', async () => {
+      const store = new Map();
+      const { win } = setup('https://t.example/#/x');
+      vi.stubGlobal('sessionStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
+      const { startSiteHead, markGoogleAuthStart, trackGoogleLoginReturn } = await import('./siteHead.js');
+      startSiteHead();
+      const ago = (ms) => new Date(Date.now() - ms).toISOString();
+      markGoogleAuthStart();
+      trackGoogleLoginReturn('SIGNED_IN', async () => ago(20 * 1000));
+      await vi.advanceTimersByTimeAsync(0);
+      markGoogleAuthStart();
+      trackGoogleLoginReturn('SIGNED_IN', async () => ago(40 * 24 * 3600 * 1000));
+      await vi.advanceTimersByTimeAsync(0);
+      markGoogleAuthStart();
+      trackGoogleLoginReturn('SIGNED_IN', async () => { throw new Error('no session'); });
+      await vi.advanceTimersByTimeAsync(0);
+      markGoogleAuthStart();
+      trackGoogleLoginReturn('SIGNED_IN', async () => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events(win)).toEqual([
+        ['event', 'sign_up', { method: 'google' }],
+        ['event', 'login', { method: 'google' }],
+        ['event', 'login', { method: 'google' }],
+        ['event', 'login', { method: 'google' }],
+      ]);
+    });
   });
 });

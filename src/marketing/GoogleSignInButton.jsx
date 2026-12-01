@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
+import { markGoogleAuthStart } from '../lib/siteHead.js';
 
 function GoogleMark() {
   return (
@@ -44,6 +45,7 @@ export default function GoogleSignInButton({
     onClick?.();
     setBusy(true);
     try {
+      markGoogleAuthStart(); // F483: so the return after the redirect counts as one Google login
       const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

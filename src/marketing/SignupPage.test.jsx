@@ -13,6 +13,8 @@ vi.mock('../lib/personas.js', () => ({ PERSONAS: [{ id: 'policy', label: 'Policy
 vi.mock('../lib/userPrefsSync.js', () => ({ hydrateUserPrefs: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../lib/productAnalytics.js', () => ({ trackProductEvent: vi.fn() }));
 vi.mock('./GoogleSignInButton.jsx', () => ({ default: () => null }));
+const ga = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('../lib/siteHead.js', () => ({ trackGaEvent: (...args) => ga.track(...args) }));
 import SignupPage from './SignupPage.jsx';
 import { setSessionUser } from '../lib/userStore.js';
 
@@ -50,6 +52,15 @@ describe('free signup', () => {
     expect(setSessionUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', personaId: 'policy' }));
     expect(find(tree, node => node.props?.className === 'mkt-signup-plan-step')).toBeNull();
   });
+  it('sends one sign_up (email) per successful submit, with no personal data', async () => {
+    await signup(vi.fn());
+    expect(ga.track).toHaveBeenCalledExactlyOnceWith('sign_up', { method: 'email' });
+  });
+  it('sends sign_up (email) also when Auth asks for email verification', async () => {
+    fake.signUp.mockResolvedValue({ data: { session: null }, error: null });
+    await signup(vi.fn());
+    expect(ga.track).toHaveBeenCalledExactlyOnceWith('sign_up', { method: 'email' });
+  });
   it('does not wait for subscription metadata before entering', async () => {
     fake.refresh.mockImplementation(() => new Promise(() => {}));
     const success = vi.fn(); await signup(success);
@@ -66,6 +77,7 @@ describe('free signup', () => {
     fake.signUp.mockResolvedValue({ data: {}, error: { message: 'Registration refused' } });
     const success = vi.fn(); await signup(success);
     expect(success).not.toHaveBeenCalled(); expect(setSessionUser).not.toHaveBeenCalled();
+    expect(ga.track).not.toHaveBeenCalled();
   });
 });
 

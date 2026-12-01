@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import MarketingSite from './marketing/MarketingSite.jsx';
 import { isLegalPathname } from './marketing/legalRoutes.js';
 import './shell/terminalStyles.js';
-import { startSiteHead } from './lib/siteHead.js';
+import { startSiteHead, trackGoogleLoginReturn } from './lib/siteHead.js';
+import { supabase } from './lib/supabaseClient.js';
 import { applyPersonaForUser, readPersonaId } from './lib/personas.js';
 import { publishVerifiedSessionUser, sessionUser, subscribeLocalIdentity, userTypeOf } from './lib/userStore.js';
 import { loadTerminal, reloadForStaleChunk } from './lib/loadTerminal.js';
@@ -133,8 +134,10 @@ export default function App() {
     // may decide, so a superseded answer never ends the loading screen or changes state.
     let generation = 0;
     const cap = setTimeout(() => setBooting(false), BOOT_CAP_MS);
-    const unsubscribe = subscribeLocalIdentity((id) => {
+    const unsubscribe = subscribeLocalIdentity((id, event) => {
       if (id) {
+        // F483: a Google account created moments ago is a sign-up; the session read is local, no request.
+        trackGoogleLoginReturn(event, () => supabase.auth.getSession().then((r) => r.data?.session?.user?.created_at));
         loadTerminal().catch(() => {});
         setAuthed(true);
         if (sessionUser()) setBooting(false);

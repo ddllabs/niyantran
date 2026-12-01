@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabaseClient.js';
 import DataGlobe from './DataGlobe.jsx';
 import { prefetchTerminal } from '../lib/loadTerminal.js';
 import GoogleSignInButton from './GoogleSignInButton.jsx';
+import { trackGaEvent } from '../lib/siteHead.js';
 
 export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
   const [error, setError] = useState('');
@@ -121,6 +122,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
       if (!priorLand) {
         sessionStorage.setItem('niyantranLand', userTypeOf(pub.type).startTab);
       }
+      trackGaEvent('login', { method: 'email' }); // F483: after every check has passed
       onSuccess();
     } catch {
       setError('Unable to verify your account. Please try again.');

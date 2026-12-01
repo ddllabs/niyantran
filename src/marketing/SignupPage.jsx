@@ -16,6 +16,7 @@ import { nextSignupStep } from '../lib/signupFlow.js';
 import GoogleSignInButton from './GoogleSignInButton.jsx';
 import DataGlobe from './DataGlobe.jsx';
 import { prefetchTerminal } from '../lib/loadTerminal.js';
+import { trackGaEvent } from '../lib/siteHead.js';
 
 export default function SignupPage({ onSuccess, onLogin }) {
   const [error, setError] = useState('');
@@ -148,6 +149,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
         setPending(false);
         return;
       }
+      trackGaEvent('sign_up', { method: 'email' }); // F483: the account exists, including the check-your-email case
       const step = nextSignupStep({ hasSession: Boolean(signUpData?.session) });
       if (step !== 'verify') {
         const seat = { id: signUpData.session.user?.id, name, email: user, type: personaId, personaId };
