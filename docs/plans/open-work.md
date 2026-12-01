@@ -214,6 +214,8 @@
 
 - [ ] **F478 — Lower-priority findings from the 2026-11-30 security audit.** *Ready to build; none is exploitable for data today.* (1) The `user-files` bucket has no MIME allowlist; the type is enforced only in `user_file_prepare_upload`. (2) `document_files_read` is `USING true` without the restrictive serving policy the other document tables carry; it exposes storage paths of unpublished documents, not their bytes (the `corpus` bucket has no storage policies). (3) `server/sourceExtract.mjs` checks a host's DNS and then fetches separately, so the address can change between the two (DNS rebinding); pin the resolved address. (4) `db_size` and `feed_admin_status` are executable by any signed-in user and check the caller inside; a revoke would be tidier. The audit found nothing critical: RLS is on for every public table, the file-manager, fact-check, chat, credit and billing tables are owner-only or closed to the browser, and no secret is in the client bundle.
 
+- [ ] **F485 — Admin Insights: visitors, pages, paths and the sign-up funnel by campaign.** *In build. Asked for by the owner 2026-12-01 (Instagram ads, "blind without metrics").* An Insights tab in the admin panel: Platform from our own `page_view` events (live visitors, page views by India day, top and landing pages, transitions and exits, and sessions, sign-ups, first research question and payment per source and campaign, first touch); Google Analytics and Search as "Not connected yet" tabs that link out until a Google service account exists. Migration `20261201150000_admin_insights.sql` first, then the merge. [Spec](../specs/2026-12-01-admin-insights.md), [plan](2026-12-01-admin-insights.md). Three open questions in the spec (page-view retention, the 30-day first-visit reference, the per-IP limit). *2026-12-01*
+
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -222,7 +224,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F484 used by the other agent of 2026-11-30, F485 on for that agent) and goes in the
+- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F485 used by the other agent of 2026-11-30, F486 next for that agent) and goes in the
   right section.
 
 ## Frontend follow-up
