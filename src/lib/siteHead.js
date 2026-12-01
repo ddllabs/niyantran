@@ -57,12 +57,13 @@ function injectGa(id) {
   s1.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
   s1.setAttribute(GA_MARK, '1');
   document.head.appendChild(s1);
+  const address = cleanAddress(); // '' where there is no address (not a browser)
   const s2 = document.createElement('script');
   s2.setAttribute(GA_MARK, '1');
   // F483: page views are sent by trackPageViews below, once per page, not by Google's history listener.
   s2.textContent =
     `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}` +
-    `gtag('js',new Date());gtag('config',${JSON.stringify(id)},{send_page_view:false,page_location:${JSON.stringify(cleanAddress())}});`;
+    `gtag('js',new Date());gtag('config',${JSON.stringify(id)},${JSON.stringify(address ? { send_page_view: false, page_location: address } : { send_page_view: false })});`;
   document.head.appendChild(s2);
 }
 
@@ -103,6 +104,7 @@ function virtualLocation(key) {
 
 /** The cleaned address of the current page; on the admin area (no page key) just origin + /admin. */
 export function cleanAddress() {
+  if (typeof location === 'undefined') return '';
   const key = pageKey({ pathname: location.pathname, hash: location.hash });
   return key ? virtualLocation(key) : `${location.origin}/admin`;
 }
@@ -278,7 +280,8 @@ export function trackGaEvent(name, params) {
         clean[key] = key === 'items' ? params[key].map((i) => ({ item_id: i.item_id })) : params[key];
       }
     }
-    clean.page_location = cleanAddress();
+    const address = cleanAddress();
+    if (address) clean.page_location = address;
     window.gtag('event', name, clean);
   } catch { /* analytics must never break the app */ }
 }

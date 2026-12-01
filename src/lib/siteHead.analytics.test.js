@@ -74,7 +74,7 @@ describe('Google Analytics page views (F483)', () => {
     expect(src).toHaveLength(1);
     expect(src[0].src).toContain(ID);
     expect(gaScripts(doc)).toHaveLength(1);
-    expect(gaScripts(doc)[0].textContent).toContain(`gtag('config',"${ID}",{send_page_view:false,page_location:"https://t.example/national/bills"})`);
+    expect(gaScripts(doc)[0].textContent).toContain(`gtag('config',"${ID}",{"send_page_view":false,"page_location":"https://t.example/national/bills"})`);
     expect(win.addEventListener.mock.calls.filter((c) => c[0] === 'hashchange')).toHaveLength(1);
     expect(win.addEventListener.mock.calls.filter((c) => c[0] === 'popstate')).toHaveLength(1);
   });
@@ -220,7 +220,7 @@ describe('Google Analytics page views (F483)', () => {
         const { doc } = setup(messy);
         const { startSiteHead } = await import('./siteHead.js');
         startSiteHead();
-        expect(configCall(doc)).toContain(`gtag('config',"${ID}",{send_page_view:false,page_location:"https://t.example/national/bills?utm_source=ig"})`);
+        expect(configCall(doc)).toContain(`gtag('config',"${ID}",{"send_page_view":false,"page_location":"https://t.example/national/bills?utm_source=ig"})`);
         expect(configCall(doc)).not.toMatch(/PKCE123|secret/);
       });
 
