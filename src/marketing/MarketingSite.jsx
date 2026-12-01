@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import HomePage from './HomePage.jsx';
 import LoginPage from './LoginPage.jsx';
 import SignupPage from './SignupPage.jsx';
@@ -44,7 +44,9 @@ export default function MarketingSite({ onAuthed }) {
   const [menu, setMenu] = useState(false);
   const site = loadSiteSettings();
 
-  useEffect(() => {
+  // F501: the marker frees the page root below 1000 px; set before the first paint so no frame shows
+  // the app's bounded, non-scrolling root on a marketing page.
+  useLayoutEffect(() => {
     document.documentElement.classList.add('mkt-doc');
     document.body.classList.add('mkt-doc');
     const onHash = () => {
