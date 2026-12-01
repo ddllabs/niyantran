@@ -655,6 +655,62 @@
 .fc-mic-check-text pre { white-space: pre-wrap; word-break: break-word; font-size: 10px; margin: 4px 0 0; }
 
 /* ===== F500 T3: phone idle card and the picker as a bottom sheet. Task T3 edits only between these two comments (plus deleting old rules this block replaces). ===== */
+/* Idle card: the title with its status as a chip, the headline, the price line, a full-width start button, the
+   disclaimer. Start screen: on a phone .fc-choose gets .fc-choose--sheet (FactCheckPanel.jsx, the same width query)
+   and becomes a modal sheet from under the pinned video (--ltv-top: the top bar, --ltv-stage-h: the pinned stage's
+   height, both set by the page; the fallbacks are the bar's height and a 16:9 video) down to the bottom bar
+   (--ltv-bottom). It is its own scroller, so the sticky Start and Cancel row stays at its foot. */
+@media (max-width: 600px) {
+  .fc-panel--idle { gap: 8px; }
+  .fc-panel--idle .fc-headtext { display: flex; align-items: center; gap: 8px; }
+  .fc-panel--idle .fc-headtext p.fc-status {
+    flex: none; margin-top: 0; padding: 2px 10px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--bg);
+  }
+  .fc-panel--idle .fc-idle-text { font-size: 14px; }
+  .fc-idle-entry { align-items: stretch; }
+  .fc-idle-entry .fc-entry {
+    width: 100%; min-height: 44px; justify-content: center;
+    font-size: 14px;
+  }
+
+  .fc-choose--sheet {
+    position: fixed; left: 0; right: 0;
+    top: calc(var(--ltv-top, 56px) + var(--ltv-stage-h, calc(100vw * 9 / 16)));
+    bottom: var(--ltv-bottom, 56px);
+    z-index: 600;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    gap: 12px;
+    padding: 16px 16px 0;
+    background: var(--panel);
+    color: var(--fg);
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.18);
+    font-size: 14px;
+  }
+  .fc-choose--sheet:focus { outline: none; } /* the container takes focus on open; its controls keep their ring */
+  .fc-choose--sheet .fc-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fc-choose--sheet .fc-option { min-height: 44px; padding: 8px; }
+  .fc-choose--sheet .fc-btn { min-height: 44px; }
+  .fc-choose--sheet .fc-actions {
+    position: sticky; bottom: 0;
+    margin-top: auto;
+    padding: 10px 0 12px;
+  }
+  .fc-choose--sheet .fc-actions [data-fc="confirm"] { flex: 1 1 auto; justify-content: center; }
+  .fc-choose--sheet .fc-actions [data-fc="cancel"] { flex: none; justify-content: center; }
+}
+@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+  .fc-choose--sheet { animation: fc-sheet-in 180ms ease-out; }
+}
+@keyframes fc-sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
 /* ===== end F500 T3 ===== */
 
 /* ===== F500 T4: phone running panel (status row, tabs, tally tiles, now hearing, claim cards). Task T4 edits only between these two comments. ===== */
