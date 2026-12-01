@@ -22,8 +22,63 @@ import { exportFileName, sessionExportText, sessionStartOf } from './claimExport
 import { Card, ClaimCard, Claims } from './ClaimCards.jsx';
 import { LineText, TimeLabel, Transcript } from './Transcript.jsx';
 import { MicCheck } from './MicCheck.jsx';
+import { trapTab } from '../liveTv/focusTrap.js';
 
 const LINK_SLOT_ID = 'fc-linkslot';
+// F500 T3: up to this width (a phone, liveTv.css and factCheck.css use the same number) the start screen is a bottom
+// sheet under the pinned video, and a dialog only there. Wider, and wherever the query cannot be read (no window, as in
+// server rendering and the pinned-markup tests), nothing about it changes.
+const SHEET_QUERY = '(max-width: 600px)';
+function sheetQuery() {
+  try {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+    return window.matchMedia(SHEET_QUERY);
+  } catch { return null; }
+}
+const sheetMatches = () => sheetQuery()?.matches === true;
+
+// Follows the phone query, so a phone turned wider (or a window resized) drops the dialog behaviour.
+function useSheet() {
+  const [sheet, setSheet] = useState(sheetMatches);
+  useEffect(() => {
+    const mq = sheetQuery();
+    if (!mq || typeof mq.addEventListener !== 'function') return undefined;
+    const onChange = () => setSheet(mq.matches === true);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return sheet;
+}
+
+// The sheet starts at the pinned stage's bottom (--ltv-top + --ltv-stage-h), which holds only once the channel selector
+// has scrolled away. So when it opens, the page's one scroller (.ltv-main) is scrolled down until the stage's top sits at
+// the scroller's top edge. Only ever down; nothing moves when the stage is already there. A jump under reduced motion.
+function pinStage(el) {
+  try {
+    const scroller = el?.closest?.('.ltv-main');
+    const stage = scroller?.querySelector?.('.ltv-player-stage');
+    if (!stage || typeof scroller.scrollBy !== 'function') return;
+    const down = stage.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    if (!(down >= 1)) return;
+    const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scroller.scrollBy({ top: down, behavior: calm ? 'auto' : 'smooth' });
+  } catch { /* a missing scroll never blocks the start screen */ }
+}
+
+// Makes everything outside `el` inert: each sibling of `el` and of each of its ancestors up to the body. Returns the
+// undo, which clears only what this call set (an element that was inert already stays so).
+export function inertOutside(el) {
+  const changed = [];
+  const stop = el?.ownerDocument?.body ?? null;
+  for (let node = el; node && node !== stop && node.parentElement; node = node.parentElement) {
+    for (const sib of node.parentElement.children) {
+      if (sib === node || sib.inert) continue;
+      sib.inert = true;
+      changed.push(sib);
+    }
+  }
+  return () => { for (const sib of changed) sib.inert = false; };
+}
 // How long the Transcript tab's dot pulses after a new line (the CSS animation is of the same length).
 const PULSE_MS = 1200;
 // The panel stacks below the player at this width and under (factCheck.css, same number).
@@ -164,6 +219,39 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   const pressToken = reanalysis?.token;
   useEffect(() => { if (pressToken !== undefined) intro.current?.focus(); }, [pressToken]);
   const [anyway, setAnyway] = useState(false);
+  // F500 T3: on a phone the screen is a modal sheet. While it is open the rest of the page is inert and focus is in it
+  // (on the sheet itself, unless a re-analysis already put it on its intro); when it closes the page is restored and,
+  // if focus was lost with the sheet, it returns to the start button. The element tree is the same either way: only the
+  // root's class and dialog attributes differ (the panel's useId order depends on the tree).
+  const sheet = useSheet();
+  const box = useRef(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!sheet || !el) return undefined;
+    pinStage(el);
+    const undo = inertOutside(el);
+    if (!el.contains(el.ownerDocument?.activeElement)) el.focus({ preventScroll: true });
+    return () => {
+      undo();
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body) document.getElementById('fc-entry')?.focus();
+      }, 0);
+    };
+  }, [sheet]);
+  const sheetProps = sheet ? {
+    role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a length', tabIndex: -1,
+    onKeyDown: (e) => {
+      if (e.key === 'Escape') {
+        // The page's own Escape listeners (fullscreen, the channel list) must not act on it as well.
+        e.stopPropagation();
+        e.preventDefault?.();
+        onCancel();
+        return;
+      }
+      trapTab(e, box.current);
+    },
+  } : {};
   const balance = typeof view.balance === 'number' ? view.balance : null;
   // F480: "Until I stop" comes after the fixed lengths.
   // F492: the microphone route is offered for fixed lengths only (room noise never counts as silence).
@@ -177,7 +265,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   const wanted = preferred ?? cover;
   const chosen = options.find((o) => choiceKey(o) === wanted && keepsPreselect(o)) || defaultBlock(options);
   return (
-    <div className="fc-choose">
+    <div className={sheet ? 'fc-choose fc-choose--sheet' : 'fc-choose'} ref={box} {...sheetProps}>
       {reanalysis ? (
         <>
           <p className="fc-reanalyze-intro" tabIndex={-1} ref={intro}>{reanalyzeIntroText(formatPosition(reanalysis.fromS), { phone })}</p>
@@ -451,6 +539,7 @@ export function FactCheckPanel(props) {
 export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop, onRetry, onDismiss, onEndOrphan, onRecheckAsk, onRecheckConfirm, onRecheckCancel, persistent = false, channelName = '', playable = true, pasted = false, loadingChannels = false, onChoose, focusRequest = null, videoTitle = '', remainingSeconds = null, linkForm = null, linkOpen = false, onToggleLink = () => {}, canSeek = false, onSeekTo = null, timeZone = undefined, external = false }) {
   const heading = useRef(null);
   const panel = useRef(null);
+  const phoneLayout = useSheet(); // F500: up to 600px wide (the same query as the start screen's sheet)
   const linkButton = useRef(null);
   // One shared status node for every copy, export and download confirmation of this panel (announce.jsx).
   const announcer = useRef(null);
@@ -465,10 +554,12 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const [includeTranscript, setIncludeTranscript] = useState(true);
   const toggleFilter = (key) => setFilters((f) => (f.includes(key) ? f.filter((k) => k !== key) : [...f, key]));
   const opensForNotice = useRef(view.session.status === 'idle'); // a late message must not take focus
+  // F500 T3: on a phone the start screen opens as a sheet over the panel and takes focus itself (Choose).
+  const opensAsSheet = useRef(view.session.status === 'choosing' && sheetMatches());
   useEffect(() => {
     // Focus without scrolling: when the panel is stacked below the player, the scroll is done on purpose below.
-    if (!opensForNotice.current) heading.current?.focus({ preventScroll: true });
-    if (!opensForNotice.current) revealPanel(panel.current);
+    if (!opensForNotice.current && !opensAsSheet.current) heading.current?.focus({ preventScroll: true });
+    if (!opensForNotice.current && !opensAsSheet.current) revealPanel(panel.current);
     return () => {
       setTimeout(() => {
         const active = document.activeElement;
@@ -651,6 +742,20 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       )}
     />
   ) : null;
+  // F500 T3 (for T4): on a phone the running controls (dot, clock, Stop, link button) and the ended tag come BEFORE the
+  // tabs in the DOM, so the keyboard order follows the phone's visual order, and the microphone label sits in the head
+  // after this row instead of in the body. Three slots in the row either way, and the same order in every state of one
+  // width, so the tabs are not remounted when a session ends.
+  const runningEl = live ? <RunningControls session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} /> : null;
+  const endedTag = s.status === 'ended' ? <span className="fc-ended-tag" aria-hidden="true">Ended</span> : null;
+  const toprow = (
+    <div className="fc-toprow">
+      {phoneLayout ? runningEl : tabsEl}
+      {phoneLayout ? endedTag : runningEl}
+      {phoneLayout ? tabsEl : endedTag}
+    </div>
+  );
+  const micInHead = phoneLayout && heardByMic && (s.status === 'running' || s.status === 'ended');
   return (
     <AnnounceProvider value={say}>
     <section className="fc-panel" aria-label="Fact-check" data-status={s.status} ref={panel}>
@@ -660,13 +765,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           running controls change; the row shows wherever the tabs do. */}
       <header className={`fc-head ${compact ? 'fc-head--live' : 'fc-head--stack'}`}>
         <h3 id="fc-title" className={`fc-title${compact ? ' fc-sr' : ''}`} tabIndex={heading ? -1 : undefined} ref={heading}>Fact-check</h3>
-        {showWork ? (
-          <div className="fc-toprow">
-            {tabsEl}
-            {live ? <RunningControls session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} /> : null}
-            {s.status === 'ended' ? <span className="fc-ended-tag" aria-hidden="true">Ended</span> : null}
-          </div>
-        ) : null}
+        {showWork ? (phoneLayout ? <>{toprow}{micInHead ? <MicLabel /> : null}</> : toprow) : null}
         <BlockLine session={s} line={compact} />
         <StatusLine session={s} live={compact} phone={phone} />
       </header>
@@ -714,7 +813,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           everything after it, so without mediaDiag the markup stays byte for byte what it was. F493: the microphone
           label shares the same slot while running, for the same reason. */}
       {s.status === 'running' && (view.mediaDiag || heardByMic)
-        ? <>{heardByMic ? <MicLabel /> : null}{isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}{view.mediaDiag ? <MediaDiagLine diag={view.mediaDiag} /> : null}</>
+        ? <>{heardByMic && !phoneLayout ? <MicLabel /> : null}{isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}{view.mediaDiag ? <MediaDiagLine diag={view.mediaDiag} /> : null}</>
         : s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}
       <RunningNotices s={s} live={live} />
       {(live || s.status === 'ended') && s.budgetReached ? (
@@ -726,7 +825,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
 
       {/* F493: the microphone label shares the end line's slot (no new sibling). */}
       {s.status === 'ended' ? (heardByMic
-        ? <><p className="fc-ended">{endText(s, lastCapture, phone)}</p><MicLabel /></>
+        ? <><p className="fc-ended">{endText(s, lastCapture, phone)}</p>{phoneLayout ? null : <MicLabel />}</>
         : <p className="fc-ended">{endText(s, lastCapture, phone)}</p>) : null}
       {problem ? (
         <div className="fc-error" role="alert">
