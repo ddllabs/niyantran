@@ -1019,14 +1019,9 @@
 
 @media (max-width: 600px) {
   .ltv-linkbar--pending { min-height: 40px; }
-  .ltv-main { gap: 12px; padding: 8px 12px 24px; scroll-padding-top: calc((100vw - 24px) * 9 / 16 + 12px); }
   .ltv-channelcard { padding: 12px; border-radius: 12px; }
   .ltv-strip-arrows { display: none; } /* the strip scrolls by touch; the arrows crowd the tiles */
 
-  /* The video column dissolves into the split so the stage can stay put while the panel scrolls beneath it. */
-  .ltv-split { gap: 10px; }
-  .ltv-videocol { display: contents; }
-  .ltv-player-stage { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--bg); }
   .ltv-video-container { border-radius: 10px; }
   .ltv-claimstrip-live { left: 6px; right: 6px; bottom: 52px; }
   .ltv-fcpill { top: 6px; right: 6px; font-size: 11px; }
@@ -1115,6 +1110,41 @@
 .theme-dark .ltv-video-playback-badge { color: #d8b4fe; }
 
 /* ===== F500 T1: phone page height and pinned video. Task T1 edits only between these two comments (plus deleting the old rules this block replaces). ===== */
+/* Up to 600px the page is exactly as tall as the window between the shell's top bar and its bottom bar, and
+   .ltv-main is its one scroller: the channel selector scrolls away above, the panel and the lower tabs scroll under,
+   and the whole stage (the video and anything drawn in it) stays pinned directly under the top bar.
+   Before F500 the stage was sticky but nothing bounded the page: where the document root is not held to the window
+   (marketing.css frees html, body and #root below 1000px once it has loaded), the shell's work row grew to its content,
+   .ltv-main never scrolled, the document scrolled instead and took the video with it. The height here does not
+   depend on the ancestors, so the page is bounded either way.
+   - --ltv-top and --ltv-bottom are the bar heights the shell exposes (mobileNav.css; the bottom one includes the
+     safe area and is 0 where the bar is hidden). Other phone rules read them; each falls back to 56px.
+   - dvh follows the iOS toolbar; 100vh is the fallback for browsers without it. The keyboard does not change dvh,
+     so opening the paste field does not resize the page or move the video.
+   - The body, the split and the video column have no box here, so the stage's sticky range is the whole scroller
+     (it no longer lets go when the lower tabs arrive). The DOM, the focus order and the inert attribute are as before.
+   - Sticky offsets count from inside the scroller's padding, so the stage sticks at minus the top padding to sit
+     on the top bar's edge.
+   - The stage keeps its own container, so fullscreen (toggleFullscreen, HlsControls) is unchanged. */
+@media (max-width: 600px) {
+  .ltv-page {
+    --ltv-top: var(--nter-mob-header-h, 56px);
+    --ltv-bottom: var(--nter-mob-nav-h, 56px);
+    flex: none;
+    align-self: start;
+    height: calc(100vh - var(--ltv-top) - var(--ltv-bottom));
+    height: calc(100dvh - var(--ltv-top) - var(--ltv-bottom));
+  }
+  .ltv-main {
+    --ltv-main-pt: 8px;
+    gap: 12px;
+    padding: var(--ltv-main-pt) 12px 24px;
+    overscroll-behavior-y: contain;
+    scroll-padding-top: calc((100vw - 24px) * 9 / 16 + 12px);
+  }
+  .ltv-body, .ltv-split, .ltv-videocol { display: contents; }
+  .ltv-player-stage { position: sticky; top: calc(-1 * var(--ltv-main-pt)); z-index: 5; padding: 4px 0 6px; background: var(--bg); }
+}
 /* ===== end F500 T1 ===== */
 
 /* ===== F500 T2: phone selector row, now playing, player controls and contextual chips. Task T2 edits only between these two comments. ===== */
