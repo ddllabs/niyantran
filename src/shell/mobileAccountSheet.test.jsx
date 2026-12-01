@@ -176,7 +176,7 @@ describe('the sheet in the shell and the stylesheet', () => {
   const shell = readFileSync(new URL('./TerminalShell.jsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./mobileNav.css', import.meta.url), 'utf8');
   it('is rendered by the shell only while the profile is open, with the desktop popover\'s handlers', () => {
-    expect(shell).toMatch(/\{profileOpen \? \(\s*<MobileAccountSheet/);
+    expect(shell).toMatch(/\{profileOpen && phoneLayout \? \(\s*<MobileAccountSheet/); // review fix 1: phones only
     for (const handler of ["goAccount('credits')", 'setPlanPickerOpen(true)', 'setPersonaOpen(true)', 'onLogout={doLogout}']) expect(shell).toContain(handler);
   });
   it('is hidden at desktop widths and sits above the bottom nav', () => {
