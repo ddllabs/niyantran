@@ -75,14 +75,18 @@ describe('F500 T4 the stylesheet block', () => {
     expect(px(rule(phone, '.fc-panel .fc-disclaimer'), 'font-size')).toBe(12);
     expect(px(rule(phone, '.fc-panel .fc-tile-label'), 'font-size')).toBeGreaterThanOrEqual(12);
   });
-  it('shows the status row before the tabs and puts the tabs on a row of their own, with underline tabs', () => {
-    expect(rule(phone, '.fc-panel .fc-head--live .fc-toprow > :not([role="tablist"])')).toMatch(/order:\s*1/);
+  it('puts the time at the left with Stop and the link button at the right, and the tabs on a line of their own, without CSS order', () => {
+    expect(code).not.toMatch(/(^|[;{\s])order:/);
     const tabs = rule(phone, '.fc-panel .fc-head--live .fc-toprow > [role="tablist"]');
-    expect(tabs).toMatch(/order:\s*2/);
     expect(tabs).toMatch(/flex:\s*1 0 100%/);
-    expect(rule(phone, '.fc-panel .fc-head--live .fc-toprow > [role="tablist"] + *')).toMatch(/margin-left:\s*0/);
+    expect(tabs).toMatch(/margin-left:\s*0/);
+    expect(rule(phone, '.fc-panel .fc-head--live .fc-toprow')).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(phone, '.fc-panel .fc-head--live .fc-toprow .fc-clock')).toMatch(/flex:\s*1 1 0/); // the free space: pushes Stop and the link to the right
     expect(rule(phone, '.fc-panel .fc-head .fc-toprow .fc-tab')).toMatch(/border-bottom-width:\s*3px/);
-    expect(rule(phone, '.fc-panel .fc-head--live .fc-toprow .fc-clock')).toMatch(/flex:\s*1 1 0/);
+  });
+  it('sets the microphone label 10px under the tabs (6px head gap plus 4px), in the head', () => {
+    expect(rule(phone, '.fc-panel .fc-head--live')).toMatch(/gap:\s*6px/);
+    expect(rule(phone, '.fc-panel .fc-head--live > .fc-mic-label')).toMatch(/margin-top:\s*4px/);
   });
   it('lays the tally tiles in one sideways-scrolling row of equal tiles, 112px wide and at least 72px tall', () => {
     const row = rule(phone, '.fc-panel .fc-tiles');

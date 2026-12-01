@@ -660,20 +660,20 @@
 /* ===== F500 T4: phone running panel (status row, tabs, tally tiles, now hearing, claim cards). Task T4 edits only between these two comments. ===== */
 /* Phones only (up to 600px); from 601px nothing here applies. One scale: body 14px (claim text 16px), secondary 12-13px,
    nothing under 11px, every control a 44px tap area (the visible part may be smaller). Colours are the app's tokens, so
-   light and dark both follow them. The panel's markup is untouched: the status row is shown first with CSS `order`
-   (the tabs come first in the DOM). */
+   light and dark both follow them. On a phone the markup is already in visual order (T3): the dot, time, Stop and
+   the link button (or the ended tag) come first in .fc-toprow, then the tabs, and the microphone label follows the
+   row inside .fc-head. Nothing here reorders with CSS `order`. */
 @media (max-width: 600px) {
   .fc-panel { font-size: 14px; gap: 12px; }
 
   /* Every button of the panel is at least a 44px tap area. */
   .fc-panel .fc-btn { min-height: 44px; padding: 0 14px; font-size: 13px; }
 
-  /* Status row: live dot, time and credits, Stop, the paste-link button, on one row; the tabs on the row under it. */
+  /* Status row: live dot and the time and credits at the left, Stop and the paste-link button at the right (the time
+     takes the free space); the tabs take the whole second line. The ended tag, with no time, stays at the left. */
   .fc-panel .fc-head--live { gap: 6px; }
   .fc-panel .fc-head--live .fc-toprow { flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; }
-  .fc-panel .fc-head--live .fc-toprow > :not([role="tablist"]) { order: 1; }
-  .fc-panel .fc-head--live .fc-toprow > [role="tablist"] { order: 2; flex: 1 0 100%; gap: 0; }
-  .fc-panel .fc-head--live .fc-toprow > [role="tablist"] + * { margin-left: 0; }
+  .fc-panel .fc-head--live .fc-toprow > [role="tablist"] { flex: 1 0 100%; gap: 0; margin-left: 0; }
   .fc-panel .fc-head--live .fc-toprow .fc-clock { flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.3; white-space: normal; }
   .fc-panel .fc-head--live .fc-toprow > .ltv-action-btn { padding: 0 14px; font-size: 13px; } /* the 44px height is .fc-panel .fc-btn above */
   .fc-panel .fc-head--live .fc-toprow .fc-iconbtn { width: 44px; min-width: 44px; padding: 0; }
@@ -696,6 +696,7 @@
 
   /* Notices under the head: the microphone label, silence and gaps, errors. */
   .fc-panel .fc-note, .fc-panel .fc-section, .fc-panel .fc-rate { font-size: 12px; }
+  .fc-panel .fc-head--live > .fc-mic-label { margin-top: 4px; } /* 6px head gap + 4px: 10px under the tabs */
   .fc-panel .fc-mic-label { padding: 8px 10px; font-size: 13px; color: var(--text); background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 4px; }
   .fc-panel .fc-notice, .fc-panel .fc-error { padding: 8px 10px; font-size: 13px; }
   .fc-panel .fc-warning { font-size: 13px; }
