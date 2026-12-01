@@ -25,6 +25,7 @@
  * without one shows nothing. Credits only, never a price.
  */
 import { createPortal } from 'react-dom';
+import { PORTAL_ATTR } from './outsidePress.js';
 import './research.css';
 import './mobileChatJourney.css';
 import { AiBrandIcon } from './AiBrandIcon.jsx';
@@ -121,7 +122,13 @@ export function ModelPlanNotice({ message, onUpgrade = openPlanBilling }) {
   );
 }
 
-export default function ModelPicker({ models = [], roles = [], value, onChange, open, onToggle, effortsOpenFor = '', onToggleEfforts, pending = false, plan, estimates }) {
+/**
+ * F510 (BP-1, CHAT-7): `phone` says which model control exists, so exactly one does. On a phone the model
+ * list is the bottom sheet; otherwise it is the dropdown under the button. The caller decides from the same
+ * query (usePhoneLayout) that decides the rest of the phone layout, so CSS cannot disagree with it at 768 px
+ * or at a fractional width, as the two media rules this replaced did.
+ */
+export default function ModelPicker({ models = [], roles = [], value, onChange, open, onToggle, effortsOpenFor = '', onToggleEfforts, pending = false, plan, estimates, phone = false }) {
   models = allowedModels(models);
   const usable = (m) => plan === undefined || modelAvailable(m, plan);
   const groups = groupByVendor(models);
@@ -158,7 +165,7 @@ export default function ModelPicker({ models = [], roles = [], value, onChange, 
         {picked ? <span className="ai-v2-model-cost" title={`Relative cost tier ${costHint(picked).length} of 3`} aria-hidden="true">{costHint(picked)}</span> : null}
       </button>
 
-      {open ? (
+      {open && !phone ? (
         <div className="ai-v2-model-menu" role="group" aria-label="Model settings">
           {models.length === 0 ? (
             <div className="ai-v2-model-empty" style={{ padding: '16px', textAlign: 'center', color: '#94a3b8', fontSize: '12px' }}>
@@ -262,10 +269,11 @@ export default function ModelPicker({ models = [], roles = [], value, onChange, 
         </div>
       ) : null}
 
-      {/* Mobile Bottom Sheet Modal (Reference Image 2) */}
-      {open && typeof document !== 'undefined'
+      {/* Mobile Bottom Sheet Modal (Reference Image 2). Portalled to body, so it is marked as a portalled
+          layer: a press on a row is not an outside press of the panel (F510, CHAT-1). */}
+      {open && phone && typeof document !== 'undefined'
         ? createPortal(
-            <div className="nter-mob-model-sheet-backdrop" onClick={onToggle}>
+            <div className="nter-mob-model-sheet-backdrop" onClick={onToggle} {...{ [PORTAL_ATTR]: '' }}>
               <div
                 className="nter-mob-model-sheet"
                 onClick={(e) => e.stopPropagation()}
@@ -288,6 +296,26 @@ export default function ModelPicker({ models = [], roles = [], value, onChange, 
                     ×
                   </button>
                 </div>
+                {/* F510 (CHAT-4): the reasoning rungs of the chosen model, as on the desktop menu. The same
+                    state, the same onChange, so the same value goes out with every turn. */}
+                {picked && efforts.length > 1 ? (
+                  <div className="nter-mob-sheet-effort" role="group" aria-label={`Reasoning for ${picked.label}`}>
+                    <p className="nter-mob-sheet-effort-title">Reasoning</p>
+                    <div className="nter-mob-sheet-effort-row">
+                      {efforts.map((e) => (
+                        <button
+                          key={e}
+                          type="button"
+                          className={`nter-mob-effort${e === chosen ? ' on' : ''}`}
+                          aria-pressed={e === chosen}
+                          onClick={() => onChange?.({ ...value, modelId: picked.model_id, effort: e })}
+                        >
+                          {EFFORT_LABELS[e] || e}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="nter-mob-sheet-list">
                   {models.length === 0 ? (
                     <div className="ai-v2-model-empty" style={{ padding: '16px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>

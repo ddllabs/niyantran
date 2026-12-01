@@ -29,6 +29,9 @@ import MessageRow from './MessageRow.jsx';
 import SuggestionPills from './SuggestionPills.jsx';
 import WorkSurface from './WorkSurface.jsx';
 import usePhoneLayout from './usePhoneLayout.js';
+import useCoarsePointer from './useCoarsePointer.js';
+import { composerEnterSends } from './composerKeys.js';
+import { PORTAL_ATTR } from './outsidePress.js';
 import { isReadableCitation } from './CitationBubble.jsx';
 import { createStickToBottom } from './stickToBottom.js';
 import usePanelPopovers from './usePanelPopovers.js';
@@ -439,6 +442,23 @@ function useEffectivePlan(ownerId) {
   return effectivePlan(entitlement, Date.now(), { admin: sessionUser()?.role === 'admin' });
 }
 
+/**
+ * F510 (CHAT-6): the phone history scrim and list are portalled to `body`. Inside the app header they were
+ * `position: fixed` relative to the header only because its backdrop-filter makes it a containing block.
+ * The wrapper carries the panel's classes so the list keeps the panel's tokens (the portal leaves the
+ * panel's subtree), draws no box of its own, and is marked as a portalled layer so a press inside it is not
+ * an outside press. Without a document (server rendering) the children stay in place.
+ */
+export function PortalLayer({ innerRef, children }) {
+  if (!children || typeof document === 'undefined') return children || null;
+  return createPortal(
+    <div ref={innerRef} className="ai-shell ai-shell-v2 ai-shell-research ai-v2-history-portal" {...{ [PORTAL_ATTR]: '' }} style={{ display: 'contents' }}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 export default function AiPanel({ feed, selected, tab, featureName, lang, seed, onSeedConsumed, compact, onClose, open = true, embedded = false, onCitation, viewerSlot, actionsSlot, phoneBarSlot }) {
   const hi = lang === 'hi';
   const research = useResearchThread(true);
@@ -552,7 +572,11 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     return () => document.removeEventListener('pointerdown', outside);
   }, [moreOpen]);
 
-  usePanelPopovers({ focusOpen, focusRef, focus, setFocusOpen, historyOpen, historyRef, pendingDelete, setHistoryOpen,
+  const historyPortalRef = useRef(null);
+  // F510 (CHAT-5): on a touch screen Enter adds a new line; the Send button sends.
+  const coarse = useCoarsePointer();
+  // Outside-press handling for the model, Focus and history layers lives in usePanelPopovers (F510, CHAT-1).
+  usePanelPopovers({ focusOpen, focusRef, focus, setFocusOpen, historyOpen, historyRef, historyPortalRef, pendingDelete, setHistoryOpen,
     modelOpen, modelRef, setModelOpen });
 
   const chat = useMemo(
@@ -670,17 +694,6 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     if (el.querySelector('.ai-v2-history')) observer.observe(el.querySelector('.ai-v2-history'));
     return () => observer.disconnect();
   }, [stick]);
-
-  useEffect(() => {
-    if (!modelOpen && !focusOpen && !historyOpen) return undefined;
-    function onDoc(e) {
-      if (modelOpen && modelRef.current && !modelRef.current.contains(e.target)) setModelOpen(false);
-      if (focusOpen && focusRef.current && !focusRef.current.contains(e.target)) setFocusOpen(false);
-      if (historyOpen && historyRef.current && !historyRef.current.contains(e.target)) setHistoryOpen(false);
-    }
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [modelOpen, focusOpen, historyOpen]);
 
   // Closing the list abandons a pending delete: reopening it should not still
   // be holding a loaded question from last time.
@@ -1064,6 +1077,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   const modelControl = (
           <div ref={modelRef}>
             <ModelPicker
+              phone={phone}
               pending={!research.ready}
               models={registry.models}
               roles={registry.roles}
@@ -1142,7 +1156,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
               ) : null}
             </div>
           ) : null}
-          {historyPop}
+          <PortalLayer innerRef={historyPortalRef}>{historyPop}</PortalLayer>
         </div>
       </div>
     </>
@@ -1432,11 +1446,13 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
             disabled={busy}
             aria-label={hi ? 'आपका प्रश्न' : 'Your question'}
             onChange={(e) => setDraft(e.target.value)}
+            enterKeyHint={coarse ? 'enter' : undefined}
             onKeyDown={(e) => {
               // isComposing: Enter while an IME candidate window is open commits
               // the candidate, it does not end the sentence. Sending there would
-              // post half a word in Hindi, Japanese or Chinese.
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+              // post half a word in Hindi, Japanese or Chinese. On a touch screen
+              // Enter is a new line (F510, CHAT-5); see composerEnterSends.
+              if (composerEnterSends(e, { coarse })) {
                 e.preventDefault();
                 send();
               }
