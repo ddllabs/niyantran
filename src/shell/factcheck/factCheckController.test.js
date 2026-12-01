@@ -206,7 +206,7 @@ describe('choosing and starting', () => {
     expect(t.last().session.status).toBe('choosing');
     const params = { videoId: 'abc', channelId: 'dd-news', videoKind: 'live', startPositionS: null, seed: { channel: 'DD News', title: '' } };
     await t.controller.start(params, 10, 500);
-    expect(t.session().start).toHaveBeenCalledWith({ ...params, minutes: 10, expectedCreditsPerMinute: 500 });
+    expect(t.session().start).toHaveBeenCalledWith({ ...params, minutes: 10, expectedCreditsPerMinute: 500, platform: 'desktop' }); // F496: platform
   });
   it('cancel returns to idle', async () => {
     const t = setup();
@@ -454,7 +454,7 @@ describe('open-ended session (F480)', () => {
     await t.controller.load();
     t.controller.choose();
     await t.controller.start(params, null, 500);
-    expect(t.session().start).toHaveBeenCalledWith({ ...params, openEnded: true, expectedCreditsPerMinute: 500 });
+    expect(t.session().start).toHaveBeenCalledWith({ ...params, openEnded: true, expectedCreditsPerMinute: 500, platform: 'desktop' }); // F496: platform
     expect(Object.hasOwn(t.session().start.mock.calls[0][0], 'minutes')).toBe(false);
   });
   it('announces the low-credit notice and the three-hour notice once each', async () => {

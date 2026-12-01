@@ -7,6 +7,7 @@
  *   GET  /api/analytics/insights?period=today|7d|30d                      (internal admin)
  *   GET  /api/analytics/google?period=today|7d|30d                        (internal admin, F490)
  *   GET  /api/analytics/search?period=7d|28d|90d                          (internal admin, F490)
+ *   GET  /api/analytics/factcheck-sessions?period=today|7d|30d            (internal admin, F496)
  *
  * Writes and reads use the server-side secret key, after this route's own
  * checks; the table grants clients nothing. A caller-supplied `userEmail` is
@@ -246,6 +247,14 @@ async function insights(url, res, deps) {
   return json(res, { ok: true, period, traffic, flows, funnel });
 }
 
+// F496: how fact-check sessions ended, by device and route. One database function; its JSON is passed on unchanged.
+async function factcheckSessions(url, res, deps) {
+  const period = url.searchParams.get('period');
+  if (!INSIGHTS_PERIODS.includes(period)) return json(res, { ok: false, error: 'Invalid period' }, 400);
+  const data = await readRpc(deps.adminClient(), 'admin_factcheck_sessions', { p_period: period });
+  return json(res, { ...data, ok: true });
+}
+
 export async function handleAnalyticsApi(req, res, next, deps = {}) {
   const host = req.headers?.host || 'localhost';
   const url = new URL(req.url, `http://${host}`);
@@ -282,6 +291,7 @@ export async function handleAnalyticsApi(req, res, next, deps = {}) {
       '/api/analytics/insights',
       '/api/analytics/google',
       '/api/analytics/search',
+      '/api/analytics/factcheck-sessions',
     ].includes(url.pathname);
   if (!isRead) return json(res, { ok: false, error: 'Not found' }, 404);
 
@@ -296,6 +306,7 @@ export async function handleAnalyticsApi(req, res, next, deps = {}) {
     if (url.pathname === '/api/analytics/events') return await listEvents(url, res, resolved);
     if (url.pathname === '/api/analytics/realtime') return await realtime(res, resolved);
     if (url.pathname === '/api/analytics/insights') return await insights(url, res, resolved);
+    if (url.pathname === '/api/analytics/factcheck-sessions') return await factcheckSessions(url, res, resolved);
     return await summarise(res, resolved);
   } catch {
     return json(res, { ok: false, error: 'Analytics storage unavailable' }, 503);

@@ -1207,7 +1207,7 @@ describe('budget, switched off, orphan sessions', () => {
     const w = world();
     const out = await w.session.stopOrphan('old-1');
     expect(out).toEqual({ minutes_used: 1, credits_charged: 500, balance: 9500 });
-    expect(w.client.stop).toHaveBeenCalledWith({ session_id: 'old-1', end_reason: 'user_stop' });
+    expect(w.client.stop).toHaveBeenCalledWith({ session_id: 'old-1', end_reason: 'user_stop', end_detail: 'user' }); // F496: end_detail
   });
 
   it('check on a claim that is no longer pending applies the returned status in place, not as a failure', async () => {

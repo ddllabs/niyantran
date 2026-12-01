@@ -43,13 +43,36 @@ from this rule.
   route has changed since (the stream's `<video>` dropped as Start was pressed, say), the capture is refused with
   `unsupported` before any prompt or start call; so no microphone prompt opens without its notice having been on
   screen, and no "Until I stop" session runs on the microphone.
-- No sound at all: on either phone route, if no audio piece has been captured 20 seconds after the session started
+- No sound at all: on the microphone and stream routes, if no audio piece has been captured 20 seconds after the session started
   running (a suspended AudioContext on an iPhone, for example), the session is ended through the ordinary stop (end
   reason `no_sound`, sent as `other`) and the panel says "Fact-check stopped because no sound could be read on this
   device." Its `factcheck_capture` outcome is `silent`.
+- Nothing heard (F496): on the microphone and stream routes, on any device that uses them (phones, and computers
+  without tab sharing), only pieces captured while the video plays with sound count: on the stream route the
+  `<video>` itself is playing, not muted and above volume 0; on the microphone route the page's player reports itself
+  playing and not muted and, for a recorded video, the player's own state is playing (an unknown player state counts
+  as not playing). If 30 seconds after the first such piece every such piece has been silent (at least 2 of them, no
+  audible piece at all), the session is ended through the ordinary stop (end reason `not_heard`, sent as `other` with
+  `end_detail: 'no_sound'`); its `factcheck_capture` outcome is `silent`. The panel says "Fact-check stopped because
+  this device could not hear the video. You were charged for one minute." with the minutes taken from the stop answer
+  (no charge sentence if the answer gave none), and on the microphone route the guidance sentence below. A recorded
+  video still paused when Start is pressed, a short pause or a muted player is therefore not stopped by this rule
+  (the 90-second rules still apply). Any audible piece cancels it for the rest of the session, so a session that opens
+  with a few silent seconds and then speech is never stopped by it. The 20-second and 90-second stops are unchanged;
+  this rule never applies to tab sharing. Before it, an iPhone whose microphone heard only silence ran until a
+  90-second rule ended it (86 seconds on the session clock in production on 2026-12-01) and was charged two minutes.
+- Running notice on these routes (F496): until an audible piece has been captured, from 10 seconds of silence the
+  running notice is "No sound heard yet. The session stops by itself after 30 seconds without sound, and one minute is
+  charged." (with the guidance sentence on the microphone route), never the 90-second wording; once anything audible
+  has been captured, the 90-second wording below applies. Tab sharing keeps the 90-second wording.
 - Microphone route: fixed lengths only (the picker hides "Until I stop" and the controller refuses it); 90 seconds
   with pieces captured but no new words stops the session (`no_speech`); a track ended, muted or interrupted for more
   than 5 seconds stops it.
+- Guidance (F496): on the microphone route the running warning "No speech heard for 30 seconds. ..." ends with "Turn
+  the volume up, disconnect headphones or Bluetooth, and check the video is not muted inside the player. The channel
+  can also be playing on another screen near this device." instead of "Is the video muted or paused?" (the stream
+  route and desktop keep the question). On iPhone and iPad only, the microphone notice on the start screen has one
+  more line: "On iPhone, unmute the video inside the player first."
 - Stream route: a cross-origin element without CORS is refused before any start; a replaced or removed `<video>`
   ("Reload stream") stops the session (`stream_reloaded`). Where tab sharing is not supported the HLS `<video>`
   carries `crossorigin="anonymous"` (the NIC stream sends `Access-Control-Allow-Origin: *`); on desktop Chromium the
@@ -74,6 +97,17 @@ from this rule.
 - The start call sends `capture: 'tab' | 'element' | 'microphone'`, the route actually taken. "My sessions" asks for
   `capture_route` and, if that read fails (the column not yet there during a release), reads once more without it.
   The admin reports list shows the route as a small word (microphone, stream, tab; blank when unknown).
+- **Platform and end detail (F496).** Every start request, tab sharing included, also sends `platform: 'ios' |
+  'android' | 'desktop'` (the page's detected platform). Every stop request also sends `end_detail`, next to the
+  unchanged `end_reason`. The mapping (`wireEndDetail` in `src/lib/factcheck/session.js`): the Stop button, closing
+  Live TV, a channel change and "End that session" -> `user`; the block running out -> `time_up`, or `credits` when
+  the last extension answer of an open-ended session was a refusal for want of credits (the three-hour ceiling is
+  `time_up` even with the low-credits notice on); the 90-second no-words stop -> `no_speech`;
+  the 20-second no-piece stop and the 30-second nothing-heard stop -> `no_sound`; the session's loudness rule ->
+  `silence`; the capture ending (tab sharing stopped, microphone track ended or interrupted, stream audio stopped) ->
+  `interrupted`; a reloaded stream -> `stream_reloaded`; a 409 ending, the feature switched off, a start at another
+  price and repeated failures -> `error`. `page_closed` is never sent: the page sends no stop when it is closed or
+  unloaded. A server that does not know the fields ignores them.
 
 ## The off switches
 
@@ -115,6 +149,25 @@ platform: 'ios' | 'android' | 'desktop', outcome: 'ok' | 'silent' | 'refused' | 
 nothing. Read `public.analytics_events` (name `factcheck_capture`) grouped by platform and outcome; an iPhone share of
 `silent`, `interrupted` or `refused` well above Android's is the signal to set `ios` off and investigate. Also watch
 microphone sessions' complaints and reports.
+
+### The missing page event (F496)
+
+On 2026-12-01 an iPhone microphone session that heard only silence sent no `factcheck_capture` event, while a later
+audible session on the same iPhone did. The browser code was driven end to end in a test (the real controller, the
+real session and the real `trackProductEvent`, with fetch mocked) through a microphone session ending by the user, the
+90-second no-speech stop, the 20-second no-piece stop, the session's silence rule, an interruption and a reloaded
+stream: each posted exactly one event with the right outcome. **The cause was not reproduced** from the code; it is
+not in the controller or the session. What remains is the transport: a send that throws (the phone's network, the
+page put away or navigated as the session ends) used to go straight to the `localStorage` queue, which is sent only
+when a later event succeeds or the site is loaded again, and the server stores the row when it arrives, not with the
+event's own time (`at` is not stored). Since F496 this one event is sent with `keepalive: true`; if the first send
+throws, the event is queued at once (so a page closed during the wait loses nothing), tried once more 2 seconds
+later, and its own queue entry (by a queue id that is never sent) is removed when that try is answered. A flush of the
+queue in the same page skips an entry being retried and never writes back one the retry delivered. Still possible: a
+duplicate if another tab of the site flushes the shared queue during the wait, or if the page closes after the retry
+reached the server but before the entry was removed (it is sent again on the next visit). Every other event is sent
+exactly as before. When looking for a "missing" event, also look for a late row from the same browser session id
+near that browser's next event.
 
 ## Rollback
 

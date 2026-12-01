@@ -341,7 +341,13 @@ export function harness(overrides: Partial<FactcheckDeps> = {}): Harness {
       data: { ok: true, repeated: false, minutes_used: 2, credits_charged: 1000, balance: 4000 },
       error: null,
     },
+    factcheck_stop: {
+      data: { ok: true, repeated: false, minutes_used: 2, credits_charged: 1000, balance: 4000 },
+      error: null,
+    },
   };
+  // F496: by default the database records the platform it was given and echoes it.
+  rpcImpl.factcheck_set_platform = (args) => ({ data: { ok: true, client_platform: args.p_platform }, error: null });
   // By default a turn_pieces answer is filtered to the requested range, so the context lookup of a range
   // turn (the pieces before it) and the range itself can share one table of pieces.
   rpcImpl.factcheck_turn_pieces = (args) => {

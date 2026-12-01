@@ -68,6 +68,60 @@ export function loadSearch(period) {
   return adminGet(`/api/analytics/search?period=${encodeURIComponent(period)}`, validGoogleAnswer);
 }
 
+// F496: how fact-check sessions ended. The server passes the database function's JSON on; the shape is checked here.
+export const FACTCHECK_PERIODS = INSIGHTS_PERIODS;
+export const DEFAULT_FACTCHECK_PERIOD = '7d';
+
+/** Fact-check sessions for one period: { ok: true, data: { totals, groups, recent, ... } } or { ok: false }. */
+export function loadFactcheckSessions(period) {
+  return adminGet(
+    `/api/analytics/factcheck-sessions?period=${encodeURIComponent(period)}`,
+    (b) => isObject(b.totals) && Array.isArray(b.groups) && Array.isArray(b.recent),
+  );
+}
+
+const PLATFORM_LABELS = { ios: 'iPhone', android: 'Android', desktop: 'Computer', unknown: 'Unknown' };
+const ROUTE_LABELS = { tab: 'Tab sharing', element: 'Stream', microphone: 'Microphone', unknown: 'Unknown' };
+const END_LABELS = {
+  user: 'Stopped by the user',
+  time_up: 'Time ran out',
+  no_speech: 'No speech for 90 seconds',
+  no_sound: 'No sound could be read',
+  silence: 'Silence',
+  interrupted: 'Microphone interrupted',
+  stream_reloaded: 'Stream reloaded',
+  credits: 'Credits ran out',
+  page_closed: 'Page closed',
+  error: 'Error',
+  sweep: 'Abandoned (settled by the server)',
+  unrecorded: 'Route could not be recorded',
+  unknown: 'Not recorded',
+};
+// F496: own-property lookups only, so a value such as "constructor" or "__proto__" is shown as the text it is.
+const lookup = (table, key) => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null);
+
+/** Plain words for a platform; any other value is shown as the text it is, and a missing one as "Unknown". */
+export const platformLabel = (v) => lookup(PLATFORM_LABELS, v) ?? (typeof v === 'string' && v ? v : 'Unknown');
+/** Plain words for a route; any other value is shown as the text it is, and a missing one as "Unknown". */
+export const routeLabel = (v) => lookup(ROUTE_LABELS, v) ?? (typeof v === 'string' && v ? v : 'Unknown');
+/** Plain words for how a session ended; an older free-form reason is shown as the text it is, a missing one as "Not recorded". */
+export const endLabel = (v) => lookup(END_LABELS, v) ?? (typeof v === 'string' && v ? v : END_LABELS.unknown);
+
+const FAILED_ENDS = new Set(['no_speech', 'no_sound', 'silence', 'interrupted', 'error', 'unrecorded']);
+/** F496: true for the ends that mean the session did not do its job (heard nothing, broke, or could not be recorded). */
+export const isFailedEnd = (end) => typeof end === 'string' && FAILED_ENDS.has(end);
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const IST_OFFSET_MS = 330 * 60 * 1000;
+/** F496: an instant as India time, "DD Mon, HH:mm" (no daylight saving in India, so a fixed +05:30 is exact); empty when not a date. */
+export function formatIndiaTime(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t + IST_OFFSET_MS);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${two(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+}
+
 /** F490: a click-through rate (a fraction) as a percentage with one decimal; a dash when there were no impressions. */
 export function ctrPercent(ctr, impressions) {
   const c = Number(ctr);

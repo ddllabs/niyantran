@@ -36,9 +36,17 @@ export const NO_SPEECH_MS = 90000;
 // session's own silence rule runs only when a piece arrives, so without this the whole block would be charged.
 export const NO_SOUND = 'no_sound';
 export const NO_SOUND_MS = 20000;
+// F496: the end reason of a session on the microphone or stream route whose pieces captured while the video played
+// with sound were all silent (at least NOT_HEARD_MIN_PIECES of them, none audible) for this long from the first such
+// piece (sent to the server as 'other', with end_detail 'no_sound'). Pieces captured while the video is paused or muted
+// do not count. Any audible piece cancels it for the rest of the session. Never on tab sharing.
+export const NOT_HEARD = 'not_heard';
+export const NOT_HEARD_MS = 30000;
+export const NOT_HEARD_MIN_PIECES = 2;
 // F493: field evidence for the phone routes, one event per session. Props are exactly { route, platform, outcome },
 // each from a closed set; no video id and no text.
 export const CAPTURE_EVENT = 'factcheck_capture';
+export const CAPTURE_EVENT_SEND = Object.freeze({ keepalive: true, retryMs: 2000 }); // F496
 // F493: capture failures that are a refusal (the user, the browser or the page said no) rather than a fault.
 const REFUSED = new Set(['denied', 'blocked', 'no_microphone', 'mic_busy', 'cross_origin', 'unsupported', 'no_audio']);
 const ROUTE_NAME = { element: 'element', microphone: 'microphone' };
@@ -157,7 +165,9 @@ export function createFactCheckController({
     // own window.
     // capable: this device could use a phone route at all (a microphone API or a readable <video>), whatever the
     // remote switches say.
-    ...(flagKnown && !isSupportedHere ? { capture: { route: ROUTE_NAME[route.kind] ?? null, lastCapture, external: video.external, capable: micHere || Boolean(readableElement()) } } : {}),
+    // F496: platform: 'ios' | 'android' | 'desktop', for the iPhone line of the microphone notice; audible: the newest
+    // microphone or stream capture has given an audible piece (the running notice words the 30-second stop until then).
+    ...(flagKnown && !isSupportedHere ? { capture: { route: ROUTE_NAME[route.kind] ?? null, lastCapture, external: video.external, capable: micHere || Boolean(readableElement()), platform: platformHere, audible: Boolean(report?.audible) } } : {}),
     // F491: the diagnostic line, only with the ?fcmedia=1 switch on and while a phone-route capture runs.
     ...(mediaTestOn && mediaDiag ? { mediaDiag: { ...mediaDiag } } : {}),
     // F495: the microphone check, only with the ?fcmedia=1 switch on, on the start screen of the microphone route.
@@ -346,11 +356,24 @@ export function createFactCheckController({
     try { wakeEnv?.document?.removeEventListener?.('visibilitychange', w.onVisible); } catch { /* gone */ }
     try { Promise.resolve(w.sentinel?.release?.()).catch(() => {}); } catch { /* already released */ }
   }
+  // F496: the video is playing with sound right now. Stream route: the <video> itself. Microphone route: the page's
+  // player as the page reports it and, for a recorded video, the player's own state; unknown counts as not playing.
+  function soundOn(element) {
+    if (element) return !element.paused && !element.muted && element.volume > 0;
+    const p = pagePlayer();
+    if (p?.playing !== true || p?.muted !== false) return false;
+    if (video.videoKind !== 'recorded' || video.external) return true;
+    let pos = null;
+    try { pos = getPosition?.() ?? null; } catch { pos = null; }
+    return !pos || typeof pos.playerState !== 'number' || pos.playerState === 1;
+  }
   // F493: the session's one factcheck_capture event. Never throws; sent once per session.
   function sendReport(outcome) {
     if (!report || report.sent) return;
     report.sent = true;
-    try { track(CAPTURE_EVENT, { route: report.route, platform: platformHere, outcome }); } catch { /* analytics never blocks */ }
+    // F496: a keepalive request with one retry after 2 s, so a session's only record is not lost to one failed send
+    // or to the page navigating away as it ends.
+    try { track(CAPTURE_EVENT, { route: report.route, platform: platformHere, outcome }, CAPTURE_EVENT_SEND); } catch { /* analytics never blocks */ }
   }
   function outcomeOf(state) {
     if (state.status === 'error') {
@@ -360,6 +383,7 @@ export function createFactCheckController({
     if (state.endReason === 'stream_reloaded') return 'reloaded';
     if (state.endReason === 'browser') return 'interrupted';
     if (state.endReason === 'no_speech') return 'no_speech';
+    if (state.endReason === NOT_HEARD) return 'silent';
     return report?.audible ? 'ok' : 'silent';
   }
   // F491: the session's pieces pass through unchanged; the diagnostic only counts them and keeps the last peak.
@@ -372,7 +396,8 @@ export function createFactCheckController({
     const recent = [];
     mediaDiag = diag;
     captureElement = element;
-    report = { route: element ? 'element' : 'microphone', audible: false, sent: false };
+    // F496: heard: { since, pieces } of the pieces captured while the video played with sound (the 30-second stop).
+    report = { route: element ? 'element' : 'microphone', audible: false, sent: false, heard: { since: null, pieces: 0 } };
     const own = report;
     holdScreen();
     const onPiece = (piece) => {
@@ -380,6 +405,7 @@ export function createFactCheckController({
       diag.pieces += 1;
       diag.peak = peak;
       if (piece?.silent !== true) own.audible = true;
+      if (soundOn(element)) { own.heard.pieces += 1; own.heard.since ??= now(); }
       recent.push(peak ?? 0);
       if (recent.length > 3) recent.shift();
       diag.silent = recent.length === 3 && recent.every((p) => p < 0.001);
@@ -507,9 +533,15 @@ export function createFactCheckController({
     if (state.status !== 'running' || !session || !report || (lastCapture !== 'microphone' && lastCapture !== 'element')) return;
     const at = now();
     if (!soundWatch) { soundWatch = { since: at, fired: false }; return; }
-    if (!soundWatch.fired && (mediaDiag?.pieces ?? 0) === 0 && at - soundWatch.since >= NO_SOUND_MS) {
+    const pieces = mediaDiag?.pieces ?? 0;
+    if (!soundWatch.fired && pieces === 0 && at - soundWatch.since >= NO_SOUND_MS) {
       soundWatch.fired = true;
       void session.stop(NO_SOUND);
+    } else if (!soundWatch.fired && !report.audible && report.heard.pieces >= NOT_HEARD_MIN_PIECES && at - report.heard.since >= NOT_HEARD_MS) {
+      // F496: every piece captured while the video played with sound was silent: this device cannot hear the video,
+      // so stop before the 90-second rules.
+      soundWatch.fired = true;
+      void session.stop(NOT_HEARD);
     }
   }
 
@@ -632,7 +664,8 @@ export function createFactCheckController({
     const expectedCreditsPerMinute = typeof expected === 'number' ? expected : flag.creditsPerMinute;
     // F480: null minutes is "Until I stop": no length is sent.
     const length = minutes === null ? { openEnded: true } : { minutes };
-    try { await ensureSession().start({ ...params, ...length, expectedCreditsPerMinute }); } catch { /* shown through the session's state */ }
+    // F496: the detected platform goes with every start, tab sharing included.
+    try { await ensureSession().start({ ...params, ...length, expectedCreditsPerMinute, platform: platformHere }); } catch { /* shown through the session's state */ }
   }
   function stop() { return session ? session.stop('user') : Promise.resolve(); }
   function dismiss() { captureFailures = 0; session?.reset(); }

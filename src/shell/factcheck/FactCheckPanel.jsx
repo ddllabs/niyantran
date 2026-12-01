@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
-  BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, MIC_ENDED_TEXT, MIC_FIXED_TEXT, MIC_LABEL_TEXT, MIC_NOT_SHAREABLE_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NEEDS_COMPUTER_EXTERNAL_TEXT, NOT_AVAILABLE_HERE_TEXT, NOT_OFFERED_HERE_TEXT, NO_SPEECH_TEXT, NO_SOUND_TEXT, AUDIO_ENDED_TEXT, STREAM_ENDED_TEXT, STREAM_WAITING_TEXT, micSettingsText, microphoneErrorMessage, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
+  BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, MIC_ENDED_TEXT, MIC_FIXED_TEXT, MIC_LABEL_TEXT, MIC_NOT_SHAREABLE_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NEEDS_COMPUTER_EXTERNAL_TEXT, NOT_AVAILABLE_HERE_TEXT, NOT_OFFERED_HERE_TEXT, NO_SPEECH_TEXT, NO_SOUND_TEXT, NO_SOUND_YET_TEXT, MIC_GUIDANCE_TEXT, IOS_UNMUTE_TEXT, notHeardText, AUDIO_ENDED_TEXT, STREAM_ENDED_TEXT, STREAM_WAITING_TEXT, micSettingsText, microphoneErrorMessage, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
 } from './factCheckText.js';
 import { CoveredBanner, Parts } from './FactCheckParts.jsx';
 import { formatPosition, partModel } from './factCheckShare.js';
@@ -103,6 +103,7 @@ export const STREAM_STEPS_TEXT = 'Audio is read from the stream on this page. Ke
 const endText = (s, lastCapture = null, phone = false) => (s.endReason === 'stream_reloaded' ? STREAM_RELOADED_TEXT
   : s.endReason === 'no_speech' ? NO_SPEECH_TEXT
   : s.endReason === 'no_sound' ? NO_SOUND_TEXT
+  : s.endReason === 'not_heard' ? notHeardText(s.final, { microphone: lastCapture === 'microphone' }) // F496
   : s.endReason === 'browser' && lastCapture === 'microphone' ? MIC_ENDED_TEXT
   : s.endReason === 'browser' && lastCapture === 'element' ? STREAM_ENDED_TEXT
   : s.endReason === 'browser' && phone ? AUDIO_ENDED_TEXT
@@ -131,11 +132,17 @@ function MutedWarning({ onUnmute, phone = false }) {
 // the already-covered banner is skipped, and focus moves here. The panel mounts it again for each press.
 // The notices of a running session: silence, and (F480) an open-ended session's low credits and three-hour end.
 // One slot, so the panel's other children keep their positions (React derives element ids from them).
-function RunningNotices({ s, live }) {
+// F496: `mic`: the session is heard through the microphone, so the silence notice says what to check. `notYet`: on the
+// microphone or stream route nothing audible has been captured, so the 30-second stop applies and the notice says so
+// (from NO_SOUND_YET_NOTICE_MS of silence, two pieces), in the same slot.
+const NO_SOUND_YET_NOTICE_MS = 10000;
+function RunningNotices({ s, live, mic = false, notYet = false }) {
   return (
     <>
-      {s.status === 'running' && s.silentFor > SILENT_NOTICE_MS ? (
-        <p className="fc-notice" role="note">{silenceNoticeText(SILENT_NOTICE_MS, LIMITS.silentMs)}</p>
+      {s.status === 'running' && notYet && s.silentFor >= NO_SOUND_YET_NOTICE_MS ? (
+        <p className="fc-notice" role="note">{mic ? `${NO_SOUND_YET_TEXT} ${MIC_GUIDANCE_TEXT}` : NO_SOUND_YET_TEXT}</p>
+      ) : s.status === 'running' && s.silentFor > SILENT_NOTICE_MS ? (
+        <p className="fc-notice" role="note">{silenceNoticeText(SILENT_NOTICE_MS, LIMITS.silentMs, { microphone: mic })}</p>
       ) : null}
       {live && s.openEnded && s.lowCredits === true ? <p className="fc-notice" role="note">{lowCreditsNoticeText(s.secondsLeft)}</p> : null}
       {live && s.openEnded && s.ceilingNotice ? <p className="fc-notice" role="note">{THREE_HOUR_NOTICE}</p> : null}
@@ -222,7 +229,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         ))}
       </div>
       <ul className="fc-facts">
-        {elementRoute ? <li>{STREAM_STEPS_TEXT}</li> : micRoute ? <><li>{MIC_STEPS_TEXT}</li><li>{MIC_FIXED_TEXT}</li></> : phone ? null : <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>}
+        {elementRoute ? <li>{STREAM_STEPS_TEXT}</li> : micRoute ? <><li>{MIC_STEPS_TEXT}</li>{view.capture.platform === 'ios' ? <li>{IOS_UNMUTE_TEXT}</li> : null}<li>{MIC_FIXED_TEXT}</li></> : phone ? null : <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>}
         <li>{chosen?.openEnded ? 'Each block is held from your credits as the check goes on.' : 'The whole block is held from your credits when you start.'}</li>
         <li>Each minute that starts is charged in full, with a one-minute minimum. Silence counts as use.</li>
         <li>Unused whole minutes are released when the session ends.</li>
@@ -716,7 +723,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       {s.status === 'running' && (view.mediaDiag || heardByMic)
         ? <>{heardByMic ? <MicLabel /> : null}{isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}{view.mediaDiag ? <MediaDiagLine diag={view.mediaDiag} /> : null}</>
         : s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}
-      <RunningNotices s={s} live={live} />
+      <RunningNotices s={s} live={live} mic={heardByMic} notYet={(lastCapture === 'microphone' || lastCapture === 'element') && view.capture?.audible === false} />
       {(live || s.status === 'ended') && s.budgetReached ? (
         <p className="fc-notice" role="note">{s.status === 'ended' ? BUDGET_ENDED_TEXT : BUDGET_PAUSED_TEXT}</p>
       ) : null}

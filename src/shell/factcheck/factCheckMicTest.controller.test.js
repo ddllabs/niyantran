@@ -69,7 +69,7 @@ describe('the microphone route without the switch (F493)', () => {
   it('the start screen is told the microphone route before any capture', async () => {
     const t = setup({ device: 'phone' });
     await ensure(t);
-    expect(t.last().capture).toEqual({ route: 'microphone', lastCapture: null, external: false, capable: true });
+    expect(t.last().capture).toEqual({ route: 'microphone', lastCapture: null, external: false, capable: true, platform: 'desktop', audible: false });
   });
   it('desktop with tab sharing keeps tab sharing even though a microphone exists', async () => {
     const t = setup({ device: 'desktop', mic: true });

@@ -35,6 +35,10 @@ Deno.test('start passes validated values and the verified user to factcheck_star
       p_is_admin: true,
       p_expected_cpm: null,
     },
+  }, {
+    // F496: no stated platform and no headers naming a phone: desktop.
+    name: 'factcheck_set_platform',
+    args: { p_session_id: SESSION, p_user_id: USER, p_platform: 'desktop' },
   }]);
   assertEquals(h.fetches.length, 0);
 });
@@ -237,6 +241,9 @@ Deno.test('F480: open_ended true without minutes starts an open-ended session wi
       p_expected_cpm: null,
       p_open_ended: true,
     },
+  }, {
+    name: 'factcheck_set_platform',
+    args: { p_session_id: SESSION, p_user_id: USER, p_platform: 'desktop' },
   }]);
 });
 
