@@ -34,6 +34,9 @@ export default function PlanCycleReview({ ent, user, initialPlan, onUpdated, onS
   const resting = !selected || savedChoice;
   const target = PUBLIC_PLANS.find(p => p.id === selected);
   const expired = quote && Date.parse(quote.expiresAt) <= Date.now();
+  // A payment that reached Razorpay but is not confirmed is not payable again until the buyer has looked at
+  // the purchases list or asked for a fresh quote: a retry would reopen the same order.
+  const holdPay = Boolean(payIssue?.pending && !payIssue.reviewed);
   useEffect(() => {
     let live = true;
     fetchPlanState().then(value => {
@@ -57,10 +60,11 @@ export default function PlanCycleReview({ ent, user, initialPlan, onUpdated, onS
     return () => { live = false; };
   }, [selected, downgrade, renewalLater, intent, revision]);
   function choose(id, nextIntent = null) { setSelected(id); setIntent(nextIntent); setMessage(''); setQuote(null); setQuoteStatus('idle'); setPayIssue(null); }
-  function retryQuote() { setMessage(''); setQuoteStatus('loading'); setRevision(v => v + 1); }
+  function retryQuote() { setMessage(''); setPayIssue(null); setQuoteStatus('loading'); setRevision(v => v + 1); }
   // Where the purchases list is: ask for it to be refreshed, then bring it on screen.
   function showPurchases() {
     onReviewPurchases?.();
+    setPayIssue(issue => issue && { ...issue, reviewed: true });
     requestAnimationFrame(() => {
       const list = document.getElementById('billing-history');
       list?.scrollIntoView({ block: 'start' });
@@ -107,8 +111,8 @@ export default function PlanCycleReview({ ent, user, initialPlan, onUpdated, onS
           <p>Next full month: {formatInr(quote.monthlyAmountPaise / 100)} for {creditsText(quote.monthlyCredits)}. Renewal is manual. No GST is charged.</p><p>Top-up credits keep their own expiry dates.</p>
         </details>
         {expired ? <p role="status" className="plan-context-warning">This quote has expired. Refresh it before paying.</p> : null}
-        {payIssue ? <div role="alert" className="plan-context-warning"><strong>{payIssue.pending ? 'Payment still being confirmed' : 'Payment not completed'}</strong><p>{payIssue.reason}</p>{payIssue.pending ? <p>Check your purchases before paying again. <button type="button" className="billing-text-button" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }} onClick={showPurchases}>Show my purchases</button></p> : <p>Your price is unchanged. You can try again.</p>}</div> : null}
-        <div className="plan-context-actions"><button type="button" className="plan-up-pay" disabled={busy || expired} onClick={() => perform(() => completeCheckout({ planId: selected, quoteId: quote.quoteId, user }), undefined, result => setPayIssue({ pending: Boolean(result?.pending), reason: result?.reason || 'The payment could not be completed.' }))}>Pay online</button>{expired ? <button type="button" className="billing-secondary" disabled={busy} onClick={retryQuote}>Refresh quote</button> : null}<button type="button" className="billing-text-button" disabled={busy} onClick={() => choose(null)}>Cancel selection</button></div>
+        {payIssue ? <div role="alert" className="plan-context-warning"><strong>{payIssue.pending ? 'Payment still being confirmed' : 'Payment not completed'}</strong><p>{payIssue.reason}</p>{payIssue.pending ? <p>Check your purchases before paying again{holdPay ? '; Pay online is paused until you do, or refresh the quote' : ''}. <button type="button" className="billing-text-button" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }} onClick={showPurchases}>Show my purchases</button></p> : <p>Your price is unchanged. You can try again.</p>}</div> : null}
+        <div className="plan-context-actions"><button type="button" className="plan-up-pay" disabled={busy || expired || holdPay} onClick={() => perform(() => completeCheckout({ planId: selected, quoteId: quote.quoteId, user }), undefined, result => setPayIssue({ pending: Boolean(result?.pending) || (Boolean(result?.purchaseId) && !result?.retryable), reason: result?.reason || 'The payment could not be completed.' }))}>Pay online</button>{expired || holdPay ? <button type="button" className="billing-secondary" disabled={busy} onClick={retryQuote}>Refresh quote</button> : null}<button type="button" className="billing-text-button" disabled={busy} onClick={() => choose(null)}>Cancel selection</button></div>
       </> : quoteStatus === 'error' ? <><h4>Price unavailable</h4><p role="alert">{message}</p><div className="plan-context-actions"><button type="button" className="billing-secondary" disabled={busy} onClick={retryQuote}>Try quote again</button><button type="button" className="billing-text-button" disabled={busy} onClick={() => choose(null)}>Back to plans</button></div></> : <div className="plan-context-loading" role="status"><span className="plan-context-loading-mark" aria-hidden="true"/><div><h4>Getting your price</h4><p>Calculating {name(selected)} for your account. Nothing has been charged.</p></div></div>}
     </section> : null}
     {message && !(selected && !downgrade && !renewalLater && quoteStatus === 'error') ? <p role="status" className="plan-context-message">{message}</p> : null}
