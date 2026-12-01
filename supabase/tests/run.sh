@@ -373,6 +373,12 @@ chain() {
       chain inr_plans
       FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201120000_admin_user_directory.sql)"
               "$(as_non_superuser 20261201130000_admin_user_directory_one_day.sql)") ;;
+    # F485: the admin Insights reads. billing_purchases' chain (user_profiles, model_call_logs, private.billing_orders),
+    # analytics_events, then the migration, as a non-superuser. The vacuity check drops the last: the functions are missing
+    # and section 0 fails.
+    admin_insights)
+      chain billing_purchases
+      FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)") ;;
     persona_global)
       chain persona_prompts
       FILES+=("$(as_non_superuser 20261027192031_persona_global_rollout.sql)") ;;

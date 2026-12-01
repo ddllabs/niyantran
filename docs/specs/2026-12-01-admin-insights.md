@@ -53,7 +53,7 @@ out. No new dependency, no new table, no Meta data.
     `#/account/<section>` → `#/account/credits|usage|activity|billing` (unknown section → `credits`, as
     `parseAccountHash`); `#/<tab>` for the eight desk ids in `src/desks/tabs.js` (`local` → `state`);
     `#/<tab>/<module>` with the module URI-decoded, spaces kept, when it is 1–80 characters of letters, digits, space and
-    `& ( ) / + , ' – — -` with no run of five or more digits, else `#/<tab>/(other)`; any other hash `#/(other)`.
+    `& ( ) / + , ' – — -` with fewer than five digits in all (any script, however spaced), else `#/<tab>/(other)`; any other hash `#/(other)`.
 - **Props of `page_view`**, nothing else:
   - `page` — the key (at most 120 characters).
   - Only on the first page view of a tab session (flag `niyAnalyticsLanded` in sessionStorage): `landing: true`;
@@ -195,6 +195,11 @@ hour." `PRIVACY_POLICY.lastUpdated` stays 1 December 2026.
   may be delayed by 429s (queued, then stored with a later time). Watch for 429s after launch.
 - **Attribution.** First touch is per browser: a person who lands on a phone and signs up on a laptop counts as the
   laptop's source. Ad blockers and closed tabs before 300 ms lose views, as with Google.
+- **Forged visits.** The event endpoint is public, so anyone can post landings with any campaign tag and inflate the
+  sessions of a campaign. Sign-ups, questions and payments need real accounts and cannot be faked this way.
+- **Every Google event carries the cleaned address** (review finding, fixed in this change): the address is given in the
+  config line, set again before each page view and passed with `sign_up`, `login` and `purchase`, so a query string such
+  as a sign-in code never reaches Google with them.
 - **Module names** pass a character rule, not the catalogue (134 KB, kept out of the main bundle), so a hand-typed hash
   of plain words is stored as typed.
 

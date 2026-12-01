@@ -113,3 +113,118 @@ describe('flushAnalyticsQueue', () => {
     expect(queue()).toHaveLength(1);
   });
 });
+
+// F485: page views carry landing details once per tab session, and a first-touch reference for 30 days.
+describe('trackPageView', () => {
+  const FIRST_TOUCH = 'niyFirstTouch';
+  const DAY = 24 * 3600 * 1000;
+
+  function place({ search = '', host = 'terminal.example', referrer = '' } = {}) {
+    vi.stubGlobal('location', { search, host });
+    vi.stubGlobal('document', { referrer });
+  }
+  const sent = () => calls.filter((c) => c.body.name === 'page_view').map((c) => c.body);
+
+  it('sends only the page key on a later page view', async () => {
+    respondWith(200);
+    place({ search: '?utm_source=ig', referrer: 'https://l.instagram.com/' });
+    const { trackPageView } = await load();
+    trackPageView('/');
+    trackPageView('#/national');
+    await settle(); await settle();
+    const [first, second] = sent();
+    expect(first.props).toMatchObject({ page: '/', landing: true, ref: 'l.instagram.com', utm: { source: 'ig' } });
+    expect(second.props).toEqual({ page: '#/national' });
+  });
+
+  it('adds the landing once per tab session, even after a reload of the module', async () => {
+    respondWith(200);
+    place();
+    let mod = await load();
+    mod.trackPageView('/');
+    mod = await load(); // same sessionStorage: the same tab
+    mod.trackPageView('/privacy');
+    await settle(); await settle();
+    expect(sent().map((b) => b.props.landing)).toEqual([true, undefined]);
+  });
+
+  it('sends a click-id name and never its value', async () => {
+    respondWith(200);
+    place({ search: '?fbclid=SECRETVALUE&utm_campaign=Launch' });
+    const { trackPageView } = await load();
+    trackPageView('/');
+    await settle(); await settle();
+    expect(sent()[0].props).toMatchObject({ click: 'fbclid', utm: { campaign: 'Launch' } });
+    expect(JSON.stringify(calls)).not.toContain('SECRETVALUE');
+  });
+
+  it('records the first touch and credits a later session to it', async () => {
+    respondWith(200);
+    place();
+    const { trackPageView } = await load();
+    trackPageView('/');
+    await settle(); await settle();
+    const stored = JSON.parse(localStorage.getItem(FIRST_TOUCH));
+    expect(stored.s).toBe(sent()[0].sessionId);
+    expect(typeof stored.at).toBe('number');
+    expect(sent()[0].props.first).toBeUndefined();
+
+    sessionStorage.clear(); // a new tab: a new session and a new landing
+    calls.length = 0;
+    const next = await load();
+    next.trackPageView('/');
+    await settle(); await settle();
+    expect(sent()[0].props.landing).toBe(true);
+    expect(sent()[0].props.first).toBe(stored.s);
+    expect(sent()[0].sessionId).not.toBe(stored.s);
+    expect(JSON.parse(localStorage.getItem(FIRST_TOUCH))).toEqual(stored);
+  });
+
+  it('starts a new first touch when the old one is over 30 days old or unreadable', async () => {
+    place();
+    for (const old of [JSON.stringify({ s: 's-old', at: Date.now() - 31 * DAY }), '{not json', JSON.stringify({ s: 'x'.repeat(65), at: Date.now() }), JSON.stringify({ s: 's-future', at: Date.now() + 5 * DAY }), JSON.stringify({ s: 's-nan', at: null }), JSON.stringify({ s: 's-str', at: String(Date.now()) })]) {
+      respondWith(200);
+      sessionStorage.clear();
+      localStorage.setItem(FIRST_TOUCH, old);
+      const { trackPageView } = await load();
+      trackPageView('/');
+      await settle(); await settle();
+      const last = sent().at(-1);
+      expect(last.props.first).toBeUndefined();
+      expect(JSON.parse(localStorage.getItem(FIRST_TOUCH)).s).toBe(last.sessionId);
+    }
+  });
+
+  it('keeps a first touch younger than 30 days', async () => {
+    respondWith(200);
+    place();
+    localStorage.setItem(FIRST_TOUCH, JSON.stringify({ s: 's-old', at: Date.now() - 29 * DAY }));
+    const { trackPageView } = await load();
+    trackPageView('/');
+    await settle(); await settle();
+    expect(sent()[0].props.first).toBe('s-old');
+  });
+
+  it('never throws when storage is blocked, and still sends', async () => {
+    respondWith(200);
+    place();
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} };
+    vi.stubGlobal('localStorage', blocked);
+    vi.stubGlobal('sessionStorage', blocked);
+    const { trackPageView } = await load();
+    expect(() => trackPageView('/')).not.toThrow();
+    await settle(); await settle();
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].props.page).toBe('/');
+  });
+
+  it('sends nothing for a missing key (the admin area)', async () => {
+    respondWith(200);
+    place();
+    const { trackPageView } = await load();
+    trackPageView(null);
+    trackPageView(undefined);
+    await settle(); await settle();
+    expect(calls).toHaveLength(0);
+  });
+});

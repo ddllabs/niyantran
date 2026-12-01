@@ -43,6 +43,16 @@ it('describes Google Analytics, its cookies and what it is sent', () => {
   expect(body).toContain('- Google: sign-in with Google, web fonts loaded by the site, and Google Analytics for the usage measurement described above. Google may process this data outside India.');
 });
 
+// F485: page views are recorded with a page key, the sending website and campaign tags, and a 30-day first-visit reference.
+it('describes the page view records, campaign tags and the first-visit reference', () => {
+  const body = text(DEFAULT_PRIVACY);
+  expect(body).toContain(
+    '### Product usage\n- Events such as opening a page or a desk or finishing a tour, with a random session identifier and, when you are signed in, your account identifier. For each page we record which page it is, never what you type or search for. For the first page of a visit we also record the name of the website that sent you and any campaign tags in the link (such as utm_campaign), and your browser keeps the identifier of your first visit for 30 days so that a sign-up can be credited to the visit that brought you. We do not store your IP address with these events. To prevent abuse we keep a one-way, keyed hash of the network address for one hour.',
+  );
+  expect(body).not.toContain('opening a desk or finishing a tour');
+  expect(DEFAULT_PRIVACY.lastUpdated).toBe('1 December 2026');
+});
+
 it('states the owner plans, monthly billing, no GST and Kolkata courts in the terms', () => {
   const body = text(DEFAULT_TERMS);
   for (const price of ['₹399', '₹999', '₹9,999']) expect(body).toContain(price);
