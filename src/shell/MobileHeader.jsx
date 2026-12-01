@@ -12,6 +12,7 @@ export default function MobileHeader({
   aiOpen = false,
   aiSlotRef,
   onOpenNav,
+  navOpen = false, // F511: the desk drawer is open; the menu button closes it again
   onLiveTv,
   onWarmLiveTv,
   liveTvOpen = false,
@@ -25,7 +26,9 @@ export default function MobileHeader({
         type="button"
         className="nter-mob-hamburger"
         onClick={onOpenNav}
-        aria-label={hi ? 'नेविगेशन मेनू खोलें' : 'Open navigation menu'}
+        aria-label={navOpen ? (hi ? 'नेविगेशन मेनू बंद करें' : 'Close navigation menu') : (hi ? 'नेविगेशन मेनू खोलें' : 'Open navigation menu')}
+        aria-expanded={navOpen}
+        aria-controls={navOpen ? 'desk-rail' : undefined}
         title={hi ? 'नेविगेशन मेनू' : 'Navigation menu'}
         data-testid="mob-hamburger-btn"
       >

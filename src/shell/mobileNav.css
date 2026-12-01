@@ -243,8 +243,9 @@
   .terminal.mobile-ai-view .workspace.ai-open {
     display: flex !important;
     flex-direction: column !important;
-    height: calc(100dvh - 52px - var(--sat, 0px)) !important;
+    /* F511 (SHELL-3): 100vh is the fallback for browsers without dvh; 100dvh comes last, so it wins where supported. */
     height: calc(100vh - 52px - var(--sat, 0px)) !important;
+    height: calc(100dvh - 52px - var(--sat, 0px)) !important;
     min-height: 0 !important;
     overflow: hidden !important;
   }
@@ -369,5 +370,91 @@
     background: color-mix(in srgb, #b42318 8%, var(--panel, #ffffff));
     color: #b42318;
     text-align: center;
+  }
+}
+
+/* F511 (SHELL-1): the account sheet's tools (Search, Refresh, Language, Theme), two to a row. */
+.mob-account-tools {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mob-account-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mob-account-tools .mob-account-action {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mob-account-action[aria-pressed="true"] {
+    border-color: var(--accent, #123db5);
+    background: var(--accent-soft, #eef2fc);
+    color: var(--accent, #123db5);
+  }
+
+  .mob-account-action:focus-visible {
+    outline: 2px solid var(--accent, #123db5);
+    outline-offset: 2px;
+  }
+
+  /* F511 (SHELL-1): the sheet's Search opens the top bar's catalogue search. The top bar is hidden on phones, and a
+     modal dialog inside a display:none box is not drawn, so while the dialog is open the bar is laid out again,
+     with no size and invisible: only the dialog (in the top layer) is seen. */
+  .terminal .topbar:has(.catalogue-dialog[open]) {
+    display: block !important;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
+  .terminal .topbar:has(.catalogue-dialog[open]) .catalogue-dialog[open] {
+    visibility: visible;
+  }
+}
+
+/* F511 (BP-2): a workspace hidden by the shell (Live TV, the credits page) stays hidden with the chat open; the
+   full-screen chat rule above must not draw it over the page. */
+@media (max-width: 768px) {
+  .terminal.ai-open > .workspace.ai-open[hidden],
+  .terminal.mobile-ai-view > .workspace.ai-open[hidden] {
+    display: none !important;
+  }
+}
+
+/* F511 (SHELL-2): the desk drawer and its scrim lie above the phone header (500), so the first entry is not under
+   it, and end at the bottom nav (900) plus the safe area, so the last entry is not under that. The nav stays
+   tappable (Desks closes the drawer), as with the account sheet. With the chat open the nav is hidden, and the
+   drawer runs to the bottom. */
+@media (max-width: 768px) {
+  .terminal > .desk-rail.open {
+    z-index: 940;
+    bottom: calc(56px + var(--sab, 0px));
+    padding-bottom: 16px;
+  }
+
+  .terminal > .desk-rail-scrim {
+    z-index: 939;
+    bottom: calc(56px + var(--sab, 0px));
+  }
+
+  .terminal.ai-open > .desk-rail.open {
+    bottom: 0;
+    padding-bottom: calc(16px + var(--sab, 0px));
+  }
+
+  .terminal.ai-open > .desk-rail-scrim {
+    bottom: 0;
   }
 }

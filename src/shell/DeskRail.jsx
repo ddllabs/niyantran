@@ -56,6 +56,10 @@ export function RailLiveTv({ lang, open = false, onPick, onWarm }) {
   );
 }
 
+/** What controls the rail: the toggle, and anything that says it controls it (the phone menu button and Desks, F511). */
+export const RAIL_CONTROLS = '.desk-rail-toggle, [aria-controls="desk-rail"]';
+const RAIL_OWNERS = `${RAIL_CONTROLS}, .desk-rail-scrim`;
+
 export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = false, onOpenChange, onLiveTv, onWarmLiveTv, liveTvOpen = false }) {
   const nav = useRef(null);
   const opener = useRef(null);
@@ -77,13 +81,15 @@ export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = fa
       if (e.key !== 'Escape' || e.defaultPrevented || doc.querySelector('dialog[open], [aria-modal="true"]')) return;
       close(true);
     };
-    // The scrim closes from its own click, so a tap on it does not reach the page under it.
+    // The scrim closes from its own click, so a tap on it does not reach the page under it. A control of the
+    // rail (the toggle, and on phones the menu button and Desks, F511) closes it from its own click too: closed
+    // here first, its click would open it again.
     const onDown = (e) => {
-      if (nav.current?.contains(e.target) || e.target?.closest?.('.desk-rail-toggle, .desk-rail-scrim')) return;
+      if (nav.current?.contains(e.target) || e.target?.closest?.(RAIL_OWNERS)) return;
       close(false);
     };
-    // Focus moving to the toggle is the toggle's own business (its click closes the rail), not a leave.
-    const onFocusOut = (e) => { const to = e.relatedTarget; if (to && !nav.current?.contains(to) && !to.closest?.('.desk-rail-toggle')) close(false); };
+    // Focus moving to a control of the rail is that control's own business (its click closes the rail), not a leave.
+    const onFocusOut = (e) => { const to = e.relatedTarget; if (to && !nav.current?.contains(to) && !to.closest?.(RAIL_CONTROLS)) close(false); };
     const root = nav.current;
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('mousedown', onDown);
