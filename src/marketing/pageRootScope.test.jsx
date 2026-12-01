@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // that index.css gives them. Every rule in marketing.css that sizes or scrolls the page root must be
 // scoped to the marketing pages' marker class, mkt-doc, which MarketingSite sets on html and body.
 
-const fake = vi.hoisted(() => ({ states: [], cursor: 0, cleanups: [] }));
+const fake = vi.hoisted(() => ({ states: [], cursor: 0, cleanups: [], layoutOnly: false }));
 vi.mock('react', async (original) => ({
   ...(await original()),
   useState: (initial) => {
@@ -16,13 +16,15 @@ vi.mock('react', async (original) => ({
     return [fake.states[index], () => {}];
   },
   useRef: (init) => ({ current: init }),
-  useEffect: (fn, deps) => {
-    if (!deps || deps.length === 0 || deps.some(Boolean)) {
-      const cleanup = fn();
-      if (typeof cleanup === 'function') fake.cleanups.push(cleanup);
-    }
-  },
+  useEffect: (fn, deps) => (fake.layoutOnly ? undefined : runEffect(fn, deps)),
+  useLayoutEffect: (fn, deps) => runEffect(fn, deps),
 }));
+function runEffect(fn, deps) {
+  if (!deps || deps.length === 0 || deps.some(Boolean)) {
+    const cleanup = fn();
+    if (typeof cleanup === 'function') fake.cleanups.push(cleanup);
+  }
+}
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: { auth: {} } }));
 vi.mock('../lib/siteSettings.js', () => ({
   SITE_SETTINGS: { faviconUrl: '/favicon.ico', siteName: 'NTER', shortName: 'TERMINAL', metaTitle: '' },
@@ -110,6 +112,7 @@ describe('F501 marker on every marketing and sign-in route', () => {
   afterEach(() => {
     fake.states = [];
     fake.cleanups = [];
+    fake.layoutOnly = false;
     vi.unstubAllGlobals();
   });
 
@@ -129,6 +132,20 @@ describe('F501 marker on every marketing and sign-in route', () => {
     fake.cleanups.forEach((cleanup) => cleanup());
     expect(classes.html.has('mkt-doc')).toBe(false);
     expect(classes.body.has('mkt-doc')).toBe(false);
+  });
+
+  // Review fix: set in a passive effect, the marker arrived after the first paint, so one frame showed
+  // the bounded, non-scrolling root. It is set in a layout effect, before paint.
+  it('sets the marker in a layout effect, before the first paint', async () => {
+    stubDocument();
+    vi.stubGlobal('location', { pathname: '/', hash: '#/login', search: '' });
+    vi.resetModules();
+    const { default: MarketingSite } = await import('./MarketingSite.jsx');
+    fake.cursor = 0;
+    fake.layoutOnly = true;
+    MarketingSite({ onAuthed: () => {} });
+    expect(classes.html.has('mkt-doc')).toBe(true);
+    expect(classes.body.has('mkt-doc')).toBe(true);
   });
 
   it('renders the marketing and sign-in pages only through MarketingSite', () => {
