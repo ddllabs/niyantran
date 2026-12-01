@@ -177,6 +177,17 @@ describe('CHAT-5: Enter on a touch screen is a new line', () => {
     expect(composerEnterSends(key(), { coarse: true })).toBe(false);
     expect(composerEnterSends(key({ shiftKey: true }), { coarse: true })).toBe(false);
   });
+  it('touch with a hardware keyboard: Ctrl+Enter and Cmd+Enter send, plain Enter and IME composition do not', () => {
+    expect(composerEnterSends(key({ ctrlKey: true }), { coarse: true })).toBe(true);
+    expect(composerEnterSends(key({ metaKey: true }), { coarse: true })).toBe(true);
+    expect(composerEnterSends(key(), { coarse: true })).toBe(false);
+    expect(composerEnterSends(key({ ctrlKey: true, nativeEvent: { isComposing: true } }), { coarse: true })).toBe(false);
+    expect(composerEnterSends(key({ ctrlKey: true, key: 'a' }), { coarse: true })).toBe(false);
+  });
+  it('desktop is unchanged: Ctrl+Enter and Cmd+Enter send as plain Enter does', () => {
+    expect(composerEnterSends(key({ ctrlKey: true }))).toBe(true);
+    expect(composerEnterSends(key({ metaKey: true }))).toBe(true);
+  });
   it('the composer sets enterkeyhint on a touch screen only, and its handler asks composerEnterSends', () => {
     const render = () => renderToStaticMarkup(<AiPanel lang="en" />);
     expect(render().toLowerCase()).not.toContain('enterkeyhint');

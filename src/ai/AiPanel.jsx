@@ -1451,7 +1451,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
               // isComposing: Enter while an IME candidate window is open commits
               // the candidate, it does not end the sentence. Sending there would
               // post half a word in Hindi, Japanese or Chinese. On a touch screen
-              // Enter is a new line (F510, CHAT-5); see composerEnterSends.
+              // Enter is a new line, and Ctrl or Cmd+Enter sends (F510, CHAT-5); see composerEnterSends.
               if (composerEnterSends(e, { coarse })) {
                 e.preventDefault();
                 send();
