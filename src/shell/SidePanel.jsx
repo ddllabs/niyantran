@@ -225,13 +225,20 @@ export function panelDragProps({ onAi, act, handOff = handOffAiDrop }) {
   };
 }
 
+/** The shell's phone layout (mobileNav.css, src/ai/usePhoneLayout.js); false with no window. */
+const PHONE_QUERY = '(max-width: 768px)';
+const isPhone = (doc) => Boolean((doc?.defaultView || (typeof window !== 'undefined' ? window : null))?.matchMedia?.(PHONE_QUERY)?.matches);
+
 /**
  * Where a press does not count as outside the open chat (F479, F511): the panel; on phones the bottom nav and the
- * app header, which hold the chat's own controls; and the desk drawer with its scrim, which the header's menu
- * button opens over the chat, so dismissing the drawer leaves the chat open.
+ * app header, which hold the chat's own controls; and, on phones only, the open desk drawer with its scrim, which
+ * the header's menu button opens over the chat, so dismissing the drawer leaves the chat open. On a desktop the
+ * rail is always on the page and a click on a desk still dismisses the chat. Layers the chat portals to body
+ * ([data-panel-portal]) are kept by isOutsideTarget itself.
  */
 export function chatKeepZones(doc, aside) {
-  return [aside, ...['.mobile-bottom-nav', '.nter-mobile-header', '.desk-rail', '.desk-rail-scrim'].map((s) => doc?.querySelector?.(s))].filter(Boolean);
+  const phoneOnly = isPhone(doc) ? ['.desk-rail.open', '.desk-rail-scrim'] : [];
+  return [aside, ...['.mobile-bottom-nav', '.nter-mobile-header', ...phoneOnly].map((s) => doc?.querySelector?.(s))].filter(Boolean);
 }
 
 /** F511 (SHELL-7): a tap on the dim behind the phone's source sheet closes the source, as the sheet's own Back does. */

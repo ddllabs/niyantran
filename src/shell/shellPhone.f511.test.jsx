@@ -7,7 +7,7 @@ import { harness } from './hookHarness.js';
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 const { default: DeskRail } = await import('./DeskRail.jsx');
 const { chatKeepZones, closeSourceSheet } = await import('./SidePanel.jsx');
-const { isOutsideTarget } = await import('../ai/citationOverlayModel.js');
+const { attachOutsideClose, isOutsideTarget } = await import('../ai/citationOverlayModel.js');
 
 afterEach(() => { harness.unmount(); harness.reset(); harness.refFactory = null; });
 
@@ -18,7 +18,7 @@ const node = (classes = [], attrs = {}, parent = null) => ({
   closest(selector) {
     const tests = selector.split(',').map((s) => s.trim());
     for (let at = this; at; at = at.parent) {
-      if (tests.some((t) => (t.startsWith('.') && at.classes.includes(t.slice(1))) || (/^\[([\w-]+)="([^"]*)"\]$/.test(t) && at.attrs[t.match(/^\[([\w-]+)="([^"]*)"\]$/)[1]] === t.match(/^\[([\w-]+)="([^"]*)"\]$/)[2]))) return at;
+      if (tests.some((t) => (t.startsWith('.') && at.classes.includes(t.slice(1))) || (/^\[([\w-]+)\]$/.test(t) && t.slice(1, -1) in at.attrs) || (/^\[([\w-]+)="([^"]*)"\]$/.test(t) && at.attrs[t.match(/^\[([\w-]+)="([^"]*)"\]$/)[1]] === t.match(/^\[([\w-]+)="([^"]*)"\]$/)[2]))) return at;
     }
     return null;
   },
@@ -57,13 +57,52 @@ describe('SHELL-5: the drawer and its scrim are not "outside" the chat', () => {
   const entry = node([], {}, rail);
   const scrim = node(['desk-rail-scrim'], {}, body);
   const desk = node(['main-col'], {}, body);
-  const doc = { querySelector: (s) => ({ '.desk-rail': rail, '.desk-rail-scrim': scrim })[s] || null };
+  const docAt = (phone) => ({
+    defaultView: { matchMedia: (q) => ({ matches: phone && q === '(max-width: 768px)' }) },
+    querySelector: (s) => ({ '.desk-rail.open': rail, '.desk-rail': rail, '.desk-rail-scrim': scrim })[s] || null,
+  });
+  const doc = docAt(true);
 
   it('a tap on a drawer entry or on the scrim keeps the chat; a tap on the desk does not', () => {
     const keepZones = chatKeepZones(doc, aside);
     expect(isOutsideTarget(entry, { keepZones })).toBe(false);
     expect(isOutsideTarget(scrim, { keepZones })).toBe(false);
     expect(isOutsideTarget(desk, { keepZones })).toBe(true);
+  });
+});
+
+describe('review fixes 2 and 3: portalled history, and the rail on a desktop', () => {
+  const body = node(['body']);
+  const aside = node(['side-panel'], {}, body);
+  const rail = node(['desk-rail'], {}, body);
+  const entry = node([], {}, rail);
+  const portal = node([], { 'data-panel-portal': '' }, body);
+  const historyRow = node([], {}, portal);
+  const historyScrim = node(['ai-v2-history-scrim'], { 'data-panel-portal': '' }, body);
+  const docAt = (phone) => ({
+    defaultView: { matchMedia: (q) => ({ matches: phone && q === '(max-width: 768px)' }) },
+    querySelector: (s) => ({ '.desk-rail.open': rail, '.desk-rail': rail })[s] || null,
+  });
+
+  it('a tap on a portalled history row or its scrim (data-panel-portal) is not outside the chat', () => {
+    const keepZones = chatKeepZones(docAt(true), aside);
+    expect(isOutsideTarget(historyRow, { keepZones })).toBe(false);
+    expect(isOutsideTarget(historyScrim, { keepZones })).toBe(false);
+  });
+
+  it('...and the whole outside-close sequence on a history row does not dismiss the chat', () => {
+    const listeners = {};
+    const doc = { ...docAt(true), addEventListener: (t, fn) => { listeners[t] = fn; }, removeEventListener() {} };
+    const onOutside = vi.fn();
+    attachOutsideClose(doc, { zones: () => chatKeepZones(doc, aside), onOutside });
+    for (const type of ['pointerdown', 'pointerup', 'click']) listeners[type]({ target: historyRow, button: 0 });
+    expect(onOutside).not.toHaveBeenCalled();
+  });
+
+  it('on a desktop the always-present rail is not a keep zone: a click on a desk still dismisses the chat, as on main', () => {
+    const keepZones = chatKeepZones(docAt(false), aside);
+    expect(isOutsideTarget(entry, { keepZones })).toBe(true);
+    expect(isOutsideTarget(entry, { keepZones: chatKeepZones(docAt(true), aside) })).toBe(false);
   });
 });
 

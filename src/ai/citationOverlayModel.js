@@ -138,7 +138,12 @@ export const KEEP_ATTRIBUTE = 'data-cov-keep';
 export const CITATION_VIEWER_ATTRIBUTE = 'data-citation-viewer';
 /** An open modal (the page viewer's full view, the upgrade dialog) owns every click, backdrop included. */
 const MODAL_SELECTOR = '[aria-modal="true"]';
-const KEEP_SELECTOR = `[${KEEP_ATTRIBUTE}], [${CITATION_VIEWER_ATTRIBUTE}], ${MODAL_SELECTOR}`;
+/**
+ * A layer the chat portals to body (F510: the phone history list and its scrim, the phone model sheet) carries
+ * this mark (src/ai/outsidePress.js, PORTAL_ATTR): a press inside one is the chat's own, never outside (F511 review).
+ */
+const PANEL_PORTAL_SELECTOR = '[data-panel-portal]';
+const KEEP_SELECTOR = `[${KEEP_ATTRIBUTE}], [${CITATION_VIEWER_ATTRIBUTE}], ${PANEL_PORTAL_SELECTOR}, ${MODAL_SELECTOR}`;
 
 /**
  * Whether one event target lies outside the keep zone: the overlay root (chat, viewer, handles),

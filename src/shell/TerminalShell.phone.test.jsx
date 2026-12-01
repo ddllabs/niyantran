@@ -22,16 +22,18 @@ vi.mock('../lib/entitlementStore.js', async (importOriginal) => ({ ...(await imp
 vi.mock('../lib/homeCache.js', () => ({ kickHomeRefreshIfDue: vi.fn() }));
 vi.mock('../lib/siteHead.js', () => ({ setPageTitle: vi.fn() }));
 
-const { default: TerminalShell } = await import('./TerminalShell.jsx');
+const { default: TerminalShell, openCatalogueSearchSoon } = await import('./TerminalShell.jsx');
 const { default: MobileHeader } = await import('./MobileHeader.jsx');
 const { default: MobileBottomNav } = await import('./MobileBottomNav.jsx');
 const { default: MobileAccountSheet } = await import('./MobileAccountSheet.jsx');
 const { default: DeskRail } = await import('./DeskRail.jsx');
+const { default: ProfileCredits } = await import('./credits/BalancePill.jsx');
 
 let b;
 let doc;
-function install(hash) {
+function install(hash, { phone = true } = {}) {
   b = fakeBrowser(hash);
+  b.matchMedia = (query) => ({ matches: phone && query === '(max-width: 768px)', addEventListener() {}, removeEventListener() {} });
   doc = fakeBrowser();
   doc.documentElement = { lang: 'en', setAttribute() {}, removeAttribute() {}, getAttribute: () => null };
   doc.querySelector = () => null;
@@ -132,12 +134,17 @@ describe('SHELL-1: the account sheet carries the phone tools, with the desktop c
     expect(landingKey(shell())).toBe('national:1');
   });
 
-  it('Search opens the top bar\'s catalogue search', () => {
+  it('Search opens the top bar\'s catalogue search after the sheet has closed (the next tick), not while the bar is inert', () => {
     install('#/national');
-    const click = vi.fn();
-    doc.querySelector = (selector) => (selector === '.topbar .catalogue-open' ? { click } : null);
-    openSheet().onSearch();
-    expect(click).toHaveBeenCalledOnce();
+    vi.useFakeTimers();
+    try {
+      const click = vi.fn();
+      doc.querySelector = (selector) => (selector === '.topbar .catalogue-open' ? { click } : null);
+      openSheet().onSearch();
+      expect(click).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(click).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
   });
 
   it('focus goes back to the bottom nav\'s Account button', () => {
@@ -163,5 +170,56 @@ describe('SHELL-7: the menu button closes the drawer it opened', () => {
     find(tree, MobileHeader).onOpenNav();
     tree = shell();
     expect(find(tree, DeskRail)?.open ?? false).toBe(false);
+  });
+});
+
+// Review fix 1: the sheet is the phone's. On a desktop the avatar opens the top bar's popover, and nothing is
+// made inert: the sheet (which holds focus and makes its siblings inert) is not rendered at all.
+describe('the account sheet is not rendered on a desktop', () => {
+  it('at desktop width the profile opens the popover only', () => {
+    install('#/national', { phone: false });
+    let tree = shell();
+    find(tree, ProfileCredits).setOpen(true);
+    tree = shell();
+    expect(find(tree, ProfileCredits).open).toBe(true);
+    expect(find(tree, MobileAccountSheet)).toBeUndefined();
+  });
+  it('at phone width it is the sheet', () => {
+    install('#/national', { phone: true });
+    let tree = shell();
+    find(tree, MobileBottomNav).onOpenAccount();
+    tree = shell();
+    expect(find(tree, MobileAccountSheet)).toBeDefined();
+  });
+  it('with no matchMedia (server rendering) it is not rendered', () => {
+    install('#/national');
+    delete b.matchMedia;
+    let tree = shell();
+    find(tree, ProfileCredits).setOpen(true);
+    expect(find(shell(), MobileAccountSheet)).toBeUndefined();
+  });
+});
+
+describe('openCatalogueSearchSoon (review fix 4)', () => {
+  it('clicks on the next tick, and waits for the lazy search when it is not there yet', () => {
+    const queue = [];
+    const schedule = (fn, ms) => queue.push([fn, ms]);
+    let trigger = null;
+    const doc = { querySelector: () => trigger };
+    openCatalogueSearchSoon(doc, { schedule });
+    expect(queue.map(([, ms]) => ms)).toEqual([0]);
+    queue.shift()[0](); // no trigger yet: tries again
+    expect(queue.map(([, ms]) => ms)).toEqual([100]);
+    trigger = { click: vi.fn() };
+    queue.shift()[0]();
+    expect(trigger.click).toHaveBeenCalledOnce();
+    expect(queue).toEqual([]);
+  });
+  it('gives up after a few tries', () => {
+    const queue = [];
+    openCatalogueSearchSoon({ querySelector: () => null }, { schedule: (fn) => queue.push(fn), tries: 3 });
+    let runs = 0;
+    while (queue.length) { queue.shift()(); runs += 1; }
+    expect(runs).toBe(3);
   });
 });

@@ -66,6 +66,23 @@ import './mobileNav.css';
 const warmLiveTv = () => { void loadLiveTv(); void prefetchLiveTvChannels(); };
 if (parseLiveTvHash()) warmLiveTv();
 
+/** The shell's phone layout (mobileNav.css): the phone bars and the account sheet. */
+const PHONE_QUERY = '(max-width: 768px)';
+
+/**
+ * F511 (SHELL-1): the account sheet's Search opens the top bar's catalogue search. The click waits for the next
+ * tick, after the sheet has closed and the page behind it is no longer inert; if the search (a lazy chunk) is not
+ * there yet it tries again a few times.
+ */
+export function openCatalogueSearchSoon(doc, { schedule = (fn, ms) => setTimeout(fn, ms), tries = 10 } = {}) {
+  const attempt = (left) => {
+    const trigger = doc?.querySelector?.('.topbar .catalogue-open');
+    if (trigger) trigger.click();
+    else if (left > 1) schedule(() => attempt(left - 1), 100);
+  };
+  schedule(() => attempt(tries), 0);
+}
+
 export default function TerminalShell({ onLogout }) {
   const start = parseDeskHash();
   const user = sessionUser();
@@ -428,7 +445,10 @@ export default function TerminalShell({ onLogout }) {
   const chatShown = Boolean(panel.aiOpen) && !pageOverWorkspace;
   // F511 (SHELL-1): the phone tools (account sheet) use the top bar's own controls and state.
   const refreshLabel = v6Landing ? 'Refresh desk summaries' : 'Refresh feed';
-  const openCatalogueSearch = () => { if (typeof document !== 'undefined') document.querySelector('.topbar .catalogue-open')?.click(); };
+  const openCatalogueSearch = () => { if (typeof document !== 'undefined') openCatalogueSearchSoon(document); };
+  // Review fix 1: the sheet is the phone's (it holds focus and makes the page inert); on a desktop the avatar's
+  // popover is the account menu, so the sheet is not rendered there at all.
+  const phoneLayout = typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY)?.matches);
 
   function doLogout() {
     clearWorkspace();
@@ -721,7 +741,7 @@ export default function TerminalShell({ onLogout }) {
         />
       ) : null}
 
-      {profileOpen ? (
+      {profileOpen && phoneLayout ? (
         <MobileAccountSheet
           user={user}
           planLabel={planLabel}
