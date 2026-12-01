@@ -76,6 +76,30 @@ export function FactCheckEntry({ view, playable = true, nothingPlaying = false, 
   );
 }
 
+// F491: the stream-audio test's line, read out by a tester on a phone. The view carries mediaDiag only while an
+// element capture runs, which needs the hidden switch.
+export function MediaDiagLine({ diag }) {
+  const peak = typeof diag.peak === 'number' ? diag.peak.toFixed(2) : '–';
+  const facts = `Audio test: ${diag.path || '…'} · ${diag.sampleRate ?? '…'} Hz · ${diag.pieces} pieces captured · last peak ${peak}`;
+  return (
+    <p className="fc-note fc-media-diag" data-fc="media-diag" role="status">
+      {diag.silent ? <strong>No audio is reaching the checker (silent). </strong> : null}{facts}
+    </p>
+  );
+}
+
+// F491: the stream route (hidden test) reads the page's own <video>, so tab-sharing advice would be wrong there.
+export const STREAM_RELOADED_TEXT = 'The stream was reloaded, so fact-check stopped. Start again to continue.';
+export const STREAM_STEPS_TEXT = 'Audio is read from the stream on this page. Keep the screen on until the session ends.';
+const endText = (s) => (s.endReason === 'stream_reloaded' ? STREAM_RELOADED_TEXT : endReasonText(s.endReason, s.endDetail));
+function streamErrorMessage(e, captureFailures) {
+  const free = 'Nothing was charged.';
+  if (e.reason === 'handler') return { text: 'Processing the stream’s audio failed, so the session ended. You were charged only for the time used.', retry: true };
+  if (e.reason === 'cross_origin') return { text: `This page cannot read the stream’s audio as it is playing now. ${free} Reload the stream and try again.`, retry: true };
+  if (captureFailures >= 2) return { text: `Reading the stream’s audio failed twice in a row, so trying again is unlikely to help. ${free}`, retry: false };
+  return { text: `Fact-check could not read the stream’s audio on this page. ${free}`, retry: true };
+}
+
 function MutedWarning({ onUnmute }) {
   return (
     <div className="fc-warning" role="alert">
@@ -172,13 +196,13 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         ))}
       </div>
       <ul className="fc-facts">
-        <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>
+        {view.mediaTest?.route === 'element' ? <li>{STREAM_STEPS_TEXT}</li> : <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>}
         <li>{chosen?.openEnded ? 'Each block is held from your credits as the check goes on.' : 'The whole block is held from your credits when you start.'}</li>
         <li>Each minute that starts is charged in full, with a one-minute minimum. Silence counts as use.</li>
         <li>Unused whole minutes are released when the session ends.</li>
         <li>Closing Live TV ends the session.</li>
         <li>The video must be unmuted.</li>
-        <li>Fact-check needs Chrome on a computer.</li>
+        {view.mediaTest?.route === 'element' ? null : <li>Fact-check needs Chrome on a computer.</li>}
         {sharing ? <li>Other users of this video will be able to pay to see the transcript and verdicts of this block.</li> : null}
       </ul>
       <div className="fc-actions">
@@ -510,7 +534,11 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const gaps = s.skippedPieces > 0 || s.droppedTurns > 0;
   // A new session needs a known price (the flag can be off after a failed load or an `off` ending).
   const canRestart = s.status === 'ended' && view.flag.available === true && typeof view.flag.creditsPerMinute === 'number';
-  const problem = s.status === 'error' ? errorMessage(s.error, { captureFailures: view.captureFailures || 0, external }) : null;
+  const problem = s.status === 'error'
+    ? (s.error?.source === 'capture' && view.mediaTest?.lastCapture === 'element'
+      ? streamErrorMessage(s.error, view.captureFailures || 0)
+      : errorMessage(s.error, { captureFailures: view.captureFailures || 0, external }))
+    : null;
   // "Re-analyze this block" starts a new session, so it is offered only where a new session is: the choose
   // step, an ended session with a known price, and an error that offers Try again.
   // F424: the dot on the Transcript tab while live; it pulses briefly for each new transcript line (not at all
@@ -549,7 +577,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     if (live && lineCount > 0 && !heardWords.current) { heardWords.current = true; msgs.push('Listening: words are coming in'); }
     if (lastMinute && !wasLastMinute.current) msgs.push(lastMinuteText);
     wasLastMinute.current = lastMinute;
-    if (s.status === 'ended' && wasLive) msgs.push(`Fact-check ended. ${endReasonText(s.endReason, s.endDetail)}`);
+    if (s.status === 'ended' && wasLive) msgs.push(`Fact-check ended. ${endText(s)}`);
     if (msgs.length) say(msgs.reduce((a, m) => (a ? `${a}${a.endsWith('.') ? ' ' : '. '}${m}` : m), ''));
     // The end reason is read at the moment of the change only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -646,7 +674,11 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       ) : null}
       {s.status === 'sharing' || s.status === 'starting' ? <Waiting status={s.status} onStop={onStop} /> : null}
 
-      {s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}
+      {/* F491: the diagnostic shares the muted warning's slot. A new sibling slot would shift React's useId values of
+          everything after it, so without mediaDiag the markup stays byte for byte what it was. */}
+      {s.status === 'running' && view.mediaDiag
+        ? <>{isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}<MediaDiagLine diag={view.mediaDiag} /></>
+        : s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}
       <RunningNotices s={s} live={live} />
       {(live || s.status === 'ended') && s.budgetReached ? (
         <p className="fc-notice" role="note">{s.status === 'ended' ? BUDGET_ENDED_TEXT : BUDGET_PAUSED_TEXT}</p>
@@ -655,7 +687,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
         <p className="fc-notice" role="note">Some audio could not be processed; the transcript has gaps.</p>
       ) : null}
 
-      {s.status === 'ended' ? <p className="fc-ended">{endReasonText(s.endReason, s.endDetail)}</p> : null}
+      {s.status === 'ended' ? <p className="fc-ended">{endText(s)}</p> : null}
       {problem ? (
         <div className="fc-error" role="alert">
           <p>{problem.text}</p>

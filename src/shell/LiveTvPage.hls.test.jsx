@@ -97,6 +97,26 @@ describe('an HLS channel (Sansad TV)', () => {
     expect(h.fcArgs.seek(30)).toBe(false);
   });
 
+  it('F491: hands fact-check the <video>\'s ref while the stream is up; the <video> has no crossOrigin without the test switch', async () => {
+    const out = await open([hlsChannel()]);
+    expect(h.fcArgs.mediaRef).toBe(h.hlsPlayer.mediaRef);
+    expect(byType(out, 'video').props.crossOrigin).toBeUndefined();
+  });
+  it('F491: the <video> asks for CORS exactly when the fact-check controller says the test switch is on', async () => {
+    h.fcView = { mediaTest: { route: 'element', lastCapture: null } };
+    const out = await open([hlsChannel()]);
+    expect(byType(out, 'video').props.crossOrigin).toBe('anonymous');
+  });
+  it('F491: a view without the switch keeps the <video> as it was', async () => {
+    h.fcView = { flag: { available: true }, session: { status: 'idle' } };
+    const out = await open([hlsChannel()]);
+    expect(byType(out, 'video').props.crossOrigin).toBeUndefined();
+  });
+  it('F491: no <video> ref for fact-check when the stream has no address', async () => {
+    await open([hlsChannel({ hlsUrl: undefined })]);
+    expect(h.fcArgs.mediaRef).toBeNull();
+  });
+
   it('Mute and Unmute drive the video, not the YouTube player', async () => {
     let out = await open([hlsChannel()]);
     byType(out, HlsControls).props.onToggleMute();
@@ -336,6 +356,7 @@ describe('the YouTube path is unchanged', () => {
     expect(h.videoCalls).toContain('dd-news');
     expect(h.hlsActive).toBe(false);
     expect(h.fcArgs.target).toBe(`dd-news|live|${CURATED}`);
+    expect(h.fcArgs.mediaRef).toBeNull(); // F491: no element to read
     expect(link(out, 'Source:')).toBeUndefined();
   });
 });
