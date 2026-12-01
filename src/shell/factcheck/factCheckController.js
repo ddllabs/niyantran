@@ -5,7 +5,7 @@
 // the button, so an account without the feature does no work beyond one flag read.
 import { createFactCheckClient } from '../../lib/factcheck/client.js';
 import { createFactCheckSession } from '../../lib/factcheck/session.js';
-import { isElementCaptureSupported, isSupported } from '../../lib/factcheck/capture.js';
+import { isElementCaptureSupported, isMicrophoneSupported, isSupported } from '../../lib/factcheck/capture.js';
 import { readMediaTestSwitch } from '../../lib/factcheck/mediaTestSwitch.js';
 import { creditsText, refreshCredits, serverCredits, subscribeCredits } from '../../lib/creditsStore.js';
 import { readFactCheckFlag } from './factCheckFlag.js';
@@ -25,6 +25,10 @@ export const SEEK_TOLERANCE_S = 5;
 export const PREPARE_WAIT_MS = 1500;
 // F491: the end reason of a session whose stream <video> was replaced or removed (sent to the server as 'other').
 export const STREAM_RELOADED = 'stream_reloaded';
+// F492: the end reason of a microphone session that captured sound but got no words back for this long (sent to the
+// server as 'other'). The session's own silence rule measures loudness, which room noise always has.
+export const NO_SPEECH = 'no_speech';
+export const NO_SPEECH_MS = 90000;
 
 const OFF = { available: false, creditsPerMinute: null, recheckCredits: null, sharing: null, userId: null };
 const IDLE = {
@@ -60,11 +64,19 @@ export function createFactCheckController({
   mediaTest = readMediaTestSwitch,
   getMediaElement = null,
   elementSupported = isElementCaptureSupported,
+  // F492: the microphone route of the same hidden test, for devices without tab sharing; and where the screen wake
+  // lock is asked for (navigator.wakeLock, document) on both test routes.
+  microphoneSupported = isMicrophoneSupported,
+  wakeEnv = globalThis,
+  now = () => Date.now(),
 } = {}) {
   let flag = OFF;
   let mediaTestOn = false;
-  let mediaDiag = null; // F491: { path, sampleRate, pieces, peak, silent } of the element capture now running
-  let lastCapture = null; // F491: 'element' | 'display', the route of the newest capture (the panel words errors by it)
+  let mediaDiag = null; // F491: { path, sampleRate, pieces, peak, silent } of the element or microphone capture now running
+  let lastCapture = null; // F491: 'element' | 'display' | 'microphone' (F492), the route of the newest capture (the panel words errors by it)
+  let micHere = false; // F492: the microphone can be read here (only testRoute() acts on it)
+  let wake = null; // F492: the screen wake lock held for a test-route session
+  let speech = null; // F492: { since, size } of a running microphone session: when its transcript last changed
   let seenElement = null; // F491: the page's <video> as last reported
   let captureElement = null; // F491: the <video> the running session reads
   let flagKnown = false; // the first flag read is over (the page lays itself out by this)
@@ -111,12 +123,12 @@ export function createFactCheckController({
   const balance = () => {
     try { return credits.available(flag.userId); } catch { return null; }
   };
-  const view = () => ({
-    flag, flagKnown, supported: isSupportedHere || Boolean(mediaElement()), ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
+  const view = () => { const route = testRoute(); return {
+    flag, flagKnown, supported: isSupportedHere || Boolean(route), ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
     // F491: present only with the switch on (mediaDiag only while an element capture runs); otherwise the view is unchanged.
-    ...(mediaTestOn ? { mediaTest: { route: mediaElement() ? 'element' : 'display', lastCapture } } : {}),
+    ...(mediaTestOn ? { mediaTest: { route: route?.kind ?? 'display', lastCapture } } : {}),
     ...(mediaDiag ? { mediaDiag: { ...mediaDiag } } : {}),
-  });
+  }; };
   const pageElement = () => { try { return getMediaElement?.() ?? null; } catch { return null; } };
   // F491: "Reload stream" or a stream failure replaces or removes the <video> without changing the target. A session
   // reading the old element would hear nothing and keep charging, so it is ended through the ordinary stop.
@@ -126,20 +138,65 @@ export function createFactCheckController({
     captureElement = null;
     void session.stop(STREAM_RELOADED);
   }
-  // F491: the element to capture from, or null. Without the switch it is always null, so every decision is today's.
-  function mediaElement() {
-    if (!mediaTestOn || typeof getMediaElement !== 'function') return null;
+  // F491: the page's <video> when this browser can read it, else null. Only testRoute() uses it.
+  function readableElement() {
+    if (typeof getMediaElement !== 'function') return null;
     let el = null;
     try { el = getMediaElement() ?? null; } catch { el = null; }
     try { return el && elementSupported(el) ? el : null; } catch { return null; }
   }
+  // F492: the one switch check. Returns null without the switch, so every decision is today's (tab sharing where it
+  // is supported, else not supported). With it: the page's readable <video> (F491), else, where tab sharing is not
+  // supported and the microphone is, the microphone, on any channel or pasted video.
+  function testRoute() {
+    if (!mediaTestOn) return null;
+    const element = readableElement();
+    if (element) return { kind: 'element', element };
+    if (!isSupportedHere && micHere) return { kind: 'microphone' };
+    return null;
+  }
+  // F492: the screen wake lock of a test-route session (microphone or element): asked for when the session starts,
+  // asked again when the page comes back into view (the browser lets it go when the page is hidden), let go when the
+  // session is over. A refusal or a missing API is ignored. Never used without the switch.
+  function holdScreen() {
+    const nav = wakeEnv?.navigator;
+    const doc = wakeEnv?.document;
+    if (wake || typeof nav?.wakeLock?.request !== 'function') return;
+    const w = { sentinel: null, over: false, onVisible: null };
+    const ask = () => {
+      if (w.over) return;
+      try {
+        Promise.resolve(nav.wakeLock.request('screen')).then((s) => {
+          if (w.over) { try { Promise.resolve(s?.release?.()).catch(() => {}); } catch { /* gone */ } return; }
+          w.sentinel = s;
+        }, () => {});
+      } catch { /* not allowed here */ }
+    };
+    w.onVisible = () => {
+      if (w.over || doc?.visibilityState !== 'visible') return;
+      if (!w.sentinel || w.sentinel.released) ask();
+    };
+    try { doc?.addEventListener?.('visibilitychange', w.onVisible); } catch { /* no document events */ }
+    wake = w;
+    ask();
+  }
+  function releaseScreen() {
+    if (!wake) return;
+    const w = wake;
+    wake = null;
+    w.over = true;
+    try { wakeEnv?.document?.removeEventListener?.('visibilitychange', w.onVisible); } catch { /* gone */ }
+    try { Promise.resolve(w.sentinel?.release?.()).catch(() => {}); } catch { /* already released */ }
+  }
   // F491: the session's pieces pass through unchanged; the diagnostic only counts them and keeps the last peak.
-  // "Silent" is the last three pieces all below 0.001.
-  async function captureFromElement(opts, element) {
+  // "Silent" is the last three pieces all below 0.001. F492: the microphone route uses the same diagnostic
+  // (element null, `microphone: true` passed to the capture).
+  async function captureWithDiag(opts, element) {
     const diag = { path: null, sampleRate: null, pieces: 0, peak: null, silent: false };
     const recent = [];
     mediaDiag = diag;
     captureElement = element;
+    holdScreen();
     const onPiece = (piece) => {
       const peak = typeof piece?.peak === 'number' ? piece.peak : null;
       diag.pieces += 1;
@@ -147,14 +204,21 @@ export function createFactCheckController({
       recent.push(peak ?? 0);
       if (recent.length > 3) recent.shift();
       diag.silent = recent.length === 3 && recent.every((p) => p < 0.001);
-      console.info('F491 fact-check audio', { path: diag.path, sampleRate: diag.sampleRate, pieces: diag.pieces, peak: peak === null ? null : Math.round(peak * 100) / 100 });
+      console.info(element ? 'F491 fact-check audio' : 'F492 fact-check audio', { path: diag.path, sampleRate: diag.sampleRate, pieces: diag.pieces, peak: peak === null ? null : Math.round(peak * 100) / 100, ...(diag.settings ? { settings: diag.settings } : {}) });
       opts.onPiece(piece);
-      if (captureElement === element) stopIfElementReplaced(); // backstop: no render may have reported the change
+      if (element && captureElement === element) stopIfElementReplaced(); // backstop: no render may have reported the change
       if (mediaDiag === diag) emit();
     };
-    const handle = await startCapture({ ...opts, onPiece, element });
+    let handle;
+    try {
+      handle = await startCapture(element ? { ...opts, onPiece, element } : { ...opts, onPiece, microphone: true });
+    } catch (error) {
+      releaseScreen();
+      throw error;
+    }
     diag.path = handle?.path ?? null;
     diag.sampleRate = handle?.sampleRate ?? null;
+    if (handle?.settings) diag.settings = { ...handle.settings }; // F492: what the browser applied to the microphone
     if (mediaDiag === diag) emit();
     return handle;
   }
@@ -201,13 +265,15 @@ export function createFactCheckController({
     if (state.status === 'idle' || (state.status === 'sharing' && !ACTIVE.has(prev.status))) clearRechecks();
     if (state.status === 'sharing' && !ACTIVE.has(prev.status)) recheckNotices = [];
     if (state.status === 'idle') mediaDiag = null;
-    if (!ACTIVE.has(state.status)) captureElement = null;
+    if (!ACTIVE.has(state.status)) { captureElement = null; releaseScreen(); speech = null; }
+    watchSpeech(state);
     if (state.status === 'running' || state.status === 'ending') captureFailures = 0;
     else if (state.status === 'error' && prev.status !== 'error') {
       const e = state.error;
       // Only real failures count. A decline or no audio is the user's doing: neither adds nor resets.
+      // F492: no microphone or a microphone held by another app is, like a decline, the device's state, not a failure.
       if (e?.source === 'capture' && (e.reason === 'blocked' || e.reason === 'failed')) captureFailures += 1;
-      else if (!(e?.source === 'capture' && (e.reason === 'denied' || e.reason === 'no_audio'))) captureFailures = 0;
+      else if (!(e?.source === 'capture' && ['denied', 'no_audio', 'no_microphone', 'mic_busy'].includes(e.reason))) captureFailures = 0;
     }
     if (finished(state, prev) && state.sessionId) void loadShared(); // the new part is shared now
     if (state.status === 'sharing' || state.status === 'idle') { priceNotice = ''; orphanNotice = ''; orphanFailed = false; }
@@ -233,6 +299,20 @@ export function createFactCheckController({
     }
   }
 
+  // F492: on the microphone route, sound captured but no words back for NO_SPEECH_MS ends the session through the
+  // ordinary stop. Words are any change of the transcript's text (a piece's words may join the last line).
+  function watchSpeech(state) {
+    if (lastCapture !== 'microphone' || state.status !== 'running' || !session) return;
+    const lines = Array.isArray(state.transcript) ? state.transcript : [];
+    const size = `${lines.length}:${lines.reduce((n, l) => n + String(l?.text ?? '').length, 0)}`;
+    const at = now();
+    if (!speech || speech.size !== size) { speech = { since: at, size, fired: speech?.fired ?? false }; return; }
+    if (!speech.fired && (mediaDiag?.pieces ?? 0) > 0 && at - speech.since >= NO_SPEECH_MS) {
+      speech.fired = true;
+      void session.stop(NO_SPEECH);
+    }
+  }
+
   function ensureSession() {
     if (!session) {
       session = createSession({
@@ -245,9 +325,14 @@ export function createFactCheckController({
           // F491: with the switch on, a direct-stream channel is read from the page's own <video>.
           mediaDiag = null;
           captureElement = null;
-          const element = mediaElement();
-          lastCapture = element ? 'element' : 'display';
-          if (element) return captureFromElement(opts, element);
+          // F492: otherwise, on a device without tab sharing, through the microphone. A refused or silent element
+          // capture never falls back to it: the route is chosen here, once per start.
+          const route = testRoute();
+          lastCapture = route?.kind ?? 'display';
+          // F492: the wording on screen (waiting for the prompt, errors, the end) follows the capture taken now.
+          if (route) emit();
+          if (route?.kind === 'element') return captureWithDiag(opts, route.element);
+          if (route?.kind === 'microphone') return captureWithDiag(opts, null);
           return startCapture(video.external ? { ...opts, external: true } : opts);
         } } : {}),
       });
@@ -263,6 +348,7 @@ export function createFactCheckController({
     flag = result?.available === true ? result : { ...OFF, userId: result?.userId ?? null };
     isSupportedHere = Boolean(supported());
     try { mediaTestOn = mediaTest() === true; } catch { mediaTestOn = false; }
+    try { micHere = microphoneSupported() === true; } catch { micHere = false; }
     flagKnown = true;
     if (flag.available && !unsubscribe) unsubscribe = credits.subscribe(emit);
     emit();
@@ -321,6 +407,9 @@ export function createFactCheckController({
   async function start(params, minutes, expected, token) {
     if (!flag.available) return;
     if (token !== undefined && token !== startId) return;
+    // F492: "Until I stop" is never started on the microphone route (room noise is never silent, so nothing would end
+    // it but the three-hour ceiling). The picker does not offer it; this refuses it even if asked: no start, no hold.
+    if (minutes === null && testRoute()?.kind === 'microphone') return;
     chooseId++;
     startedFor = reanalysis?.stretchId ?? null;
     const expectedCreditsPerMinute = typeof expected === 'number' ? expected : flag.creditsPerMinute;

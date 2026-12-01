@@ -125,6 +125,9 @@ function resolveDeps(deps = {}) {
     navigator: g.navigator,
     document: g.document,
     location: g.location,
+    isSecureContext: g.isSecureContext,
+    setTimeout: (...a) => g.setTimeout(...a),
+    clearTimeout: (...a) => g.clearTimeout(...a),
     ...deps,
     AudioContext: audioContextClass(own ? deps : g),
   };
@@ -137,11 +140,13 @@ function resolveDeps(deps = {}) {
  * onEnded('stopped' | 'ended') fires exactly once, after the last piece.
  * onError(error) reports a failure while running (for example in onPiece).
  * F491: with `element` (the page's own <video>), the audio is read from that element instead and no tab is shared.
+ * F492: with `microphone: true`, the audio is read from the device microphone instead and no tab is shared.
  */
-export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null } = {}) {
+export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null, microphone = false } = {}) {
   const d = resolveDeps(deps);
   const handlers = { onPiece, onEnded, onError };
   if (element) return startElementCapture(element, handlers, d);
+  if (microphone) return startMicrophoneCapture(handlers, d);
   if (typeof d.mediaDevices?.getDisplayMedia !== 'function' || typeof d.AudioContext !== 'function') {
     throw new CaptureError('unsupported');
   }
@@ -273,6 +278,113 @@ function startElementCapture(element, handlers, d) {
   });
 }
 
+// F492: the microphone hears the device's own speaker playing the video. Echo cancellation must be off: it removes
+// exactly the sound the speaker is playing. Noise suppression and gain control would also reshape the broadcast.
+export const MICROPHONE_CONSTRAINTS = Object.freeze({
+  audio: Object.freeze({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }),
+});
+
+/** F492: the device microphone can be read here (a secure page with getUserMedia and Web Audio). */
+export function isMicrophoneSupported(env = globalThis) {
+  if (env?.isSecureContext === false) return false;
+  return typeof env?.navigator?.mediaDevices?.getUserMedia === 'function' && typeof audioContextClass(env) === 'function';
+}
+
+// F492: getUserMedia failures by name. NotAllowedError is the user (or the browser for the user) refusing;
+// SecurityError is a page policy; NotFound/Overconstrained is no usable microphone; NotReadable/Abort is the
+// microphone held by another app or the system.
+const MIC_FAILURES = {
+  NotAllowedError: 'denied', SecurityError: 'blocked',
+  NotFoundError: 'no_microphone', OverconstrainedError: 'no_microphone',
+  NotReadableError: 'mic_busy', AbortError: 'mic_busy',
+};
+
+// F492: a microphone muted by the system (a call, another app) or a context interrupted or suspended by the browser
+// for longer than this is treated as the microphone stopping. A shorter blip that recovers is ignored.
+export const MIC_INTERRUPT_MS = 5000;
+
+async function startMicrophoneCapture(handlers, d) {
+  if (d.isSecureContext === false || typeof d.mediaDevices?.getUserMedia !== 'function' || typeof d.AudioContext !== 'function') {
+    throw new CaptureError('unsupported');
+  }
+  // F492: iPhone plays through the speaker while recording only in a play-and-record session. It is set before the
+  // AudioContext is created, so the context starts in that session; the previous type comes back on every release
+  // and refusal path, so playback returns to normal afterwards.
+  const session = d.navigator?.audioSession;
+  let previousType = null;
+  try { if (session) { previousType = session.type; session.type = 'play-and-record'; } } catch { previousType = null; }
+  let restored = false;
+  const restoreSession = () => {
+    if (restored || previousType === null) return;
+    restored = true;
+    try { session.type = previousType; } catch { /* not settable here */ }
+  };
+  // F492: the context is made and resumed here, synchronously inside the user's tap, before the permission prompt
+  // takes the gesture away. It keeps the device's own rate: a microphone track joined to a context at another rate
+  // fails in Firefox and has been unreliable in Safari, so the shared low-pass and linear resampler make 16 kHz.
+  let ctx;
+  try { ctx = new d.AudioContext(); } catch (error) { restoreSession(); throw new CaptureError('failed', error?.message); }
+  try { Promise.resolve(ctx.resume?.()).catch(() => {}); } catch { /* runCapture resumes it again */ }
+  const abandon = async () => {
+    restoreSession();
+    try { await ctx.close?.(); } catch { /* already closed */ }
+  };
+
+  let stream;
+  try {
+    stream = await d.mediaDevices.getUserMedia(MICROPHONE_CONSTRAINTS);
+  } catch (error) {
+    await abandon();
+    throw new CaptureError(MIC_FAILURES[error?.name] || 'failed', error?.message);
+  }
+  const tracks = stream?.getAudioTracks?.() || [];
+  if (!tracks.length) {
+    try { stream?.getTracks?.().forEach(track => track.stop()); } catch { /* nothing to release */ }
+    await abandon();
+    throw new CaptureError('no_microphone');
+  }
+  // F492: what the browser really applied (it may ignore a constraint), for the test's diagnostic line.
+  let settings = null;
+  try {
+    const all = tracks[0].getSettings?.() || {};
+    settings = { echoCancellation: all.echoCancellation, noiseSuppression: all.noiseSuppression, autoGainControl: all.autoGainControl, sampleRate: all.sampleRate };
+  } catch { settings = null; }
+  return runCapture(d, handlers, {
+    path: 'microphone',
+    tracks,
+    lowPass: true,
+    settings,
+    openContext: () => ctx,
+    makeSource: c => c.createMediaStreamSource(stream),
+    detachSource: source => source.disconnect(),
+    // F492: a mute of the track or an interrupted/suspended context that lasts longer than MIC_INTERRUPT_MS ends the
+    // capture as 'ended', the same as the track ending. Removed by release() before our own stop closes the context.
+    watch(onLost) {
+      let timer = null;
+      const disarm = () => { if (timer !== null) { d.clearTimeout(timer); timer = null; } };
+      const check = () => {
+        const down = tracks.some(track => track.muted === true) || ctx.state === 'interrupted' || ctx.state === 'suspended';
+        if (!down) disarm();
+        else if (timer === null) timer = d.setTimeout(() => { timer = null; onLost(); }, MIC_INTERRUPT_MS);
+      };
+      for (const track of tracks) { track.addEventListener?.('mute', check); track.addEventListener?.('unmute', check); }
+      ctx.addEventListener?.('statechange', check);
+      check();
+      return () => {
+        disarm();
+        for (const track of tracks) { track.removeEventListener?.('mute', check); track.removeEventListener?.('unmute', check); }
+        ctx.removeEventListener?.('statechange', check);
+      };
+    },
+    async releaseInput() {
+      // F492: stopping every track turns the browser's recording indicator off.
+      stream.getTracks().forEach(track => track.stop());
+      restoreSession();
+      try { await ctx.close?.(); } catch { /* already closed */ }
+    },
+  });
+}
+
 function peakOf(samples) {
   let peak = 0;
   for (let i = 0; i < samples.length; i++) { const v = Math.abs(samples[i]); if (v > peak) peak = v; }
@@ -293,6 +405,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   let resample = frame => frame;
   let finishing = null;
   let released = false;
+  let unwatch = null; // F492: removes the microphone's interruption watch
 
   const emit = piece => {
     try {
@@ -312,6 +425,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   async function release() {
     if (released) return;
     released = true;
+    try { unwatch?.(); } catch { /* already removed */ }
     for (const track of audioTracks) track.removeEventListener?.('ended', onTrackEnded);
     if (tap) {
       try { tap.port?.postMessage?.('stop'); } catch { /* already gone */ }
@@ -337,6 +451,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   // Listen before any further await, so a share that stops during setup is seen.
   for (const track of audioTracks) track.addEventListener('ended', onTrackEnded);
   const handle = { stop: options => finish('stopped', options), path: input.path, sampleRate: null };
+  if (input.settings) handle.settings = input.settings; // F492: microphone only
 
   try {
     ctx = input.openContext();
@@ -387,6 +502,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
     if (filter) filter.connect(tap);
     tap.connect(sink);
     sink.connect(ctx.destination);
+    if (input.watch) unwatch = input.watch(onTrackEnded);
     // A share that stopped without an event reaching us.
     if (audioTracks.some(track => track.readyState === 'ended')) void finish('ended');
   } catch (error) {
