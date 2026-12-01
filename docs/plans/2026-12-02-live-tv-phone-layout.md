@@ -133,6 +133,36 @@ Frontend only: no migration and no function deploy. After the developer's go: an
 jobs green, the preview checked by the developer and the client, then merge. Rollback is reverting the merge.
 Sequence the release away from any change to `liveTv.css` or `factCheck.css` by another task.
 
-## Result
+## Result (2026-12-02)
 
-Not started.
+Built on `task/livetv-phone-layout` (T1 to T4 in parallel, the documentation task, two independent Opus reviews and one
+fix round). Local only: not pushed, no pull request.
+
+**Executed on the final branch:** `npm run lint` exit 0; `npm run build` exit 0; `npm test` 631 files and 11,515 tests
+passed. `npm run check:bundle` fails (185,418 bytes gzip against 182,508), and fails the same on `main` `f726d073`
+(185,421); it is not part of CI and is recorded as F502. Each new guard was shown to fail with its defect restored.
+
+**Measured in headless Chrome** (throwaway harnesses outside the repository, real CSS, hand-built markup from the page's
+class names, widths 320, 360, 390 and 430; the page height was checked in a mirror of the real shell tree):
+- A2: after scrolling 1,000 px the stage's top is 0 px from the top bar's bottom edge in every variant, with and
+  without `marketing.css`. A3: no sideways scroll beyond the scrollbar's width.
+- Page-level residue: with `marketing.css` loaded the document still scrolls 40 px (F501); `overscroll-behavior-y:
+  contain` limits it.
+- Keyboard focus lands 12 px below the pinned stage (it was 30 to 40 px under it before the fix).
+- A4 (running panel, light and dark): no control under 44 by 44 px, no text under 11 px.
+- A6: Start and Cancel are visible without scrolling the sheet at 390 by 844 and 360 by 640; on a short page the sheet's
+  top meets the video's bottom edge exactly.
+- A1: the idle card's start button is 44 px tall and full width; its bottom edge is 182 px below the panel's top, which
+  puts it about 117 px above the bottom bar on an assumed layout at 390 by 844. Not measured on the real integrated page.
+
+**Review findings fixed:** focus hidden under the YouTube row (scroll padding now uses the real stage height); the
+fact-check status lost in fullscreen on a phone; the T4 gap overriding the idle card's gap (cascade); the sheet covering
+the video on a page too short to pin; the Follow button's keyboard order; a dead Fullscreen button on iPhone Safari;
+`--ltv-stage-h` written on desktop; a vacuous HlsControls test; focus return after "Re-analyze this block"; a 10 px
+font; the missing `addListener` fallback.
+
+**Not measured or not done:** the real signed-in page, fullscreen, iOS (toolbar, keyboard, VoiceOver), a real YouTube
+iframe and its bar height, and A9 (the two real-device sessions: one iPhone, one Android, one minute each). Known
+limits: `inert` marks only what exists when the sheet opens; the page behind the sheet can still scroll; the channel bar's
+skeleton still draws the old row. Landscape phones (D2) are not built. Next: the developer's go to push the branch for a
+preview and a pull request.
