@@ -3,6 +3,7 @@
 import { TABS } from '../../desks/tabs.js';
 import { nowPlayingLine } from './channelView.js';
 import { pastedVideoKind, isBlockingPlayerError } from './youtubeLink.js';
+import { RELOAD_ARMED_TEXT } from './HlsControls.jsx';
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 
@@ -17,7 +18,7 @@ const STAR = (
 );
 
 export function renderNowPlaying({
-  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind, phone = false,
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false,
 }) {
   // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
   // is first in the keyboard order as well. From 601px it keeps its old place, after Return to Live Feed.
@@ -199,13 +200,15 @@ export function renderNowPlaying({
         </button>
         </>
         )}
+        {/* F503: `reloadFeed` is the page's two-tap press while a phone session runs; armed, the button says so. */}
         <button
           type="button"
           className={`ltv-action-btn${playerKind === 'card' ? '' : ' ltv-act--replaced'}`}
           onClick={reloadFeed}
-          title="Reload Live Feed"
+          title={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Live Feed'}
+          data-armed={reloadArmed ? 'true' : undefined}
         >
-          Reload Feed
+          {reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Feed'}
         </button>
       </div>}
     </div>

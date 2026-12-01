@@ -26,7 +26,7 @@ import { canSeekVideo, embedVideoId, playingTarget } from './factcheck/factCheck
 import { useFactCheck } from './factcheck/useFactCheck.js';
 import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
 import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
-import { HlsControls, fullscreenKind, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
+import { HlsControls, RELOAD_ARM_MS, RELOAD_ARMED_TEXT, fullscreenKind, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
@@ -714,6 +714,24 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     setReloadKey((k) => k + 1);
     if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel();
   }
+  // F503: on a device without tab sharing a session hears the page's own video (the stream route) or the room (the
+  // microphone route), so a reload ends it (stream_reloaded) or leaves it listening to a muted, paused video until the
+  // no-speech stop, charged. While one is open there, Reload feed takes two taps: the first arms every Reload feed
+  // button (each then says what the second does), a second within RELOAD_ARM_MS reloads. Idle, or where tab sharing
+  // works, one tap reloads as before.
+  const reloadGuarded = factCheck.tabSharing === false && SESSION_ACTIVE.has(sessionStatus);
+  const [reloadArming, setReloadArming] = useState(false);
+  const reloadArmed = reloadGuarded && reloadArming;
+  useEffect(() => {
+    if (!reloadArming) return undefined;
+    const t = setTimeout(() => setReloadArming(false), RELOAD_ARM_MS);
+    return () => clearTimeout(t);
+  }, [reloadArming]);
+  function pressReload() {
+    if (reloadGuarded && !reloadArmed) { setReloadArming(true); return; }
+    setReloadArming(false);
+    reloadFeed();
+  }
   const selectChannel = (ch) => {
     leaveLink();
     if (ch.id !== activeChannelId) {
@@ -919,7 +937,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 muted={isMuted}
                 onToggleMute={() => applyMute(!isMuted)}
                 label={activeChannel?.name}
-                onReload={reloadFeed}
+                onReload={pressReload}
+                reloadArmed={reloadArmed}
               />
             ) : null}
             {sessionRunning ? (
@@ -942,8 +961,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 </svg>
                 <span>{isMuted ? 'Unmute' : 'Mute'}</span>
               </button>
-              <button type="button" className="ltv-ytbar-btn" aria-label="Reload feed" title="Reload Live Feed" onClick={reloadFeed}>
+              <button
+                type="button" className={`ltv-ytbar-btn${reloadArmed ? ' is-armed' : ''}`} data-armed={reloadArmed ? 'true' : undefined}
+                aria-label={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload feed'} title={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Live Feed'} onClick={pressReload}
+              >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></svg>
+                {reloadArmed ? <span className="ltv-reload-armed">{RELOAD_ARMED_TEXT}</span> : null}
               </button>
               {ytFullscreen ? (
                 <button type="button" className="ltv-ytbar-btn" aria-label="Fullscreen" title="Fullscreen" onClick={toggleFullscreen}>
@@ -958,7 +981,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
           {renderNowPlaying({
-            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind, phone,
+            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed: pressReload, reloadArmed, playerKind, phone,
           })}
         </div>
 

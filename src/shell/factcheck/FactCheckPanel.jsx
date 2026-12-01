@@ -744,7 +744,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   };
   const tabsEl = (
     <RovingTabs
-      idBase="fc" label="Fact-check results" active={tab} onChange={setTab}
+      key="tabs" idBase="fc" label="Fact-check results" active={tab} onChange={setTab}
       tabs={[{ id: 'claims', label: `Claims · ${s.claims.length}` }, { id: 'transcript', label: 'Transcript', dot: live ? { pulse: pulse.on, tick: pulse.tick } : null }, { id: 'summary', label: 'Summary' }]}
     />
   );
@@ -774,9 +774,12 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   // F500 T3 (for T4): on a phone the running controls (dot, clock, Stop, link button) and the ended tag come BEFORE the
   // tabs in the DOM, so the keyboard order follows the phone's visual order, and the microphone label sits in the head
   // after this row instead of in the body. Three slots in the row either way, and the same order in every state of one
-  // width, so the tabs are not remounted when a session ends.
-  const runningEl = live ? <RunningControls session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} /> : null;
-  const endedTag = s.status === 'ended' ? <span className="fc-ended-tag" aria-hidden="true">Ended</span> : null;
+  // width, so the tabs are not remounted when a session ends. F503: turning a phone crosses the width while a session
+  // runs, so each slot carries a key: React moves the three slots instead of replacing them, the tabs and Stop stay the
+  // same nodes. A browser drops focus from a node it moves; React gives it back after the commit (it restores the
+  // focused element that is still in the document), which FactCheckPanel.rotate.test.jsx checks.
+  const runningEl = live ? <RunningControls key="running" session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} /> : null;
+  const endedTag = s.status === 'ended' ? <span key="ended" className="fc-ended-tag" aria-hidden="true">Ended</span> : null;
   const toprow = (
     <div className="fc-toprow">
       {phoneLayout ? runningEl : tabsEl}
@@ -794,7 +797,9 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           running controls change; the row shows wherever the tabs do. */}
       <header className={`fc-head ${compact ? 'fc-head--live' : 'fc-head--stack'}`}>
         <h3 id="fc-title" className={`fc-title${compact ? ' fc-sr' : ''}`} tabIndex={heading ? -1 : undefined} ref={heading}>Fact-check</h3>
-        {showWork ? (phoneLayout ? <>{toprow}{micInHead ? <MicLabel /> : null}</> : toprow) : null}
+        {/* F503: one shape at every width (a Fragment of the row and the microphone label's slot), so crossing 600px
+            never remounts the row. */}
+        {showWork ? <>{toprow}{micInHead ? <MicLabel /> : null}</> : null}
         <BlockLine session={s} line={compact} />
         <StatusLine session={s} live={compact} phone={phone} />
       </header>

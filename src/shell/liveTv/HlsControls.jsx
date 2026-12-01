@@ -9,6 +9,11 @@ import { useEffect, useRef, useState } from 'react';
 
 export const HIDE_MS = 3000; // the bar fades out after this long without the pointer, a touch or a key
 export const LIVE_WITHIN_S = 20; // playing this close to the live edge counts as live
+// F503: while a fact-check runs on a phone route (the stream or the microphone), a reload ends the session or leaves it
+// listening to a muted, paused video, so Reload feed takes two taps there: the first arms it and says why, a second
+// within RELOAD_ARM_MS reloads. The page keeps that state (LiveTvPage.jsx); every Reload feed button shows it.
+export const RELOAD_ARM_MS = 5000;
+export const RELOAD_ARMED_TEXT = 'Reload ends the fact-check. Tap again to reload.';
 
 const swallow = () => {};
 const bareDoc = () => (typeof document !== 'undefined' ? document : null);
@@ -76,8 +81,10 @@ const FullscreenIcon = ({ on }) => (on
  * label         the channel's name, for the control group's name
  * onReload      the page's Reload feed handler; when given, a Reload feed button joins the bar (phones only: CSS hides it
  *               from 601px, where the page's own Reload Feed button under the video stays)
+ * reloadArmed   F503: the page armed Reload feed (a session runs): the button says what a second tap does, and the bar
+ *               stays shown until it is pressed again or disarms
  */
-export function HlsControls({ player, containerRef, muted, onToggleMute, label = 'Live TV', onReload, doc = bareDoc() }) {
+export function HlsControls({ player, containerRef, muted, onToggleMute, label = 'Live TV', onReload, reloadArmed = false, doc = bareDoc() }) {
   const [paused, setPaused] = useState(true); // true until the video says it plays: it starts on autoplay
   const [shown, setShown] = useState(true); // the bar is visible (it starts visible and fades after HIDE_MS)
   const [volume, setVolume] = useState(1);
@@ -169,7 +176,7 @@ export function HlsControls({ player, containerRef, muted, onToggleMute, label =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const visible = shown || paused;
+  const visible = shown || paused || reloadArmed;
   return (
     <div
       className="ltv-hlsbar"
@@ -206,8 +213,11 @@ export function HlsControls({ player, containerRef, muted, onToggleMute, label =
       </button>
       <span className="ltv-hlsbar-spacer" />
       {onReload ? (
-        <button type="button" className="ltv-hlsbar-btn ltv-hlsbar-reload" aria-label="Reload feed" title="Reload feed" onClick={() => onReload()}>
-          <ReloadIcon />
+        <button
+          type="button" className={`ltv-hlsbar-btn ltv-hlsbar-reload${reloadArmed ? ' is-armed' : ''}`} data-armed={reloadArmed ? 'true' : undefined}
+          aria-label={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload feed'} title={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload feed'} onClick={() => onReload()}
+        >
+          <ReloadIcon />{reloadArmed ? <span className="ltv-reload-armed">{RELOAD_ARMED_TEXT}</span> : null}
         </button>
       ) : null}
       {fsKind ? (

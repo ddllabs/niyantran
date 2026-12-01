@@ -1320,5 +1320,25 @@
     min-width: 44px;
     min-height: 44px;
   }
+
+  /* F503: Reload feed armed (a fact-check runs; a second tap reloads). The button shows why in words, beside its icon,
+     and may wrap to two lines; in the YouTube row the status chip gives up its room for it (it shrinks to nothing). */
+  .ltv-ytbar-btn.is-armed,
+  .ltv-hlsbar-reload.is-armed {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 260px;
+    white-space: normal;
+    text-align: left;
+    letter-spacing: 0;
+  }
+  .ltv-ytbar-btn.is-armed {
+    border-color: var(--warn);
+  }
+  .ltv-reload-armed {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
 }
 /* ===== end F500 T2 ===== */
