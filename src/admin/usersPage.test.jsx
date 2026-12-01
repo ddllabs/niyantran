@@ -32,6 +32,7 @@ vi.mock('../lib/userStore.js', async () => {
     setUserPlan: vi.fn(),
     loadUsersPage: vi.fn(async () => ({ ok: true })),
     usersPaging: vi.fn(() => ({ page: 1, pageSize: 100, total: 3, query: '' })),
+    directoryState: vi.fn(() => 'loaded'),
   };
 });
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: {} }));
@@ -443,6 +444,38 @@ describe('UsersPage paging and search', () => {
     expect(markup).not.toContain('<form');
     // The range is announced as it changes, without taking the status role the credit result uses.
     expect(markup).toMatch(/<span class="adm-pager-range" aria-live="polite">/);
+  });
+
+  // F484: before the directory has answered, the page says it is loading, not that there are no users.
+  it('says Loading users, not No users yet, until the directory has answered', () => {
+    const markup = renderToStaticMarkup(createElement(UsersPage, { users: [], onChange: () => {}, paging: paging(1, 0), loadState: 'unloaded' }));
+    expect(markup).toContain('Loading users…');
+    expect(markup).not.toContain('No users yet');
+    expect(markup).not.toContain('0 of 0');
+  });
+
+  it('says Loading users while a load is in flight with no rows on screen', () => {
+    hooks.capture = true;
+    hooks.presets = ['', null, {}, {}, '', '', true];
+    const markup = renderToStaticMarkup(UsersPage({ users: [], onChange: () => {}, paging: paging(1, 0, 'zzz'), loadState: 'loaded' }));
+    expect(markup).toContain('Loading users…');
+    expect(markup).not.toContain('No users match');
+    expect(markup).not.toContain('0 of 0');
+  });
+
+  it('shows rows and their range, not Loading, when rows are on screen during a load', () => {
+    hooks.capture = true;
+    hooks.presets = ['', null, {}, {}, '', '', true];
+    const markup = renderToStaticMarkup(UsersPage({ users: MANY(100), onChange: () => {}, paging: paging(1, 250), loadState: 'loaded' }));
+    expect(markup).toContain('1–100 of 250');
+    expect(markup).not.toContain('Loading users');
+  });
+
+  it('says the list could not be loaded, not that there are no users, when the first read failed', () => {
+    const markup = renderToStaticMarkup(createElement(UsersPage, { users: [], onChange: () => {}, paging: paging(1, 0), loadState: 'failed' }));
+    expect(markup).toContain('The user list could not be loaded.');
+    expect(markup).not.toContain('No users yet');
+    expect(markup).not.toContain('Loading users');
   });
 
   it('says so when nothing is listed', () => {

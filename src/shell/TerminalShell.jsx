@@ -732,6 +732,7 @@ export default function TerminalShell({ onLogout }) {
         aiOpen={Boolean(panel?.aiOpen)}
         filesOpen={Boolean(filesOpen)}
         accountOpen={Boolean(profileOpen || account)}
+        liveTvOpen={Boolean(liveTvOpen)}
         // F479: Home leaves the file manager and the account sheet; a desk change alone left them on screen.
         onDesk={(id) => { setFilesOpen(false); setProfileOpen(false); onDesk(id); }}
         onOpenDesks={() => { setProfileOpen(false); setRailOpen((o) => !o); }}

@@ -171,11 +171,6 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
           </button>
         ))}
       </div>
-      {chosen?.openEnded ? (
-        <div className="fc-open-lines">
-          {OPEN_ENDED_LINES(chosen.price).map((line) => <p key={line}>{line}</p>)}
-        </div>
-      ) : null}
       <ul className="fc-facts">
         <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>
         <li>{chosen?.openEnded ? 'Each block is held from your credits as the check goes on.' : 'The whole block is held from your credits when you start.'}</li>
@@ -187,6 +182,12 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         {sharing ? <li>Other users of this video will be able to pay to see the transcript and verdicts of this block.</li> : null}
       </ul>
       <div className="fc-actions">
+        {/* F484: in the pinned row, so the lines are in view without scrolling and cannot overlap the buttons. */}
+        {chosen?.openEnded ? (
+          <div className="fc-open-lines">
+            {OPEN_ENDED_LINES(chosen.price).map((line) => <p key={line}>{line}</p>)}
+          </div>
+        ) : null}
         <button
           type="button"
           className="ltv-action-btn primary fc-btn"

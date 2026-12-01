@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiStats, classifyApis, STATUS } from '../lib/apiStatus.js';
-import { loadUsersPage, setUserActive, setUserPlan, setUserType, USER_TYPES, userTypeOf, usersPaging } from '../lib/userStore.js';
+import { loadUsersPage, setUserActive, setUserPlan, setUserType, USER_TYPES, userTypeOf, usersPaging, directoryState } from '../lib/userStore.js';
 import { adjustUserCredits, CREDIT_ACTIONS, creditRequest, formatBalance, newRequestId } from './userCredits.js';
 import {
   formatAgo,
@@ -416,7 +416,8 @@ function rangeText(paging, shown) {
 }
 
 /** What an empty list says: the search, the period, or neither. */
-function emptyText(query, by, days) {
+function emptyText(query, by, days, failed = false) {
+  if (failed) return 'The user list could not be loaded.'; // F484
   if (days) {
     return `No users ${by === 'active' ? 'active' : 'signed up'} ${days === 1 ? 'today' : `in the last ${days} days`}${query ? ' match this search' : ''}.`;
   }
@@ -424,7 +425,7 @@ function emptyText(query, by, days) {
 }
 
 // `paging` is { page, pageSize, total, query, by, days } of the page on screen; the store keeps it.
-export function UsersPage({ users, onChange, paging = usersPaging() }) {
+export function UsersPage({ users, onChange, paging = usersPaging(), loadState = directoryState() }) {
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState(null);
   // Per-row plan choice before "Set plan": { [id]: { plan, end } }.
@@ -455,6 +456,8 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
     onChange();
   }
 
+  // F484: with no rows, the page is still waiting if the directory has never answered or a load is in flight.
+  const waiting = users.length === 0 && (loading || loadState === 'unloaded');
   const shownBy = paging.by === 'active' ? 'active' : 'signup';
   const shownDays = paging.days ?? null;
 
@@ -605,7 +608,7 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
         </div>
         <div className="adm-pager" role="group" aria-label="Pages of users">
           <span className="adm-pager-range" aria-live="polite">
-            {rangeText(paging, users.length)}
+            {waiting ? 'Loading users…' : rangeText(paging, users.length)}
           </span>
           <button
             type="button"
@@ -645,7 +648,7 @@ export function UsersPage({ users, onChange, paging = usersPaging() }) {
               {users.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="adm-empty">
-                    {emptyText(paging.query, shownBy, shownDays)}
+                    {waiting ? 'Loading users…' : emptyText(paging.query, shownBy, shownDays, loadState === 'failed')}
                   </td>
                 </tr>
               ) : null}

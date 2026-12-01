@@ -230,7 +230,7 @@
 .fc-option-price { color: var(--muted); font-variant-numeric: tabular-nums; }
 .fc-option-hint { font-size: 11px; font-weight: 700; color: var(--accent); }
 .fc-option-why { font-size: 11px; color: var(--fc-bad); }
-.fc-open-lines { display: grid; gap: 2px; margin: 8px 0 0; font-size: 12px; color: var(--muted); } /* F480: under the picker when "Until I stop" is chosen */
+.fc-open-lines { flex: 1 0 100%; display: grid; gap: 2px; margin: 0; font-size: 12px; color: var(--muted); } /* F480, F484: the first line of the pinned Start row when "Until I stop" is chosen */
 .fc-open-lines p { margin: 0; }
 /* A disabled option is dimmed by colour, never by opacity: its reason must stay readable. */
 .fc-option:disabled { opacity: 1; background: var(--sum); cursor: not-allowed; }

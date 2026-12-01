@@ -44,18 +44,62 @@ function stripInjectedScripts() {
   document.querySelectorAll(`script[${MARK}], noscript[${MARK}], style[${MARK}]`).forEach((n) => n.remove());
 }
 
+// F483: the Analytics tag is marked apart from the other head tags so re-applying the head never
+// strips it and loads it a second time.
+const GA_MARK = 'data-niy-ga';
+
 function injectGa(id) {
+  if (document.head.querySelector(`script[${GA_MARK}]`)) return;
   const s1 = document.createElement('script');
   s1.async = true;
   s1.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
-  s1.setAttribute(MARK, '1');
+  s1.setAttribute(GA_MARK, '1');
   document.head.appendChild(s1);
   const s2 = document.createElement('script');
-  s2.setAttribute(MARK, '1');
+  s2.setAttribute(GA_MARK, '1');
+  // F483: page views are sent by trackPageViews below, once per page, not by Google's history listener.
   s2.textContent =
     `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}` +
-    `gtag('js',new Date());gtag('config',${JSON.stringify(id)});`;
+    `gtag('js',new Date());gtag('config',${JSON.stringify(id)},{send_page_view:false});`;
   document.head.appendChild(s2);
+}
+
+// F483: one page view per page. The address and the title settle at different moments, so a
+// change waits PAGE_VIEW_DELAY_MS, replacing any pending one, then sends once.
+const PAGE_VIEW_DELAY_MS = 300;
+let gaOn = false;
+let pageViewTimer = null;
+let lastPageLocation = '';
+let trackingStarted = false;
+
+const onAdminPath = () => typeof location !== 'undefined' && /^\/admin(\/|$)/.test(location.pathname || '');
+
+// The address without any query string (also inside the hash), so nothing typed into a URL is sent.
+function pageLocation() {
+  const hash = String(location.hash || '').split('?')[0];
+  return `${location.origin}${location.pathname}${hash}`;
+}
+
+function sendPageView() {
+  pageViewTimer = null;
+  if (!gaOn || onAdminPath() || typeof window === 'undefined' || typeof window.gtag !== 'function') return;
+  const page_location = pageLocation();
+  if (page_location === lastPageLocation) return;
+  lastPageLocation = page_location;
+  window.gtag('event', 'page_view', { page_location, page_title: document.title });
+}
+
+function schedulePageView() {
+  if (!gaOn) return;
+  if (pageViewTimer !== null) clearTimeout(pageViewTimer);
+  pageViewTimer = setTimeout(sendPageView, PAGE_VIEW_DELAY_MS);
+}
+
+function trackPageViews() {
+  if (trackingStarted || typeof window === 'undefined' || !window.addEventListener) return;
+  trackingStarted = true;
+  window.addEventListener('hashchange', schedulePageView);
+  window.addEventListener('popstate', schedulePageView);
 }
 
 function injectGtm(id) {
@@ -150,14 +194,22 @@ export function applySiteHead(settings) {
 
   const ga = validId(s.googleAnalyticsId, /^(G-[A-Z0-9]+|UA-\d+-\d+|AW-[A-Z0-9]+|GT-[\w]+)$/i);
   const gtm = validId(s.googleTagManagerId, /^GTM-[A-Z0-9]+$/i);
-  if (gtm) injectGtm(gtm);
-  if (ga) injectGa(ga);
+  // F483: nothing is loaded on the internal admin area.
+  if (!onAdminPath()) {
+    if (gtm) injectGtm(gtm);
+    if (ga) {
+      injectGa(ga);
+      gaOn = true;
+      schedulePageView();
+    }
+  }
   injectCustomHtml(s.customHeadHtml);
 }
 
 // The published values never change while the page is open, so one application is enough.
 export function startSiteHead() {
   applySiteHead();
+  trackPageViews(); // F483: added once, however often this runs (StrictMode runs effects twice)
   return () => {};
 }
 
@@ -165,4 +217,5 @@ export function setPageTitle(pageTitle) {
   const s = loadSiteSettings();
   const name = s.siteName || 'NIYANTRAN TERMINAL';
   document.title = pageTitle ? `${pageTitle} · ${name}` : s.metaTitle || name;
+  schedulePageView(); // F483
 }
