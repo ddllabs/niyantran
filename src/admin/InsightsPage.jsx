@@ -25,6 +25,7 @@ const SUBTABS = [
 const list = (v) => (Array.isArray(v) ? v : []);
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const fmt = (v) => num(v).toLocaleString('en-US');
+const known = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 function Section({ title, children }) {
@@ -111,6 +112,12 @@ function FunnelTable({ funnel }) {
       <td className="adm-ins-num">{fmt(r.sessions)}</td>
       <td className="adm-ins-num">{fmt(r.signups)} <span className="adm-ins-pct" title="Sign-ups as a share of sessions">{stepPercent(r.signups, r.sessions)}</span></td>
       <td className="adm-ins-num">{fmt(r.asked)} <span className="adm-ins-pct" title="Asked a question, as a share of sign-ups">{stepPercent(r.asked, r.signups)}</span></td>
+      {/* F489: an answer from before the fact-check step has no factchecked; it shows a dash, not 0. */}
+      <td className="adm-ins-num">
+        {known(r.factchecked)
+          ? <>{fmt(r.factchecked)} <span className="adm-ins-pct" title="Started a fact-check, as a share of sign-ups">{stepPercent(r.factchecked, r.signups)}</span></>
+          : '—'}
+      </td>
       <td className="adm-ins-num">{fmt(r.paid)} <span className="adm-ins-pct" title="Paid, as a share of sign-ups">{stepPercent(r.paid, r.signups)}</span></td>
     </>
   );
@@ -134,12 +141,12 @@ function FunnelTable({ funnel }) {
     <>
       <Table
         label="Sign-up funnel by source and campaign"
-        head={['Source', 'Campaign', 'Sessions', 'Sign-ups', 'Asked', 'Paid']}
+        head={['Source', 'Campaign', 'Sessions', 'Sign-ups', 'Asked', 'Fact-checked', 'Paid']}
         rows={body}
         empty="No sessions or sign-ups in this period yet."
       />
       <p className="adm-lede adm-ins-note">
-        Percentages: sign-ups of sessions; asked and paid of sign-ups. Sign-ups are credited to the visit that brought the person.
+        Percentages: sign-ups of sessions; asked, fact-checked and paid of sign-ups. Fact-checked: started a Live TV fact-check. Sign-ups are credited to the visit that brought the person.
       </p>
       {funnel.truncated ? <p className="adm-lede adm-ins-note" role="note">Only the first 50 rows are shown; the total covers every row.</p> : null}
     </>

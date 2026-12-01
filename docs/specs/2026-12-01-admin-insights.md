@@ -93,7 +93,8 @@ Counts are integers; times ISO strings; `day` is `YYYY-MM-DD` in India time.
   same session within 30 minutes, on a different page. An exit: a view with no such next view, older than 30 minutes.
   Top 25 transitions, top 20 exits.
 - **`admin_insights_funnel(p_period text)`** → `{ "period", "from", "to", "rows": [ { "source", "campaign",
-  "sessions", "signups", "asked", "paid" } ], "totals": { "sessions", "signups", "asked", "paid" }, "truncated" }`.
+  "sessions", "signups", "asked", "factchecked", "paid" } ], "totals": { "sessions", "signups", "asked", "factchecked",
+  "paid" }, "truncated" }`. (`factchecked` added by F489, migration `20261201160000_admin_insights_factcheck_step.sql`.)
   - **Source and campaign of a landing:** `source` = lower-cased `utm.source`; else from `click`: `fbclid` → `meta`,
     `gclid|gbraid|wbraid|dclid` → `google`, `msclkid` → `microsoft`, `ttclid` → `tiktok`, `li_fat_id` → `linkedin`; else
     `ref`; else `(direct)`. `campaign` = `utm.campaign`, else `(none)`.
@@ -102,6 +103,11 @@ Counts are integers; times ISO strings; `day` is `YYYY-MM-DD` in India time.
     `analytics_events` row (by `id`); that session's landing; if the landing has `first` and that session has a landing,
     the earlier one. No event or no landing → source `(unknown)`, campaign `(none)`.
   - `asked`: of those sign-ups, accounts with a research question (definition above) at any time up to now.
+  - `factchecked` (F489): of those sign-ups, accounts with at least one `public.factcheck_sessions` row (`user_id`) whose
+    `started_at` is at or before now. `factcheck_start` inserts the row when a session starts, so both statuses
+    (`active`, `settled`) count, whatever happened afterwards; an account counts once however many sessions it has. Not
+    nested under `asked`. A session its owner deleted (settled live sessions may be deleted) or whose account was deleted no
+    longer counts. The lookup uses `factcheck_sessions_user_time (user_id, started_at DESC)`.
   - `paid`: of those sign-ups, accounts with a live fulfilled order at any time up to now (not nested under `asked`).
   - Rows: every group with a non-zero count, ordered by sessions, sign-ups, source, campaign; at most 50, with
     `truncated` true when cut. `totals` cover all groups.
@@ -131,8 +137,10 @@ Authorised exactly as the existing reads (`authorizeLocalUser(req, res, { admin:
   they are on, the time read), refreshed every 15 seconds while the document is visible, stopped when it is hidden or the
   sub-tab is left, and read again at once on return. Then a period switch **Today / 7 days / 30 days** (default 7 days),
   views by day as `.adm-bar` rows, top pages, top landing pages, transitions ("from → to", n), exits, and the funnel
-  table: source, campaign, sessions, sign-ups, asked, paid, with sign-ups % of sessions, asked % of sign-ups and paid % of
-  sign-ups ("—" when the base is 0), a totals row, and a note when `truncated`.
+  table: source, campaign, sessions, sign-ups, asked, fact-checked (F489), paid, with sign-ups % of sessions, asked % of
+  sign-ups, fact-checked % of sign-ups (F489) and paid % of sign-ups ("—" when the base is 0), a totals row, and a note when
+  `truncated`. (F489) An answer without `factchecked` (the API before the migration) shows "—" in that column, in rows and
+  totals.
 - **States:** "Loading…"; "No page views in this period yet."; "The figures could not be loaded." with **Try again**.
   Server text is never shown. Page keys and campaign names are rendered as text.
 - **Google Analytics / Search:** "Not connected yet.", then "Figures appear here once the developer adds a Google service
