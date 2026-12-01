@@ -258,6 +258,9 @@ export function createFactCheckSession({
       if (e?.available !== undefined) info.available = e.available;
       if (e?.creditsPerMinute !== undefined) info.creditsPerMinute = e.creditsPerMinute;
       if (e?.sessionId !== undefined) info.sessionId = e.sessionId;
+      // F493: capture_unrecorded: whether the server settled the session, and what it charged.
+      if (typeof e?.settled === 'boolean') info.settled = e.settled;
+      if (Number.isFinite(e?.creditsCharged)) info.creditsCharged = e.creditsCharged;
       return info;
     };
     // A call failed for good. May end the session.
@@ -619,6 +622,9 @@ export function createFactCheckSession({
     }
 
     // ---- begin / stop ----
+    // F493: 'microphone' | 'element' (the page's own <video>) | 'tab' (tab sharing), from the capture's path.
+    const captureRoute = (cap) => (cap?.path === 'microphone' ? 'microphone'
+      : cap?.path === 'captureStream' || cap?.path === 'mediaElementSource' ? 'element' : 'tab');
     async function begin() {
       let cap;
       try {
@@ -651,7 +657,9 @@ export function createFactCheckSession({
           video_id: videoId, channel_id: channelId, video_kind: videoKind, start_position_s: startPositionS,
           // F480: one or the other, never both.
           ...(openEnded ? { open_ended: true } : { minutes }),
-          expected_credits_per_minute: expectedCreditsPerMinute, signal,
+          expected_credits_per_minute: expectedCreditsPerMinute,
+          // F493: the route the capture actually took; the server labels a microphone session and never shares it.
+          capture: captureRoute(cap), signal,
         }), LIMITS.startTimeoutMs);
       } catch (e) {
         captureEnded = true;
@@ -659,6 +667,12 @@ export function createFactCheckSession({
         early.length = 0;
         await cap.stop({ flush: false });
         error = describe('start', e);
+        // F493: the server settled the session it had started; its figures are the session's final account.
+        if (e?.reason === 'capture_unrecorded' && e.settled === true) {
+          const figures = { minutes_used: e.minutesUsed, credits_charged: e.creditsCharged, balance: e.balance };
+          const known = Object.entries(figures).filter(([, v]) => Number.isFinite(v));
+          if (known.length) final = Object.fromEntries(known);
+        }
         setStatus('error');
         return;
       }

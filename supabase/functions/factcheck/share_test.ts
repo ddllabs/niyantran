@@ -62,7 +62,13 @@ Deno.test('with sharing off nothing is fetched and the answer has no shareable k
     h.rpcResult.factcheck_share_on = off;
     const res = await handleFactcheck(jsonRequest(startBody()), h.deps);
     assertEquals(res.status, 200);
-    assertEquals(Object.keys(await res.json()).sort(), ['credits_held', 'credits_per_minute', 'ends_at', 'session_id']);
+    assertEquals(Object.keys(await res.json()).sort(), [
+      'capture_route',
+      'credits_held',
+      'credits_per_minute',
+      'ends_at',
+      'session_id',
+    ]);
     assertEquals(h.livetvCalls.length, 0);
     assertEquals(calls(h, 'factcheck_mark_shareable'), []);
   }
@@ -224,14 +230,26 @@ Deno.test('a live video, a refused start and an unset base never reach the confi
   const live = sharing();
   const res = await handleFactcheck(jsonRequest(startBody({ video_kind: 'live' })), live.deps);
   assertEquals(live.livetvCalls.length, 0);
-  assertEquals(Object.keys(await res.json()).sort(), ['credits_held', 'credits_per_minute', 'ends_at', 'session_id']);
+  assertEquals(Object.keys(await res.json()).sort(), [
+    'capture_route',
+    'credits_held',
+    'credits_per_minute',
+    'ends_at',
+    'session_id',
+  ]);
   const refused = sharing();
   refused.rpcResult.factcheck_start = { data: { ok: false, reason: 'off' }, error: null };
   assertEquals((await handleFactcheck(jsonRequest(startBody()), refused.deps)).status, 403);
   assertEquals(refused.livetvCalls.length, 0);
   const none = harness();
   const json = await (await handleFactcheck(jsonRequest(startBody()), none.deps)).json();
-  assertEquals(Object.keys(json).sort(), ['credits_held', 'credits_per_minute', 'ends_at', 'session_id']);
+  assertEquals(Object.keys(json).sort(), [
+    'capture_route',
+    'credits_held',
+    'credits_per_minute',
+    'ends_at',
+    'session_id',
+  ]);
   assertEquals(none.livetvCalls.length, 0);
 });
 

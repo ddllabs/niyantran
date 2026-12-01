@@ -8,11 +8,14 @@ import { formatClock, minutesText } from './factCheckText.js';
 // and the page's "Not hearing anything" pill (LiveTvPage.jsx) both read it.
 export const SILENT_NOTICE_MS = 30000;
 
-/** { text, tone } where tone is off | wait | on | bad (the dot's colour is never the only signal: the text says it). */
-export function statusLine(session) {
+/**
+ * { text, tone } where tone is off | wait | on | bad (the dot's colour is never the only signal: the text says it).
+ * F493: `phone` (a device without tab sharing) words the wait without sharing.
+ */
+export function statusLine(session, { phone = false } = {}) {
   switch (session.status) {
     case 'choosing': return { text: 'Choose a length', tone: 'off' };
-    case 'sharing': return { text: 'Waiting for sharing', tone: 'wait' };
+    case 'sharing': return { text: phone ? 'Starting…' : 'Waiting for sharing', tone: 'wait' };
     case 'starting': return { text: 'Starting…', tone: 'wait' };
     case 'ending': return { text: 'Finishing…', tone: 'wait' };
     case 'ended': return { text: 'Ended', tone: 'off' };

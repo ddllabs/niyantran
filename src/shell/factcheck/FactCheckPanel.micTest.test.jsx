@@ -1,11 +1,11 @@
 // F492: the panel's wording for the microphone route of the hidden capture test. The controller reports the route
-// (view.mediaTest) only with the switch on, so without it every screen is today's.
+// (view.capture) only on a device without tab sharing (F493), so on desktop Chromium every screen is today's.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
 import { FactCheckPanel } from './FactCheckPanel.jsx';
-import { MIC_ENDED_TEXT, MIC_EXTERNAL_TEXT, MIC_FIXED_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NO_SPEECH_TEXT, microphoneErrorMessage } from './factCheckText.js';
+import { MIC_ENDED_TEXT, NEEDS_COMPUTER_EXTERNAL_TEXT, STREAM_WAITING_TEXT, MIC_FIXED_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NO_SPEECH_TEXT, microphoneErrorMessage } from './factCheckText.js';
 
 const noop = () => {};
 const view = (status, extra = {}, session = {}) => ({
@@ -21,12 +21,12 @@ const render = (v) => renderToStaticMarkup(
   <FactCheckPanel view={v} persistent isMuted={false} onUnmute={noop} onConfirm={noop} onCancel={noop} onStop={noop} onRetry={noop} onDismiss={noop} onChoose={noop} />,
 );
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-const MIC = { mediaTest: { route: 'microphone', lastCapture: 'microphone' } };
+const MIC = { capture: { external: false, route: 'microphone', lastCapture: 'microphone' } };
 const strip = (s) => s.replace(/\s+/g, ' ').replace(/ ?<\/?[^>]*> ?/g, ' ');
 
 describe('microphone route: the start screen', () => {
   it('says the microphone instruction instead of the tab-sharing steps', () => {
-    const t = text(render(view('choosing', { mediaTest: { route: 'microphone', lastCapture: null } })));
+    const t = text(render(view('choosing', { capture: { external: false, route: 'microphone', lastCapture: null } })));
     expect(t).toContain(strip(MIC_STEPS_TEXT));
     expect(t).not.toMatch(/share this tab|Chrome on a computer/);
   });
@@ -37,13 +37,14 @@ describe('microphone route: the start screen', () => {
     expect(t).toContain('Fact-check needs Chrome on a computer.');
   });
   it('the wording of the instruction', () => {
-    expect(MIC_STEPS_TEXT).toBe('Fact-check will listen through this device’s microphone. Turn the volume up, do not use headphones, keep the screen on, and keep the room quiet.');
+    // F493: the notice shown before the browser's own prompt.
+    expect(MIC_STEPS_TEXT).toBe('Fact-check will listen through this device’s microphone. It also picks up other sound near the device, including people talking. The sound is sent for transcription and is not stored. Turn the volume up, do not use headphones and keep the screen on.');
   });
 });
 
 describe('microphone route: waiting for the prompt', () => {
   it('speaks of the microphone prompt', () => {
-    const t = text(render(view('sharing', { mediaTest: { route: 'element', lastCapture: 'microphone' } })));
+    const t = text(render(view('sharing', { capture: { external: false, route: 'element', lastCapture: 'microphone' } })));
     expect(t).toContain(MIC_WAITING_TEXT);
     expect(t).not.toMatch(/This tab|sharing prompt/);
   });
@@ -103,22 +104,27 @@ const renderWith = (v, props = {}) => renderToStaticMarkup(
 
 describe('F492 review: fixed lengths only on the microphone route', () => {
   it('the picker offers no "Until I stop" and says why in one line', () => {
-    const html = render(view('choosing', { mediaTest: { route: 'microphone', lastCapture: null } }));
+    const html = render(view('choosing', { capture: { external: false, route: 'microphone', lastCapture: null } }));
     expect(html).not.toContain('data-open-ended');
     expect(text(html)).toContain(MIC_FIXED_TEXT);
     expect(html).toContain('data-minutes="1"');
   });
   it('other routes keep "Until I stop"', () => {
-    expect(render(view('choosing', { mediaTest: { route: 'element', lastCapture: null } }))).toContain('data-open-ended');
+    expect(render(view('choosing', { capture: { external: false, route: 'element', lastCapture: null } }))).toContain('data-open-ended');
     expect(render(view('choosing'))).toContain('data-open-ended');
   });
 });
 
 describe('F492 review: waiting wording follows the capture taken, not the live route', () => {
-  it('a tab capture under way keeps the tab wording even if the live route reads microphone', () => {
-    const t = text(render(view('sharing', { mediaTest: { route: 'microphone', lastCapture: 'display' } })));
-    expect(t).toContain('Waiting for your browser’s sharing prompt.');
+  // F493: a tab capture happens only where tab sharing is supported, and there the view has no capture key.
+  it('an element capture under way keeps the stream wording even if the live route reads microphone', () => {
+    const t = text(render(view('sharing', { capture: { external: false, route: 'microphone', lastCapture: 'element' } })));
+    expect(t).toContain(STREAM_WAITING_TEXT);
     expect(t).not.toContain(MIC_WAITING_TEXT);
+    expect(t).not.toMatch(/sharing prompt|This tab/);
+  });
+  it('desktop Chromium (no capture key) keeps the tab wording', () => {
+    expect(text(render(view('sharing')))).toContain('Waiting for your browser’s sharing prompt.');
   });
 });
 
@@ -146,11 +152,13 @@ describe('F492 review: endings', () => {
   });
 });
 
-describe('F492 review: a channel playing in its own window, microphone route', () => {
-  it('speaks of the microphone needing the video on this page, never of tab sharing', () => {
-    const t = text(renderWith(view('choosing', { mediaTest: { route: 'microphone', lastCapture: null } }), { external: true }));
-    expect(t).toContain(MIC_EXTERNAL_TEXT);
-    expect(MIC_EXTERNAL_TEXT).toMatch(/needs the video playing on this page/);
-    expect(t).not.toMatch(/share|Also share tab audio|YouTube window’s tab/);
+// F493: a channel playing in its own window is not offered on a device without tab sharing; the entry says why.
+describe('a channel playing in its own window, on a device without tab sharing', () => {
+  it('says it needs a computer, never tab sharing', () => {
+    const v = { ...view('idle', { supported: false, capture: { external: true, route: null, lastCapture: null } }) };
+    const t = text(renderWith(v, { external: true, channelName: 'X' }));
+    expect(t).toContain(NEEDS_COMPUTER_EXTERNAL_TEXT);
+    expect(NEEDS_COMPUTER_EXTERNAL_TEXT).toMatch(/needs a computer/);
+    expect(t).not.toMatch(/share|Chrome on a computer|YouTube window’s tab/);
   });
 });

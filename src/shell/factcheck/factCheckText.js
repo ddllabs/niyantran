@@ -149,7 +149,8 @@ export function coverLength(remainingSeconds, choices = MINUTE_CHOICES) {
 
 export const REANALYZE_LABEL = 'Re-analyze this block';
 /** Shown at the top of the start screen when it was opened from "Re-analyze this block". */
-export const reanalyzeIntroText = (position) => `Re-analyzing the block that starts at ${position}. The check starts where the video is when audio sharing begins, and the video is moved to ${position} again when you press Start. Choose how much to check.`;
+// F493: `phone` (a device without tab sharing, where nothing is shared) words the start without sharing.
+export const reanalyzeIntroText = (position, { phone = false } = {}) => `Re-analyzing the block that starts at ${position}. The check starts where the video is when ${phone ? 'listening' : 'audio sharing'} begins, and the video is moved to ${position} again when you press Start. Choose how much to check.`;
 /** While the player is being moved (Start waits, at most 3 seconds). */
 export const seekPendingText = (position) => `Moving the video to ${position}…`;
 /** The video did not move to the block's start in time (3 seconds). Start stays available. */
@@ -193,16 +194,29 @@ export function priceChangedText(creditsPerMinute) {
     : 'The price changed. Review and start again.';
 }
 
-// F492: the microphone route of the hidden capture test. None of these mention tab sharing: on this route the
-// browser asks for the microphone, not for a tab.
-export const MIC_STEPS_TEXT = 'Fact-check will listen through this device’s microphone. Turn the volume up, do not use headphones, keep the screen on, and keep the room quiet.';
+// F492: the microphone route. None of these mention tab sharing: on this route the browser asks for the microphone,
+// not for a tab. F493: public on devices without tab sharing; the start screen's notice is shown before the
+// browser's own prompt.
+export const MIC_STEPS_TEXT = 'Fact-check will listen through this device’s microphone. It also picks up other sound near the device, including people talking. The sound is sent for transcription and is not stored. Turn the volume up, do not use headphones and keep the screen on.';
 export const MIC_WAITING_TEXT = 'Waiting for your browser’s microphone prompt. Allow the microphone to start.';
 export const MIC_SILENT_TEXT = 'No sound is reaching the microphone. Turn the volume up and check headphones are not connected.';
 export const MIC_ENDED_TEXT = 'The microphone stopped or was interrupted for more than 5 seconds (permission withdrawn, another app or a call took it, or the page was put away), so fact-check stopped.';
 export const MIC_FIXED_TEXT = 'Listening through the microphone is offered for a fixed length only.';
 export const NO_SPEECH_TEXT = 'Fact-check stopped because no speech was heard for 90 seconds.';
-// F492: a channel that plays only in its own YouTube window (F426) is not playing on this page.
-export const MIC_EXTERNAL_TEXT = 'Fact-check by microphone needs the video playing on this page. This channel plays only in its own YouTube window, so the microphone may not hear it; on a phone, choose a channel that plays here.';
+// F493: a session heard through the microphone is labelled wherever it is shown, and is never shared publicly.
+export const MIC_LABEL_TEXT = 'Heard through the microphone. The transcript may contain errors or pick up other voices.';
+export const MIC_NOT_SHAREABLE_TEXT = 'Sessions heard through the microphone cannot be shared publicly.';
+// F493: on a device without tab sharing. The own-window channel (F426) is not playing on this page, so neither the
+// stream nor the microphone can be relied on to hear it.
+export const NEEDS_COMPUTER_EXTERNAL_TEXT = 'Fact-check for this channel needs a computer: it plays in its own YouTube window, and on this device fact-check can only listen to a video playing on this page.';
+export const NEEDS_COMPUTER_CARD_TEXT = 'Fact-check for this channel needs a computer. On this device fact-check can only listen to a video playing on this page.';
+export const NOT_OFFERED_HERE_TEXT = 'Fact-check is not available on this device at the moment';
+export const NOT_AVAILABLE_HERE_TEXT = 'Fact-check is not available on this device at the moment. Nothing was charged.';
+export const STREAM_WAITING_TEXT = 'Starting to read the stream’s audio…';
+export const NO_SOUND_TEXT = 'Fact-check stopped because no sound could be read on this device.';
+export const CAPTURE_UNRECORDED_TEXT = 'Fact-check could not start on this device. One minute may have been charged; check your credits.';
+export const AUDIO_ENDED_TEXT = 'The audio stopped, so fact-check stopped.';
+export const STREAM_ENDED_TEXT = 'The stream’s audio stopped, so fact-check stopped.';
 /** F492: the microphone track settings the browser applied, compactly: `echo off · noise off · gain off · mic 48000 Hz`. */
 export function micSettingsText(settings) {
   const word = (v) => (v === true ? 'on' : v === false ? 'off' : '?');
@@ -285,6 +299,16 @@ export function errorMessage(error, { captureFailures = 0, external = false } = 
     const has = typeof e.available === 'number' ? `you have ${creditsText(e.available)}` : '';
     const detail = [needs, has].filter(Boolean).join(' and ');
     return { text: detail ? `Not enough credits: ${detail}.` : 'Not enough credits.', retry: true };
+  }
+  // F493: the server could not record a microphone session's route and settled the session it had started (at least
+  // one minute charged). Its own text is never shown; no immediate Try again (the start screen is there after Close).
+  if (e.reason === 'capture_unrecorded') {
+    // F493: settled with a known amount says what was charged; otherwise a charge may exist.
+    if (e.settled === true && Number.isFinite(e.creditsCharged)) {
+      const amount = creditsText(e.creditsCharged);
+      return { text: `Fact-check could not start on this device. ${amount} ${amount.endsWith(' credit') ? 'was' : 'were'} charged for the minute it ran.`, retry: false };
+    }
+    return { text: CAPTURE_UNRECORDED_TEXT, retry: false };
   }
   if (e.reason === 'already_active' || status === 409) {
     return { text: 'A fact-check session is already running on your account (perhaps in another tab).', retry: !e.sessionId };

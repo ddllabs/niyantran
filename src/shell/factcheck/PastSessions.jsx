@@ -9,7 +9,7 @@ import { claimLineIndex, lineTime, quoteRange } from './timeline.js';
 import { ExportButton, PdfButton, videoWatchLink } from './ClaimExport.jsx';
 import { exportFileName, sessionExportText } from './claimExport.js';
 import { AnnounceProvider, AnnouncerRegion, createAnnouncer, useAnnounce } from './announce.jsx';
-import { PAST_TEXT, minutesText } from './factCheckText.js';
+import { MIC_LABEL_TEXT, PAST_TEXT, minutesText } from './factCheckText.js';
 import { CLAIM_CAP } from './pastSessions.js';
 import { usePastSessions } from './usePastSessions.js';
 
@@ -221,7 +221,8 @@ export function Detail({ session, state, past, source }) {
       </>
     );
   }
-  return <div className="pst-detail" id={id}>{body}</div>;
+  // F493: a session heard through the microphone carries its label; others render as before.
+  return <div className="pst-detail" id={id}>{session.capture_route === 'microphone' ? <><p className="pst-note pst-mic" data-pst="mic-label">{MIC_LABEL_TEXT}</p>{body}</> : body}</div>;
 }
 
 function Row({ session, channels, past }) {
@@ -244,6 +245,8 @@ function Row({ session, channels, past }) {
         <span className="pst-kind">{live ? PAST_TEXT.live : PAST_TEXT.recorded}</span>
         {used ? <span className="pst-used">{used}</span> : null}
         {charged ? <span className="pst-charged">{charged}</span> : null}
+        {/* F493: last in the row, so nothing before it moves; absent for every other session. */}
+        {session.capture_route === 'microphone' ? <span className="pst-mic" data-pst="mic-label">{MIC_LABEL_TEXT}</span> : null}
       </button>
       {open ? (
         <>

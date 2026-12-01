@@ -1,5 +1,5 @@
-// F491: the hidden test of fact-check on direct streams. With the switch off every decision is today's; with it
-// on, an HLS channel with a live <video> is supported on any device and captured from that element.
+// F491: fact-check on direct streams, read from the page's own <video>. F493: public on devices without tab sharing;
+// the ?fcmedia=1 switch now turns on only the diagnostic.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
@@ -10,6 +10,7 @@ const OPTS = { onPiece() {}, onEnded() {}, onError() {} };
 
 // desktop: tab sharing works (isSupported true); phone: it does not
 function setup({ device = 'desktop', mediaTest = false, element = null, elementSupported = () => true, handle = { stop() {}, path: 'captureStream', sampleRate: 16000 } } = {}) {
+  // F493: mediaTest is now the diagnostic switch only; no microphone in this file, so only the element route exists.
   const handlers = {};
   const views = [];
   const session = { stop: vi.fn(async () => {}), reset: vi.fn(), choose: vi.fn(), cancelChoice: vi.fn(), start: vi.fn(async () => {}), getState: () => ({ status: 'idle' }) };
@@ -24,6 +25,9 @@ function setup({ device = 'desktop', mediaTest = false, element = null, elementS
     mediaTest: () => mediaTest,
     getMediaElement: () => media.el,
     elementSupported,
+    microphoneSupported: () => false,
+    wakeEnv: {},
+    track: () => {},
   };
   const controller = createFactCheckController(options);
   return { controller, startCapture, handlers, views, last: () => views.at(-1), media, session };
@@ -33,42 +37,11 @@ const ensure = async (t) => { await t.controller.load(); t.controller.choose(); 
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('switch off: decisions are today\'s (pinned before the change)', () => {
-  for (const device of ['desktop', 'phone']) {
-    for (const channel of ['hls', 'youtube']) {
-      it(`${device}, ${channel} channel: supported is the tab-sharing answer and capture gets the options unchanged`, async () => {
-        const t = setup({ device, element: channel === 'hls' ? hlsVideo() : null });
-        t.controller.setVideo({ videoId: channel === 'hls' ? 'nic-rstv' : 'abcdefghijk', videoKind: 'live' });
-        const h = await ensure(t);
-        expect(t.last().supported).toBe(device === 'desktop');
-        await h.capture(OPTS);
-        expect(t.startCapture).toHaveBeenCalledWith(OPTS);
-        expect(Object.keys(t.startCapture.mock.calls[0][0])).toEqual(Object.keys(OPTS));
-        expect(t.views.every((v) => !('mediaDiag' in v))).toBe(true);
-      });
-    }
-  }
-  it('the page reporting its <video> changes nothing', async () => {
-    const t = setup({ device: 'phone', element: hlsVideo() });
-    await ensure(t);
-    const before = t.views.length;
-    t.controller.mediaChanged();
-    expect(t.views.length).toBe(before);
-    expect(t.last().supported).toBe(false);
-  });
-  it('the external YouTube window keeps external: true', async () => {
-    const t = setup({ element: null });
-    t.controller.setVideo({ videoId: 'abcdefghijk', videoKind: 'live', external: true });
-    const h = await ensure(t);
-    await h.capture(OPTS);
-    expect(t.startCapture).toHaveBeenCalledWith({ ...OPTS, external: true });
-  });
-});
-
-describe('switch on', () => {
+// F493: the route no longer depends on the switch; the full table is in factCheckPhoneRoute.controller.test.js.
+describe('the element route without the switch (F493)', () => {
   it('phone + HLS channel with a live <video>: supported, and the capture reads that element', async () => {
     const element = hlsVideo();
-    const t = setup({ device: 'phone', mediaTest: true, element });
+    const t = setup({ device: 'phone', element });
     t.controller.setVideo({ videoId: 'nic-rstv', videoKind: 'live' });
     const h = await ensure(t);
     expect(t.last().supported).toBe(true);
@@ -80,40 +53,31 @@ describe('switch on', () => {
     expect(call).not.toHaveProperty('external');
   });
 
-  it('desktop + HLS channel also uses the element (no tab prompt)', async () => {
-    const element = hlsVideo();
-    const t = setup({ device: 'desktop', mediaTest: true, element });
-    const h = await ensure(t);
-    await h.capture(OPTS);
-    expect(t.startCapture.mock.calls[0][0].element).toBe(element);
-  });
-
-  it('YouTube channel (no media element): unchanged on phone and desktop', async () => {
-    for (const device of ['phone', 'desktop']) {
-      const t = setup({ device, mediaTest: true, element: null });
+  it('desktop + HLS channel keeps tab sharing, with or without the switch', async () => {
+    for (const mediaTest of [false, true]) {
+      const t = setup({ device: 'desktop', mediaTest, element: hlsVideo() });
       const h = await ensure(t);
-      expect(t.last().supported).toBe(device === 'desktop');
       await h.capture(OPTS);
-      expect(t.startCapture).toHaveBeenCalledWith(OPTS);
+      expect(t.startCapture.mock.calls[0][0]).toBe(OPTS);
     }
   });
 
-  it('an element this browser cannot read is today\'s answer', async () => {
-    const t = setup({ device: 'phone', mediaTest: true, element: hlsVideo(), elementSupported: () => false });
+  it('an element this browser cannot read is not offered (and no microphone in this setup)', async () => {
+    const t = setup({ device: 'phone', element: hlsVideo(), elementSupported: () => false });
     await ensure(t);
     expect(t.last().supported).toBe(false);
   });
 
   it('the element is looked up when the page says it changed, and when the capture starts', async () => {
-    const t = setup({ device: 'phone', mediaTest: true, element: null });
+    const t = setup({ device: 'phone', element: null });
     await ensure(t);
     expect(t.last().supported).toBe(false);
     t.media.el = hlsVideo();
     t.controller.mediaChanged();
     expect(t.last().supported).toBe(true);
     t.media.el = null; // the stream went down between render and the click
-    await t.handlers.capture(OPTS);
-    expect(t.startCapture).toHaveBeenCalledWith(OPTS);
+    await expect(t.handlers.capture(OPTS)).rejects.toMatchObject({ reason: 'unsupported' });
+    expect(t.startCapture).not.toHaveBeenCalled();
   });
 });
 
@@ -164,32 +128,34 @@ describe('switch on: the diagnostic', () => {
   });
 });
 
-describe('switch on: what the panel needs to word things for the stream', () => {
+describe('what the panel needs to word things for the stream (F493: without the switch)', () => {
   it('says the element route is offered and which route the last capture used', async () => {
-    const t = setup({ device: 'phone', mediaTest: true, element: hlsVideo() });
-    const h = await ensure(t);
-    expect(t.last().mediaTest).toEqual({ route: 'element', lastCapture: null });
-    await h.capture(OPTS);
-    expect(t.last().mediaTest).toEqual({ route: 'element', lastCapture: 'element' });
-  });
-  it('a YouTube channel with the switch on offers the tab route', async () => {
-    const t = setup({ device: 'desktop', mediaTest: true, element: null });
-    const h = await ensure(t);
-    await h.capture(OPTS);
-    t.controller.mediaChanged();
-    t.handlers.onChange({ status: 'error', claims: [], error: { source: 'capture', reason: 'denied' } });
-    expect(t.last().mediaTest).toEqual({ route: 'display', lastCapture: 'display' });
-  });
-  it('without the switch the view has no mediaTest key', async () => {
     const t = setup({ device: 'phone', element: hlsVideo() });
-    await ensure(t);
-    expect(t.views.every((v) => !('mediaTest' in v))).toBe(true);
+    const h = await ensure(t);
+    expect(t.last().capture).toEqual({ route: 'element', lastCapture: null, external: false, capable: true });
+    await h.capture(OPTS);
+    expect(t.last().capture).toEqual({ route: 'element', lastCapture: 'element', external: false, capable: true });
+  });
+  it('desktop Chromium: the view has no capture key, with or without the switch', async () => {
+    for (const mediaTest of [false, true]) {
+      const t = setup({ device: 'desktop', mediaTest, element: hlsVideo() });
+      const h = await ensure(t);
+      await h.capture(OPTS);
+      expect(t.views.every((v) => !('capture' in v) && !('mediaTest' in v))).toBe(true);
+    }
+  });
+  it('without the switch the view has no diagnostic', async () => {
+    const t = setup({ device: 'phone', element: hlsVideo() });
+    const h = await ensure(t);
+    await h.capture(OPTS);
+    t.startCapture.mock.calls[0][0].onPiece({ seq: 0, peak: 0.2 });
+    expect(t.views.every((v) => !('mediaDiag' in v))).toBe(true);
   });
 });
 
-describe('switch on: a session whose <video> is replaced stops like a user stop', () => {
+describe('a session whose <video> is replaced stops like a user stop', () => {
   async function runningOn(element) {
-    const t = setup({ device: 'phone', mediaTest: true, element });
+    const t = setup({ device: 'phone', element });
     const h = await ensure(t);
     t.controller.mediaChanged();
     await h.capture(OPTS);

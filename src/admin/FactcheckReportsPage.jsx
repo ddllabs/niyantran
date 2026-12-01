@@ -7,7 +7,7 @@
 // link only when its address is http or https.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
-import { LOAD_ERROR, createReportsController } from './factcheckReports.js';
+import { LOAD_ERROR, captureRouteLabel, createReportsController } from './factcheckReports.js';
 
 const PAGE_SIZE = 25;
 
@@ -63,6 +63,8 @@ function renderClaim(row, { state, onAsk, onCancel, onConfirm }) {
         Video {row.videoId}
         {row.channelId ? ` · Channel ${row.channelId}` : ''}
         {row.videoKind ? ` · ${row.videoKind}` : ''}
+        {/* F493: how the audio was captured; nothing for an unknown (older) session. */}
+        {captureRouteLabel(row.captureRoute) ? <span className="adm-fcr-route" data-route={row.captureRoute}>{` · ${captureRouteLabel(row.captureRoute)}`}</span> : null}
       </p>
       <p className="adm-fcr-pills">
         <span className="adm-pill archive"><i />{verdict}</span>

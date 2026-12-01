@@ -110,3 +110,10 @@ it('describes no automatic renewal or payment mandate, and says some models are 
   expect(terms).toContain('some AI models are available on paid plans only');
   expect(terms).not.toMatch(/Other models use credits on every plan/);
 });
+
+// F493: fact-check on phones listens through the microphone or reads the stream on the page.
+it('says how fact-check hears audio on phones, that nearby sound is included, and that it is not stored', () => {
+  const body = text(DEFAULT_PRIVACY);
+  expect(body).toContain("- On phones, and in browsers that cannot share a tab's sound, fact-check listens through your device's microphone or reads the sound of the stream playing on the page, only while a session you started is running. That sound, which can include other sound near your device, is sent to our transcription provider to be turned into text and is not stored by us.");
+  expect(DEFAULT_PRIVACY.lastUpdated).toBe('1 December 2026');
+});

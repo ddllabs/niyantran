@@ -271,3 +271,17 @@ describe('paging', () => {
     expect(onPage.mock.calls).toEqual([[50], [0]]);
   });
 });
+
+// F493: the route shows as a small word in the claim's meta line; nothing for a session from before F493.
+describe('capture route column', () => {
+  it.each([['microphone', 'microphone'], ['element', 'stream'], ['tab', 'tab']])('%s shows %s', async (route, word) => {
+    const w = wired(fakeClient([raw({ capture_route: route })]));
+    await w.ctl.load();
+    expect(w.markup()).toContain(`data-route="${route}"> · ${word}</span>`);
+  });
+  it('unknown shows nothing', async () => {
+    const w = wired(fakeClient([raw()]));
+    await w.ctl.load();
+    expect(w.markup()).not.toContain('adm-fcr-route');
+  });
+});

@@ -59,18 +59,18 @@ const TAB_ADVICE = /Chrome on a computer|this tab|tab’s|tab audio|share/i;
 
 describe('F491 wording on the stream route', () => {
   it('a session ended because the stream was reloaded says so', () => {
-    expect(text(render(ended('stream_reloaded', { mediaTest: { route: 'element', lastCapture: 'element' } })))).toContain('The stream was reloaded, so fact-check stopped. Start again to continue.');
+    expect(text(render(ended('stream_reloaded', { capture: { external: false, route: 'element', lastCapture: 'element' } })))).toContain('The stream was reloaded, so fact-check stopped. Start again to continue.');
   });
   for (const reason of ['unsupported', 'blocked', 'failed', 'no_audio', 'cross_origin']) {
     it(`a ${reason} failure of an element capture gives no tab-sharing advice`, () => {
-      const t = text(render(failed({ source: 'capture', reason, status: 0 }, { mediaTest: { route: 'element', lastCapture: 'element' } })));
+      const t = text(render(failed({ source: 'capture', reason, status: 0 }, { capture: { external: false, route: 'element', lastCapture: 'element' } })));
       expect(t).not.toMatch(TAB_ADVICE);
       expect(t).toContain('Nothing was charged.');
       expect(t).toMatch(/stream/);
     });
   }
   it('a processing failure mid-session on the stream route says the time used was charged, without tab advice', () => {
-    const t = text(render(failed({ source: 'capture', reason: 'handler', status: 0 }, { mediaTest: { route: 'element', lastCapture: 'element' } })));
+    const t = text(render(failed({ source: 'capture', reason: 'handler', status: 0 }, { capture: { external: false, route: 'element', lastCapture: 'element' } })));
     expect(t).not.toMatch(TAB_ADVICE);
     expect(t).toContain('charged only for the time used');
   });
@@ -80,7 +80,7 @@ describe('F491 wording on the stream route', () => {
   });
   const choose = (v) => text(renderToStaticMarkup(<Choose view={{ ...v, balance: 5000 }} isMuted={false} onUnmute={noop} onConfirm={noop} onCancel={noop} covered={null} onShowPart={noop} sharing={false} />));
   it('the start screen on the stream route says where the audio comes from and that the screen must stay on', () => {
-    const t = choose(view('choosing', { mediaTest: { route: 'element', lastCapture: null } }));
+    const t = choose(view('choosing', { capture: { external: false, route: 'element', lastCapture: null } }));
     expect(t).toContain('Audio is read from the stream on this page. Keep the screen on until the session ends.');
     expect(t).not.toMatch(TAB_ADVICE);
   });

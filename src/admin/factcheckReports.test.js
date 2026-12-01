@@ -1,7 +1,7 @@
 // F362: the administrator's fact-check reports: the read, the three actions, and the state machine that makes every action
 // wait for a confirmation. The database is a fake client; nothing here calls the network.
 import { describe, expect, it, vi } from 'vitest';
-import {
+import { captureRouteLabel,
   ACTION_ERROR, LOAD_ERROR, REPORT_ACTIONS, createReportsController, loadReports, refundNotice, runReportAction, safeHttpUrl, shapeReportRows,
   shapeRefund,
 } from './factcheckReports.js';
@@ -42,7 +42,7 @@ describe('shapeReportRows', () => {
   it('drops anything that identifies a person, even if the server sent it', () => {
     const [row] = shapeReportRows([raw({ user_id: 'u-1', reporter_id: 'u-2', email: 'a@b.test', session_id: 's-1', reported_by: 'x' })]);
     expect(Object.keys(row).sort()).toEqual([
-      'channelId', 'claim', 'claimId', 'hiddenAt', 'newestReportAt', 'reasons', 'reportCount', 'shared', 'sources', 'status', 'verdict',
+      'captureRoute', 'channelId', 'claim', 'claimId', 'hiddenAt', 'newestReportAt', 'reasons', 'reportCount', 'shared', 'sources', 'status', 'verdict',
       'verdictReason', 'videoId', 'videoKind',
     ]);
     expect(JSON.stringify(row)).not.toMatch(/u-1|u-2|a@b\.test|s-1/);
@@ -468,5 +468,15 @@ describe('the controller: stale questions and failed actions', () => {
     await c.confirm();
     expect(mutating(client)).toEqual([]);
     expect(c.getState()).toMatchObject({ pending: null, actionError: { claimId: 'c-1', text: ACTION_ERROR } });
+  });
+});
+
+// F493: how each reported session's audio was captured, as a small word in the list.
+describe('capture route', () => {
+  it.each([['microphone', 'microphone'], ['element', 'element'], ['tab', 'tab'], [null, null], [undefined, null], ['other', null], [7, null]])('%j is kept as %j', (sent, kept) => {
+    expect(shapeReportRows([raw({ capture_route: sent })])[0].captureRoute).toBe(kept);
+  });
+  it('the words: microphone, stream, tab, blank for unknown', () => {
+    expect([captureRouteLabel('microphone'), captureRouteLabel('element'), captureRouteLabel('tab'), captureRouteLabel(null)]).toEqual(['microphone', 'stream', 'tab', '']);
   });
 });

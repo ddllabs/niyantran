@@ -365,6 +365,12 @@ chain() {
     factcheck_open_ended)
       chain factcheck_claim_topic
       FILES+=("$(as_non_superuser 20261201090000_factcheck_open_ended.sql)") ;;
+    # F493: each session records how it heard its audio; a microphone session is never shared. The open-ended chain (the whole
+    # fact-check chain), then the capture-route migration, as a non-superuser. The vacuity check drops the last: the column is
+    # missing and section 0 fails.
+    factcheck_capture_route)
+      chain factcheck_open_ended
+      FILES+=("$(as_non_superuser 20261202090000_factcheck_capture_route.sql)") ;;
     # F482: the admin user directory with sign-up and last-active dates. The inr_plans chain (user_profiles with its plan
     # columns, model_call_logs), analytics_events, the directory migration, then its 24-hour preset, both as a non-superuser.
     # The vacuity check drops the last: p_days 1 is refused and the fixture fails. The last migration's drift guard refuses
@@ -1681,6 +1687,57 @@ factcheck_open_ended_checks() {
   return $rc
 }
 
+# F493: checks for 20261202090000_factcheck_capture_route.sql that its fixture cannot make from inside its own database.
+#  * The deployed start path keeps working after the migration: earlier fact-check fixtures, run on the capture-route chain
+#    (the migration applied), still pass. FACTCHECK_CAPTURE_EXTENDED lists them; each must also pass on its own chain.
+#    factcheck_reports_admin is left out on purpose: it asserts the exact keys of a report row, and this migration adds one.
+#  * A second apply changes nothing: the three functions (oid, source, owner, grants) and the two CHECKs are as the first left them.
+FACTCHECK_CAPTURE_EXTENDED=(factcheck_open_ended factcheck_sharing factcheck_claim_topic factcheck_lines factcheck_video_remove_refund
+                            factcheck_refund_usage)
+factcheck_capture_route_checks() {
+  local f db rc=0 before mig
+  q() { docker exec "$CONTAINER" psql -U postgres -q -tA -c "$@"; }
+  build() {
+    local g
+    chain factcheck_capture_route
+    q "drop database if exists $1 with (force)" >/dev/null; q "create database $1" >/dev/null
+    for g in "${FILES[@]}"; do
+      psql_in "$1" < "$g" >/dev/null 2>&1 || { echo "  CHECKS: bootstrap broke at $(basename "$g")"; return 1; }
+    done
+  }
+  for f in "${FACTCHECK_CAPTURE_EXTENDED[@]}"; do
+    db="niyantran_${f}_capture_test"
+    build "$db" || return 1
+    if fixture_sql "$f" | psql_in "$db" > "$WORK/out.txt" 2>&1; then
+      echo "  extended chain ok - $f passes with 20261202090000 applied"
+    else
+      rc=1; echo "  EXTENDED CHAIN FAIL - $f"; grep -E 'ERROR|FAIL:' "$WORK/out.txt" | head -3 | sed 's/^/    /'
+    fi
+    q "drop database if exists $db" >/dev/null
+  done
+
+  db=niyantran_factcheck_capture_route_chk_test
+  build "$db" || return 1
+  mig="${FILES[${#FILES[@]}-1]}"
+  snap() {
+    q "select string_agg(p.oid || ' ' || p.oid::regprocedure || ' ' || md5(p.prosrc) || ' ' || p.proowner::regrole || ' ' || coalesce(p.proacl::text, ''), ' | ' order by p.proname)
+         || ' | ' || (select string_agg(c.conname || ' ' || pg_get_constraintdef(c.oid), ' | ' order by c.conname) from pg_constraint c
+                      where c.conrelid = 'public.factcheck_sessions'::regclass and c.conname in ('factcheck_sessions_capture_route_check', 'factcheck_sessions_microphone_not_shareable'))
+       from pg_proc p where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('factcheck_set_capture', 'factcheck_mark_shareable', 'factcheck_reports_admin')" -d "$db"
+  }
+  before="$(snap)"
+  if ! psql_in "$db" < "$mig" > "$WORK/out.txt" 2>&1; then
+    rc=1; echo "  SECOND APPLY FAIL - the migration did not apply a second time"; grep ERROR "$WORK/out.txt" | head -2 | sed 's/^/    /'
+  elif [ "$(snap)" != "$before" ]; then
+    rc=1; echo "  SECOND APPLY FAIL - a second apply changed the functions or the CHECKs"
+  else
+    echo "  second apply ok - the three functions (oid, source, owner, grants) and the two CHECKs are unchanged"
+  fi
+  q "drop database if exists $db" >/dev/null
+  return $rc
+}
+
 # Expand the one operator-script include into the same psql session. Docker
 # receives SQL on stdin and cannot read workspace paths itself.
 fixture_sql() {
@@ -1696,6 +1753,10 @@ fixture_sql() {
       # F489: only the migration's drift guard DO block, turned into pg_temp.drift_guard(), so the fixture runs the very same
       # guard against a changed function.
       sed -n '/^-- drift guard begin$/,/^-- drift guard end$/p' supabase/migrations/20261201160000_admin_insights_factcheck_step.sql \
+        | sed -e 's/^DO \$guard\$$/CREATE FUNCTION pg_temp.drift_guard() RETURNS void LANGUAGE plpgsql AS $guard$/'
+    elif [ "$line" = '\i supabase/migrations/20261202090000_factcheck_capture_route.sql' ]; then
+      # F493: only the migration's drift guard DO block, turned into pg_temp.drift_guard(), as for 20261201160000 above.
+      sed -n '/^-- drift guard begin$/,/^-- drift guard end$/p' supabase/migrations/20261202090000_factcheck_capture_route.sql \
         | sed -e 's/^DO \$guard\$$/CREATE FUNCTION pg_temp.drift_guard() RETURNS void LANGUAGE plpgsql AS $guard$/'
     elif [ "$line" = '\i scripts/pq-row-refresh.sql' ]; then
       cat scripts/pq-row-refresh.sql
@@ -1802,6 +1863,7 @@ run_fixture() {
     [ "$name" = ingest_register_batch ] && { ingest_register_batch_checks || rc=1; }
     [ "$name" = factcheck_usage ] && { factcheck_usage_checks || rc=1; }
     [ "$name" = factcheck_open_ended ] && { bash "$TESTS/factcheck_open_ended_concurrency.sh" || rc=1; factcheck_open_ended_checks || rc=1; }
+    [ "$name" = factcheck_capture_route ] && { factcheck_capture_route_checks || rc=1; }
     [ "$name" = factcheck_recheck ] && { bash "$TESTS/factcheck_recheck_concurrency.sh" || rc=1; }
     [ "$name" = factcheck_sharing ] && { bash "$TESTS/factcheck_sharing_concurrency.sh" || rc=1; }
     [ "$name" = factcheck_video_remove_refund ] && { bash "$TESTS/factcheck_video_remove_refund_concurrency.sh" || rc=1; }

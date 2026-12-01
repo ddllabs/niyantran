@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
-  BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, MIC_ENDED_TEXT, MIC_EXTERNAL_TEXT, MIC_FIXED_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NO_SPEECH_TEXT, micSettingsText, microphoneErrorMessage, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
+  BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, MIC_ENDED_TEXT, MIC_FIXED_TEXT, MIC_LABEL_TEXT, MIC_NOT_SHAREABLE_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NEEDS_COMPUTER_EXTERNAL_TEXT, NOT_AVAILABLE_HERE_TEXT, NOT_OFFERED_HERE_TEXT, NO_SPEECH_TEXT, NO_SOUND_TEXT, AUDIO_ENDED_TEXT, STREAM_ENDED_TEXT, STREAM_WAITING_TEXT, micSettingsText, microphoneErrorMessage, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
 } from './factCheckText.js';
 import { CoveredBanner, Parts } from './FactCheckParts.jsx';
 import { formatPosition, partModel } from './factCheckShare.js';
@@ -59,7 +59,12 @@ export function FactCheckEntry({ view, playable = true, nothingPlaying = false, 
   // F382: with nothing playing the intro says so in one line; no check is offered that cannot start.
   if (nothingPlaying) return null;
   if (!view.supported) {
-    return <span className="fc-note" role="note">Fact-check is available on Chrome on a computer</span>;
+    // F493: the own-window channel on a device without tab sharing needs a computer; a device that could listen but
+    // whose route is switched off remotely is told it is not available here; the old line stays for a device that can
+    // neither share a tab nor use a microphone.
+    const c = view.capture;
+    const why = c?.external ? NEEDS_COMPUTER_EXTERNAL_TEXT : c?.capable ? NOT_OFFERED_HERE_TEXT : 'Fact-check is available on Chrome on a computer';
+    return <span className="fc-note" role="note">{why}</span>;
   }
   if (!playable) return <span className="fc-note" role="note">Play the video to fact-check it</span>;
   return (
@@ -76,8 +81,8 @@ export function FactCheckEntry({ view, playable = true, nothingPlaying = false, 
   );
 }
 
-// F491: the stream-audio test's line, read out by a tester on a phone. The view carries mediaDiag only while an
-// element capture runs, which needs the hidden switch.
+// F491: the diagnostic line, read out by a tester on a phone. F493: the view carries mediaDiag only with the
+// ?fcmedia=1 switch on and while a phone-route capture runs.
 export function MediaDiagLine({ diag }) {
   const peak = typeof diag.peak === 'number' ? diag.peak.toFixed(2) : '–';
   const facts = `Audio test: ${diag.path || '…'} · ${diag.sampleRate ?? '…'} Hz · ${diag.pieces} pieces captured · last peak ${peak}${diag.settings ? ` · ${micSettingsText(diag.settings)}` : ''}`;
@@ -88,14 +93,21 @@ export function MediaDiagLine({ diag }) {
   );
 }
 
-// F491: the stream route (hidden test) reads the page's own <video>, so tab-sharing advice would be wrong there.
+// F491: the stream route reads the page's own <video>, so tab-sharing advice would be wrong there.
 export const STREAM_RELOADED_TEXT = 'The stream was reloaded, so fact-check stopped. Start again to continue.';
 export const STREAM_STEPS_TEXT = 'Audio is read from the stream on this page. Keep the screen on until the session ends.';
 // F492: a microphone track that ended is the browser's 'browser' end; its wording must not speak of sharing.
-const endText = (s, lastCapture = null) => (s.endReason === 'stream_reloaded' ? STREAM_RELOADED_TEXT
+// F493: on the stream route the browser ending the capture is the stream's audio stopping, not sharing ending; on a
+// device without tab sharing (`phone`) it is never worded as sharing.
+const endText = (s, lastCapture = null, phone = false) => (s.endReason === 'stream_reloaded' ? STREAM_RELOADED_TEXT
   : s.endReason === 'no_speech' ? NO_SPEECH_TEXT
+  : s.endReason === 'no_sound' ? NO_SOUND_TEXT
   : s.endReason === 'browser' && lastCapture === 'microphone' ? MIC_ENDED_TEXT
+  : s.endReason === 'browser' && lastCapture === 'element' ? STREAM_ENDED_TEXT
+  : s.endReason === 'browser' && phone ? AUDIO_ENDED_TEXT
     : endReasonText(s.endReason, s.endDetail));
+// F493: the label of a session heard through the microphone (running and ended views), one plain line.
+const MicLabel = () => <p className="fc-note fc-mic-label" data-fc="mic-label" role="note">{MIC_LABEL_TEXT}</p>;
 function streamErrorMessage(e, captureFailures) {
   const free = 'Nothing was charged.';
   if (e.reason === 'handler') return { text: 'Processing the stream’s audio failed, so the session ended. You were charged only for the time used.', retry: true };
@@ -104,10 +116,11 @@ function streamErrorMessage(e, captureFailures) {
   return { text: `Fact-check could not read the stream’s audio on this page. ${free}`, retry: true };
 }
 
-function MutedWarning({ onUnmute }) {
+// F493: `phone` (a device without tab sharing) words it without the tab.
+function MutedWarning({ onUnmute, phone = false }) {
   return (
     <div className="fc-warning" role="alert">
-      <p><strong>The video is muted.</strong> Fact-check listens to the tab’s sound, so unmute the video first.</p>
+      <p><strong>The video is muted.</strong> {phone ? 'Fact-check listens to the video’s sound, so unmute the video first.' : 'Fact-check listens to the tab’s sound, so unmute the video first.'}</p>
       <button type="button" className="ltv-action-btn fc-btn" data-fc="unmute" onClick={onUnmute}>Unmute video</button>
     </div>
   );
@@ -153,7 +166,9 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   const balance = typeof view.balance === 'number' ? view.balance : null;
   // F480: "Until I stop" comes after the fixed lengths.
   // F492: the microphone route is offered for fixed lengths only (room noise never counts as silence).
-  const micRoute = view.mediaTest?.route === 'microphone';
+  const phone = Boolean(view.capture); // F493: a device without tab sharing (the key is absent on desktop Chromium)
+  const micRoute = view.capture?.route === 'microphone';
+  const elementRoute = view.capture?.route === 'element';
   const options = [...blockOptions(view.flag.creditsPerMinute, balance), ...(micRoute ? [] : [openEndedOption(view.flag.creditsPerMinute, balance)])];
   // A re-analysis keeps its preselected length even when it is not affordable (D11): it shows the
   // "Needs ..." line and Start is disabled until the user picks a length they can pay for.
@@ -164,7 +179,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
     <div className="fc-choose">
       {reanalysis ? (
         <>
-          <p className="fc-reanalyze-intro" tabIndex={-1} ref={intro}>{reanalyzeIntroText(formatPosition(reanalysis.fromS))}</p>
+          <p className="fc-reanalyze-intro" tabIndex={-1} ref={intro}>{reanalyzeIntroText(formatPosition(reanalysis.fromS), { phone })}</p>
           <div className="fc-reanalyze-status" role="status" aria-live="polite">
             {reanalysis.seek === 'late' ? <p className="fc-notice">{seekLateText(formatPosition(reanalysis.fromS))}</p> : null}
             {reanalysis.seek === 'pending' ? <p>{seekPendingText(formatPosition(reanalysis.fromS))}</p> : null}
@@ -176,7 +191,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
       </p>
       {view.priceNotice ? <p className="fc-notice" role="status">{view.priceNotice}</p> : null}
       {view.orphanNotice ? <p className="fc-notice" role="status">{view.orphanNotice}</p> : null}
-      {isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}
+      {isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}
       {covered && !anyway && !reanalysis ? (
         <CoveredBanner model={covered} onShow={(id) => { setAnyway(true); onShowPart(id); }} onAnyway={() => setAnyway(true)} onCancel={onCancel} />
       ) : (
@@ -202,14 +217,15 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         ))}
       </div>
       <ul className="fc-facts">
-        {view.mediaTest?.route === 'element' ? <li>{STREAM_STEPS_TEXT}</li> : micRoute ? <><li>{external ? MIC_EXTERNAL_TEXT : MIC_STEPS_TEXT}</li><li>{MIC_FIXED_TEXT}</li></> : <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>}
+        {elementRoute ? <li>{STREAM_STEPS_TEXT}</li> : micRoute ? <><li>{MIC_STEPS_TEXT}</li><li>{MIC_FIXED_TEXT}</li></> : phone ? null : <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>}
         <li>{chosen?.openEnded ? 'Each block is held from your credits as the check goes on.' : 'The whole block is held from your credits when you start.'}</li>
         <li>Each minute that starts is charged in full, with a one-minute minimum. Silence counts as use.</li>
         <li>Unused whole minutes are released when the session ends.</li>
         <li>Closing Live TV ends the session.</li>
         <li>The video must be unmuted.</li>
-        {view.mediaTest?.route === 'element' || micRoute ? null : <li>Fact-check needs Chrome on a computer.</li>}
-        {sharing ? <li>Other users of this video will be able to pay to see the transcript and verdicts of this block.</li> : null}
+        {phone ? null : <li>Fact-check needs Chrome on a computer.</li>}
+        {/* F493: a session heard through the microphone is never shared publicly; the line takes the sharing line's slot. */}
+        {sharing ? <li>{micRoute ? MIC_NOT_SHAREABLE_TEXT : 'Other users of this video will be able to pay to see the transcript and verdicts of this block.'}</li> : null}
       </ul>
       <div className="fc-actions">
         {/* F484: in the pinned row, so the lines are in view without scrolling and cannot overlap the buttons. */}
@@ -235,10 +251,11 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   );
 }
 
-function Waiting({ status, onStop, mic = false }) {
+// F493: `capture` is the route being taken on a device without tab sharing (null on desktop Chromium).
+function Waiting({ status, onStop, capture = null }) {
   return (
     <div className="fc-waiting">
-      {status === 'sharing' && mic ? <p>{MIC_WAITING_TEXT}</p> : status === 'sharing' ? (
+      {status === 'sharing' && capture === 'microphone' ? <p>{MIC_WAITING_TEXT}</p> : status === 'sharing' && capture === 'element' ? <p>{STREAM_WAITING_TEXT}</p> : status === 'sharing' && capture ? <p>Starting fact-check…</p> : status === 'sharing' ? (
         <>
           <p>Waiting for your browser’s sharing prompt.</p>
           <p>In Chrome’s prompt choose “This tab” and keep tab audio switched on.</p>
@@ -378,8 +395,8 @@ export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkB
 // The status line under the header. Outside a session it is the dot and words, as before. While a session runs
 // its words are for screen readers only: the normal checking state is the dot in the top row, and "Finishing…"
 // is already the clock's text (shown once).
-function StatusLine({ session, live }) {
-  const st = statusLine(session);
+function StatusLine({ session, live, phone = false }) {
+  const st = statusLine(session, { phone });
   if (!live) return <p className={`fc-status fc-status--${st.tone}`}><span className="fc-dot" aria-hidden="true" />{st.text}</p>;
   return <p className="fc-sr">{st.tone === 'on' ? st.text.split(' · ')[0] : st.text}</p>;
 }
@@ -540,12 +557,18 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const gaps = s.skippedPieces > 0 || s.droppedTurns > 0;
   // A new session needs a known price (the flag can be off after a failed load or an `off` ending).
   const canRestart = s.status === 'ended' && view.flag.available === true && typeof view.flag.creditsPerMinute === 'number';
+  const lastCapture = view.capture?.lastCapture ?? null;
+  const phone = Boolean(view.capture); // F493: a device without tab sharing
+  // F493: the route of the session on screen; only a microphone session is labelled.
+  const heardByMic = lastCapture === 'microphone';
   const problem = s.status === 'error'
-    ? (s.error?.source === 'capture' && view.mediaTest?.lastCapture === 'element'
+    ? (s.error?.source === 'capture' && lastCapture === 'element'
       ? streamErrorMessage(s.error, view.captureFailures || 0)
-      : s.error?.source === 'capture' && view.mediaTest?.lastCapture === 'microphone'
+      : s.error?.source === 'capture' && lastCapture === 'microphone'
         ? microphoneErrorMessage(s.error, view.captureFailures || 0)
-        : errorMessage(s.error, { captureFailures: view.captureFailures || 0, external }))
+        : s.error?.source === 'capture' && phone
+          ? { text: NOT_AVAILABLE_HERE_TEXT, retry: false }
+          : errorMessage(s.error, { captureFailures: view.captureFailures || 0, external }))
     : null;
   // "Re-analyze this block" starts a new session, so it is offered only where a new session is: the choose
   // step, an ended session with a known price, and an error that offers Try again.
@@ -585,7 +608,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     if (live && lineCount > 0 && !heardWords.current) { heardWords.current = true; msgs.push('Listening: words are coming in'); }
     if (lastMinute && !wasLastMinute.current) msgs.push(lastMinuteText);
     wasLastMinute.current = lastMinute;
-    if (s.status === 'ended' && wasLive) msgs.push(`Fact-check ended. ${endText(s, view.mediaTest?.lastCapture)}`);
+    if (s.status === 'ended' && wasLive) msgs.push(`Fact-check ended. ${endText(s, lastCapture, phone)}`);
     if (msgs.length) say(msgs.reduce((a, m) => (a ? `${a}${a.endsWith('.') ? ' ' : '. '}${m}` : m), ''));
     // The end reason is read at the moment of the change only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -640,7 +663,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           </div>
         ) : null}
         <BlockLine session={s} line={compact} />
-        <StatusLine session={s} live={compact} />
+        <StatusLine session={s} live={compact} phone={phone} />
       </header>
       {/* F417: outside a session the form is at the top as before (CSS order); while one runs it folds away and
           opens under the top row. */}
@@ -680,13 +703,14 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           covered={covered} onShowPart={showPart} sharing={sharedOn} external={external} reanalysis={reanalysis} remainingSeconds={remainingSeconds}
         />
       ) : null}
-      {s.status === 'sharing' || s.status === 'starting' ? <Waiting status={s.status} onStop={onStop} mic={view.mediaTest?.lastCapture === 'microphone'} /> : null}
+      {s.status === 'sharing' || s.status === 'starting' ? <Waiting status={s.status} onStop={onStop} capture={phone ? (lastCapture ?? view.capture.route ?? 'none') : null} /> : null}
 
       {/* F491: the diagnostic shares the muted warning's slot. A new sibling slot would shift React's useId values of
-          everything after it, so without mediaDiag the markup stays byte for byte what it was. */}
-      {s.status === 'running' && view.mediaDiag
-        ? <>{isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}<MediaDiagLine diag={view.mediaDiag} /></>
-        : s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} /> : null}
+          everything after it, so without mediaDiag the markup stays byte for byte what it was. F493: the microphone
+          label shares the same slot while running, for the same reason. */}
+      {s.status === 'running' && (view.mediaDiag || heardByMic)
+        ? <>{heardByMic ? <MicLabel /> : null}{isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}{view.mediaDiag ? <MediaDiagLine diag={view.mediaDiag} /> : null}</>
+        : s.status === 'running' && isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}
       <RunningNotices s={s} live={live} />
       {(live || s.status === 'ended') && s.budgetReached ? (
         <p className="fc-notice" role="note">{s.status === 'ended' ? BUDGET_ENDED_TEXT : BUDGET_PAUSED_TEXT}</p>
@@ -695,7 +719,10 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
         <p className="fc-notice" role="note">Some audio could not be processed; the transcript has gaps.</p>
       ) : null}
 
-      {s.status === 'ended' ? <p className="fc-ended">{endText(s, view.mediaTest?.lastCapture)}</p> : null}
+      {/* F493: the microphone label shares the end line's slot (no new sibling). */}
+      {s.status === 'ended' ? (heardByMic
+        ? <><p className="fc-ended">{endText(s, lastCapture, phone)}</p><MicLabel /></>
+        : <p className="fc-ended">{endText(s, lastCapture, phone)}</p>) : null}
       {problem ? (
         <div className="fc-error" role="alert">
           <p>{problem.text}</p>

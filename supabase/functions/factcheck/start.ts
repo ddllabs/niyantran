@@ -1,9 +1,13 @@
+import { log } from '../_shared/logging.ts';
 import { ApiError, sqlError } from './apiError.ts';
 import type { Ctx } from './types.ts';
 import { badRequest, isObject, type Obj, position } from './validate.ts';
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const CHANNEL_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+/** F493: how the browser hears the audio (the table CHECK lists the same three). Absent: unknown, stored as NULL. */
+type Capture = 'tab' | 'element' | 'microphone';
+const CAPTURE_ROUTES: readonly unknown[] = ['tab', 'element', 'microphone'];
 /** The session lengths, in minutes, that a user may buy (the same list as the SQL function and the table CHECK). */
 const SESSION_MINUTES: readonly number[] = [1, 2, 5, 10, 15, 20, 30];
 const BAD_MINUTES = 'minutes must be 1, 2, 5, 10, 15, 20 or 30.';
@@ -95,9 +99,60 @@ async function confirmAndMark(ctx: Ctx, videoId: string, channelId: string, sess
   }
 }
 
+/** F493: a phone, by its client hint or its User-Agent. Best effort: both headers are set by the client. */
+const MOBILE_UA = /Android|iPhone|iPad|Mobile/;
+function fromPhone(req: Request): boolean {
+  return req.headers.get('sec-ch-ua-mobile')?.trim() === '?1' || MOBILE_UA.test(req.headers.get('user-agent') ?? '');
+}
+
+/** F493: records the route on the session just started. True only when the database confirms that exact route. */
+async function setCaptureOnce(ctx: Ctx, sessionId: string, capture: Capture): Promise<boolean> {
+  try {
+    const { data, error } = await ctx.deps.rpc('factcheck_set_capture', {
+      p_session_id: sessionId,
+      p_user_id: ctx.userId,
+      p_capture: capture,
+    });
+    return !error && isObject(data) && data.ok === true && data.capture_route === capture;
+  } catch {
+    return false;
+  }
+}
+
+/** F493: one more try after a failure (a passing network or database error); the set is refused only when already done. */
+async function setCapture(ctx: Ctx, sessionId: string, capture: Capture): Promise<boolean> {
+  return await setCaptureOnce(ctx, sessionId, capture) || await setCaptureOnce(ctx, sessionId, capture);
+}
+
+/**
+ * F493: a microphone session whose route could not be recorded is not left running unlabelled: it is settled through the
+ * normal stop path (charged as any stop, one minute at least) so its hold is released and the user may start again. If the
+ * settle fails too, the sweep (factcheck_settle_expired) settles the quiet session within minutes; the hold is never stranded.
+ */
+async function settleUnlabelled(ctx: Ctx, sessionId: string): Promise<Obj> {
+  try {
+    const { data, error } = await ctx.deps.rpc('factcheck_settle', { p_user: ctx.userId, p_session: sessionId });
+    // The stop answer's fields, so the browser can show what was charged.
+    if (
+      !error && isObject(data) && data.ok === true && typeof data.minutes_used === 'number' &&
+      typeof data.credits_charged === 'number' && (typeof data.balance === 'number' || data.balance === null)
+    ) {
+      return {
+        settled: true,
+        minutes_used: data.minutes_used,
+        credits_charged: data.credits_charged,
+        balance: data.balance,
+      };
+    }
+  } catch {
+    // Reported as settled: false below; the sweep settles the quiet session.
+  }
+  return { settled: false };
+}
+
 /** Starts a block: validates, asks the SQL function (which holds the credits), returns the session. */
 export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
-  const { video_id, channel_id, video_kind, minutes, open_ended } = body;
+  const { video_id, channel_id, video_kind, minutes, open_ended, capture } = body;
   if (typeof video_id !== 'string' || !VIDEO_ID.test(video_id)) throw badRequest('video_id is not valid.');
   if (typeof channel_id !== 'string' || !CHANNEL_ID.test(channel_id)) throw badRequest('channel_id is not valid.');
   if (video_kind !== 'live' && video_kind !== 'recorded') throw badRequest('video_kind must be live or recorded.');
@@ -118,6 +173,14 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
   ) {
     throw badRequest('expected_credits_per_minute must be a number above 0 and at most 5000.');
   }
+  // F493: absent is unknown (pages opened before the route was sent); null or any other value is a bad request.
+  if (capture !== undefined && !CAPTURE_ROUTES.includes(capture)) {
+    throw badRequest('capture must be tab, element or microphone.');
+  }
+  // F493: tab sharing does not exist on phones, so a tab route (or none) from a phone cannot be true. It is stored as
+  // unknown and that start is never shared. A best-effort reduction: the headers are the client's own.
+  const phoneTab = (capture === 'tab' || capture === undefined) && fromPhone(ctx.req);
+  const route = phoneTab ? undefined : capture as Capture | undefined;
 
   // Asked with the caller's own token, so the answer is about this bearer. Never read from the request.
   let isAdmin: boolean;
@@ -160,9 +223,31 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
       if (!Number.isInteger(data[k])) throw new Error('unexpected factcheck_start answer');
       answer[k] = data[k];
     }
+    // F493: the route is recorded before the sharing step, so a session is never shared before its route is known.
+    answer.capture_route = null;
+    if (route !== undefined) {
+      if (await setCapture(ctx, session_id, route)) {
+        answer.capture_route = route;
+      } else if (route === 'microphone') {
+        const settle = await settleUnlabelled(ctx, session_id);
+        log('factcheck.capture_failed', { session_id, capture: route, settled: settle.settled });
+        throw new ApiError(503, 'The session could not record how it hears the audio and was stopped.', {
+          reason: 'capture_unrecorded',
+          session_id,
+          ...settle,
+        });
+      } else {
+        // A tab or element session left unknown loses only its label: unknown sessions are treated like them.
+        log('factcheck.capture_failed', { session_id, capture: route, settled: false });
+      }
+    }
     // Sharing (slice 2): only a recorded video the app's own server confirms is shared; any failure leaves
     // the session private and the start unchanged. The field is present only when a confirmation was tried.
-    if (video_kind === 'recorded' && ctx.deps.livetvApiBase && await sharingOn(ctx, isAdmin)) {
+    // F493: a session heard through the microphone is never shared (factcheck_mark_shareable refuses it too).
+    if (
+      video_kind === 'recorded' && route !== 'microphone' && !phoneTab && ctx.deps.livetvApiBase &&
+      await sharingOn(ctx, isAdmin)
+    ) {
       answer.shareable = await confirmAndMark(ctx, video_id, channel_id, session_id);
     }
     return answer;

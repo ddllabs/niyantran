@@ -3,9 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {} }));
-import { clearFactCheckFlagCache, parseFactCheckFlag, readFactCheckFlag, readOfferMemory, writeOfferMemory } from './factCheckFlag.js';
+import { clearFactCheckFlagCache, parsePhoneCapture, parseFactCheckFlag, readFactCheckFlag, readOfferMemory, writeOfferMemory } from './factCheckFlag.js';
 
 const ON = { enabled: true, audience: 'all', credits_per_minute: 500 };
+const PC_ON = { enabled: true, microphone: true, element: true, ios: true, android: true };
 
 function fakeClient(opts = {}) {
   const { user = { id: 'u1' }, row = { value: ON }, rowError = null, adminError = null } = opts;
@@ -33,9 +34,9 @@ beforeEach(() => clearFactCheckFlagCache());
 
 describe('parseFactCheckFlag', () => {
   it('accepts the documented shape', () => {
-    expect(parseFactCheckFlag(ON)).toEqual({ audience: 'all', creditsPerMinute: 500, recheckCredits: null, sharing: null });
-    expect(parseFactCheckFlag({ ...ON, audience: 'admin', credits_per_minute: 0.5 })).toEqual({ audience: 'admin', creditsPerMinute: 0.5, recheckCredits: null, sharing: null });
-    expect(parseFactCheckFlag({ ...ON, credits_per_minute: 5000 })).toEqual({ audience: 'all', creditsPerMinute: 5000, recheckCredits: null, sharing: null });
+    expect(parseFactCheckFlag(ON)).toEqual({ audience: 'all', creditsPerMinute: 500, recheckCredits: null, sharing: null, phoneCapture: PC_ON });
+    expect(parseFactCheckFlag({ ...ON, audience: 'admin', credits_per_minute: 0.5 })).toEqual({ audience: 'admin', creditsPerMinute: 0.5, recheckCredits: null, sharing: null, phoneCapture: PC_ON });
+    expect(parseFactCheckFlag({ ...ON, credits_per_minute: 5000 })).toEqual({ audience: 'all', creditsPerMinute: 5000, recheckCredits: null, sharing: null, phoneCapture: PC_ON });
   });
 
   it.each([
@@ -82,7 +83,7 @@ describe('recheck_credits', () => {
   });
   it('the reader returns it, and null when off', async () => {
     const on = fakeClient({ row: { value: { ...ON, recheck_credits: 100 } } });
-    expect(await readFactCheckFlag({ client: on })).toEqual({ available: true, creditsPerMinute: 500, recheckCredits: 100, sharing: null, userId: 'u1' });
+    expect(await readFactCheckFlag({ client: on })).toEqual({ available: true, creditsPerMinute: 500, recheckCredits: 100, sharing: null, phoneCapture: PC_ON, userId: 'u1' });
     clearFactCheckFlagCache();
     const off = fakeClient({ row: { value: { ...ON, enabled: false, recheck_credits: 100 } } });
     expect((await readFactCheckFlag({ client: off })).recheckCredits).toBeNull();
@@ -126,13 +127,13 @@ describe('sharing keys', () => {
 describe('readFactCheckFlag', () => {
   it('is available to any signed-in account when the audience is all', async () => {
     const client = fakeClient();
-    expect(await readFactCheckFlag({ client })).toEqual({ available: true, creditsPerMinute: 500, recheckCredits: null, sharing: null, userId: 'u1' });
+    expect(await readFactCheckFlag({ client })).toEqual({ available: true, creditsPerMinute: 500, recheckCredits: null, sharing: null, phoneCapture: PC_ON, userId: 'u1' });
     expect(client.calls.rpc).toEqual([]);
   });
 
   it('with audience admin, asks is_platform_admin and follows the answer', async () => {
     const yes = fakeClient({ row: { value: { ...ON, audience: 'admin' } }, admin: true });
-    expect(await readFactCheckFlag({ client: yes })).toEqual({ available: true, creditsPerMinute: 500, recheckCredits: null, sharing: null, userId: 'u1' });
+    expect(await readFactCheckFlag({ client: yes })).toEqual({ available: true, creditsPerMinute: 500, recheckCredits: null, sharing: null, phoneCapture: PC_ON, userId: 'u1' });
     expect(yes.calls.rpc).toEqual(['is_platform_admin']);
     clearFactCheckFlagCache();
     const no = fakeClient({ row: { value: { ...ON, audience: 'admin' } }, admin: false });
@@ -272,5 +273,34 @@ describe('the remembered answer (first-paint layout only)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+// F493: the remote off switches of fact-check on phones (and browsers without tab sharing). On when the key is
+// absent or true; it fails safe: any value that is not understood switches phones off.
+describe('phone_capture', () => {
+  const OFF = { enabled: false, microphone: false, element: false, ios: false, android: false };
+  it('absent or true: everything on (the developer\'s default)', () => {
+    expect(parsePhoneCapture(undefined)).toEqual(PC_ON);
+    expect(parsePhoneCapture(true)).toEqual(PC_ON);
+    expect(parseFactCheckFlag(ON).phoneCapture).toEqual(PC_ON);
+    expect(parsePhoneCapture({})).toEqual(PC_ON);
+    expect(parsePhoneCapture({ ios: true, android: true })).toEqual(PC_ON);
+  });
+  it.each([['false', false], ['the string "false"', 'false'], ['0', 0], ['null', null], ['an array', []], ['a string', 'on'], ['1', 1]])('%s: everything off', (_n, value) => {
+    expect(parsePhoneCapture(value)).toEqual(OFF);
+  });
+  it.each(['enabled', 'microphone', 'element', 'ios', 'android'])('%s: false turns only that part off', (key) => {
+    expect(parseFactCheckFlag({ ...ON, phone_capture: { [key]: false } }).phoneCapture).toEqual({ ...PC_ON, [key]: false });
+  });
+  it.each([['"false"', 'false'], ['0', 0], ['null', null], ['"true"', 'true'], ['1', 1]])('a key set to %s is off (fails safe)', (_n, value) => {
+    expect(parsePhoneCapture({ ios: value })).toEqual({ ...PC_ON, ios: false });
+  });
+  it('never changes whether fact-check itself is available', () => {
+    expect(parseFactCheckFlag({ ...ON, phone_capture: false })).toMatchObject({ audience: 'all', creditsPerMinute: 500 });
+  });
+  it('the reader carries it', async () => {
+    const r = await readFactCheckFlag({ client: fakeClient({ row: { value: { ...ON, phone_capture: { ios: false } } } }) });
+    expect(r.phoneCapture).toEqual({ ...PC_ON, ios: false });
   });
 });

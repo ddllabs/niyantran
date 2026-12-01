@@ -18,7 +18,19 @@ function roundedPrice(value, max) {
   return rounded > 0 ? rounded : null;
 }
 
-/** The flag's value as { audience, creditsPerMinute, recheckCredits, sharing }, or null when the feature is off. */
+// F493: the remote off switches of fact-check on devices without tab sharing (phones, Safari, Firefox), read from
+// the optional `phone_capture` key of the same row. The developer's decision: on unless switched off. It fails safe:
+// absent or true is all on; an object is read key by key (enabled, microphone, element, ios, android), each on only
+// when absent or exactly true; any other value, of the key or of a part, is off. Desktop Chromium never reads it.
+export const PHONE_CAPTURE_ON = Object.freeze({ enabled: true, microphone: true, element: true, ios: true, android: true });
+export function parsePhoneCapture(value) {
+  const keys = Object.keys(PHONE_CAPTURE_ON);
+  if (value === undefined || value === true) return { ...PHONE_CAPTURE_ON };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return Object.fromEntries(keys.map((k) => [k, false]));
+  return Object.fromEntries(keys.map((k) => [k, value[k] === undefined || value[k] === true]));
+}
+
+/** The flag's value as { audience, creditsPerMinute, recheckCredits, sharing, phoneCapture }, or null when the feature is off. */
 export function parseFactCheckFlag(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (value.enabled !== true) return null;
@@ -30,7 +42,7 @@ export function parseFactCheckFlag(value) {
   // Sharing recorded videos is on only with share_recorded exactly true and a usable unlock price.
   const unlock = roundedPrice(value.unlock_credits_per_minute, MAX_UNLOCK);
   const sharing = value.share_recorded === true && unlock !== null ? { unlockCreditsPerMinute: unlock } : null;
-  return { audience: value.audience, creditsPerMinute: price, recheckCredits, sharing };
+  return { audience: value.audience, creditsPerMinute: price, recheckCredits, sharing, phoneCapture: parsePhoneCapture(value.phone_capture) };
 }
 
 const off = (userId = null) => ({ available: false, creditsPerMinute: null, recheckCredits: null, sharing: null, userId });
@@ -84,7 +96,7 @@ export async function readFactCheckFlag({ client = supabase, now = Date.now, fre
         if (admin.error) return off(userId);
         allowed = admin.data === true;
       }
-      if (allowed) result = { available: true, creditsPerMinute: flag.creditsPerMinute, recheckCredits: flag.recheckCredits, sharing: flag.sharing, userId };
+      if (allowed) result = { available: true, creditsPerMinute: flag.creditsPerMinute, recheckCredits: flag.recheckCredits, sharing: flag.sharing, phoneCapture: flag.phoneCapture, userId };
     }
     cache = { userId, at: now(), result };
     return result;

@@ -538,7 +538,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
         title: videoTitle,
       },
     },
-    // F491: the stream's own <video>, while it is up (the hidden test reads its audio; ignored without the switch)
+    // F491: the stream's own <video>, while it is up (F493: read for fact-check where tab sharing is not supported)
     mediaRef: hlsMode && !hlsNoSrc && !streamError ? hlsPlayer.mediaRef : null,
   });
 
@@ -792,7 +792,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 <span className="ltv-sr-only">Loading channels</span>
               </div>
             ) : ytOnly ? (
-              renderYoutubeOnlyCard({ activeChannel, externalWatch, sessionStatus, windowBlocked, knownLiveId, openYoutubeWindow, youtubeOnlyWatchUrl })
+              renderYoutubeOnlyCard({ activeChannel, externalWatch, sessionStatus, windowBlocked, knownLiveId, openYoutubeWindow, youtubeOnlyWatchUrl, tabSharing: factCheck.tabSharing !== false })
             ) : hlsDown ? (
               renderHlsDownCard({ activeChannel, streamError, hlsHintOffline, reloadHls })
             ) : hlsMode ? (
@@ -801,10 +801,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 ref={hlsPlayer.mediaRef}
                 className="ltv-video-el"
                 muted={nextEmbedMuted.current}
-                // F491: with the hidden stream-audio test on (as the fact-check controller read it), ask for CORS so Web
+                // F493: where tab sharing is not supported (so fact-check may read this <video>), ask for CORS so Web
                 // Audio may read a natively played NIC stream (it sends Access-Control-Allow-Origin: *); hls.js plays
-                // from a same-origin blob: and is unaffected.
-                crossOrigin={factCheck.view?.mediaTest ? 'anonymous' : undefined}
+                // from a same-origin blob: and is unaffected. On desktop Chromium the markup is unchanged.
+                crossOrigin={factCheck.tabSharing === false ? 'anonymous' : undefined}
                 autoPlay
                 playsInline
                 tabIndex={0}

@@ -5,8 +5,9 @@
 // the button, so an account without the feature does no work beyond one flag read.
 import { createFactCheckClient } from '../../lib/factcheck/client.js';
 import { createFactCheckSession } from '../../lib/factcheck/session.js';
-import { isElementCaptureSupported, isMicrophoneSupported, isSupported } from '../../lib/factcheck/capture.js';
+import { CaptureError, capturePlatform, isElementCaptureSupported, isMicrophoneSupported, isSupported } from '../../lib/factcheck/capture.js';
 import { readMediaTestSwitch } from '../../lib/factcheck/mediaTestSwitch.js';
+import { trackProductEvent } from '../../lib/productAnalytics.js';
 import { creditsText, refreshCredits, serverCredits, subscribeCredits } from '../../lib/creditsStore.js';
 import { readFactCheckFlag } from './factCheckFlag.js';
 import {
@@ -29,6 +30,17 @@ export const STREAM_RELOADED = 'stream_reloaded';
 // server as 'other'). The session's own silence rule measures loudness, which room noise always has.
 export const NO_SPEECH = 'no_speech';
 export const NO_SPEECH_MS = 90000;
+// F493: the end reason of a phone-route session (microphone or stream) that has captured no piece at all this long
+// after it started running (sent to the server as 'other'). A suspended AudioContext produces no pieces, and the
+// session's own silence rule runs only when a piece arrives, so without this the whole block would be charged.
+export const NO_SOUND = 'no_sound';
+export const NO_SOUND_MS = 20000;
+// F493: field evidence for the phone routes, one event per session. Props are exactly { route, platform, outcome },
+// each from a closed set; no video id and no text.
+export const CAPTURE_EVENT = 'factcheck_capture';
+// F493: capture failures that are a refusal (the user, the browser or the page said no) rather than a fault.
+const REFUSED = new Set(['denied', 'blocked', 'no_microphone', 'mic_busy', 'cross_origin', 'unsupported', 'no_audio']);
+const ROUTE_NAME = { element: 'element', microphone: 'microphone' };
 
 const OFF = { available: false, creditsPerMinute: null, recheckCredits: null, sharing: null, userId: null };
 const IDLE = {
@@ -59,24 +71,32 @@ export function createFactCheckController({
   seek = null,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   onChange = () => {},
-  // F491: the hidden stream-audio test. getMediaElement returns the page's own <video> while a direct-stream (HLS)
-  // channel plays, else null; it is used only while the switch is on.
+  // F493: `?fcmedia=1` now turns on only the diagnostic line and console lines; it decides no route.
   mediaTest = readMediaTestSwitch,
+  // F491: the page's own <video> while a direct-stream (HLS) channel plays it, else null.
   getMediaElement = null,
   elementSupported = isElementCaptureSupported,
-  // F492: the microphone route of the same hidden test, for devices without tab sharing; and where the screen wake
-  // lock is asked for (navigator.wakeLock, document) on both test routes.
+  // F492: the microphone, for devices without tab sharing; and where the screen wake lock is asked for
+  // (navigator.wakeLock, document) on both phone routes.
   microphoneSupported = isMicrophoneSupported,
   wakeEnv = globalThis,
   now = () => Date.now(),
+  // F493: 'ios' | 'android' | 'desktop', for the per-platform off switches and the field evidence.
+  platform = capturePlatform,
+  track = trackProductEvent,
 } = {}) {
   let flag = OFF;
-  let mediaTestOn = false;
+  let mediaTestOn = false; // F493: the diagnostic switch (?fcmedia=1): the diagnostic line and console lines only
   let mediaDiag = null; // F491: { path, sampleRate, pieces, peak, silent } of the element or microphone capture now running
-  let lastCapture = null; // F491: 'element' | 'display' | 'microphone' (F492), the route of the newest capture (the panel words errors by it)
-  let micHere = false; // F492: the microphone can be read here (only testRoute() acts on it)
-  let wake = null; // F492: the screen wake lock held for a test-route session
+  let lastCapture = null; // F491: 'element' | 'display' | 'microphone' (F492) | 'none' (F493), the route of the newest capture (the panel words errors by it)
+  let micHere = false; // F492: the microphone can be read here (only captureRoute() acts on it)
+  let platformHere = 'desktop'; // F493
+  let report = null; // F493: { route, audible, sent } of the phone-route session now running, for its one event
+  let wake = null; // F492: the screen wake lock held for a phone-route session
   let speech = null; // F492: { since, size } of a running microphone session: when its transcript last changed
+  let soundWatch = null; // F493: { since, fired } of a running phone-route session, for the no-sound stop
+  let shownRoute = null; // F493: the route the start screen last showed ('display' | 'element' | 'microphone' | 'none')
+  let confirmedRoute = null; // F493: the route shown when Start was pressed; the capture must take that route
   let seenElement = null; // F491: the page's <video> as last reported
   let captureElement = null; // F491: the <video> the running session reads
   let flagKnown = false; // the first flag read is over (the page lays itself out by this)
@@ -123,11 +143,16 @@ export function createFactCheckController({
   const balance = () => {
     try { return credits.available(flag.userId); } catch { return null; }
   };
-  const view = () => { const route = testRoute(); return {
-    flag, flagKnown, supported: isSupportedHere || Boolean(route), ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
-    // F491: present only with the switch on (mediaDiag only while an element capture runs); otherwise the view is unchanged.
-    ...(mediaTestOn ? { mediaTest: { route: route?.kind ?? 'display', lastCapture } } : {}),
-    ...(mediaDiag ? { mediaDiag: { ...mediaDiag } } : {}),
+  const view = () => { const route = captureRoute(); if (sessionState.status === 'choosing') shownRoute = route.kind; return {
+    flag, flagKnown, supported: flagKnown && route.kind !== 'none', ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
+    // F493: present only on a device without tab sharing, once the flag is known; on desktop Chromium the view is
+    // exactly what it was. route: 'element' | 'microphone' | null (not offered); external: the channel plays in its
+    // own window.
+    // capable: this device could use a phone route at all (a microphone API or a readable <video>), whatever the
+    // remote switches say.
+    ...(flagKnown && !isSupportedHere ? { capture: { route: ROUTE_NAME[route.kind] ?? null, lastCapture, external: video.external, capable: micHere || Boolean(readableElement()) } } : {}),
+    // F491: the diagnostic line, only with the ?fcmedia=1 switch on and while a phone-route capture runs.
+    ...(mediaTestOn && mediaDiag ? { mediaDiag: { ...mediaDiag } } : {}),
   }; };
   const pageElement = () => { try { return getMediaElement?.() ?? null; } catch { return null; } };
   // F491: "Reload stream" or a stream failure replaces or removes the <video> without changing the target. A session
@@ -138,26 +163,36 @@ export function createFactCheckController({
     captureElement = null;
     void session.stop(STREAM_RELOADED);
   }
-  // F491: the page's <video> when this browser can read it, else null. Only testRoute() uses it.
+  // F491: the page's <video> when this browser can read it, else null. Only captureRoute() uses it.
   function readableElement() {
     if (typeof getMediaElement !== 'function') return null;
     let el = null;
     try { el = getMediaElement() ?? null; } catch { el = null; }
     try { return el && elementSupported(el) ? el : null; } catch { return null; }
   }
-  // F492: the one switch check. Returns null without the switch, so every decision is today's (tab sharing where it
-  // is supported, else not supported). With it: the page's readable <video> (F491), else, where tab sharing is not
-  // supported and the microphone is, the microphone, on any channel or pasted video.
-  function testRoute() {
-    if (!mediaTestOn) return null;
-    const element = readableElement();
-    if (element) return { kind: 'element', element };
-    if (!isSupportedHere && micHere) return { kind: 'microphone' };
-    return null;
+  // F493: the remote off switches (the flag's phoneCapture; absent means on) for this platform.
+  function phoneAllows() {
+    const pc = flag.phoneCapture || {};
+    const on = pc.enabled !== false
+      && !(platformHere === 'ios' && pc.ios === false)
+      && !(platformHere === 'android' && pc.android === false);
+    return { element: on && pc.element !== false, microphone: on && pc.microphone !== false };
   }
-  // F492: the screen wake lock of a test-route session (microphone or element): asked for when the session starts,
+  // F493: the one function that decides the capture route. Where tab sharing is supported (desktop Chromium) it is
+  // tab sharing on every channel, HLS included, exactly as before. Elsewhere: the page's readable <video> (an HLS
+  // channel), else the microphone where its API exists (not for a channel playing in its own window, which the
+  // microphone cannot be relied on to hear), else none. Each phone route can be switched off remotely.
+  function captureRoute() {
+    if (isSupportedHere) return { kind: 'display' };
+    const allows = phoneAllows();
+    const element = allows.element ? readableElement() : null;
+    if (element) return { kind: 'element', element };
+    if (allows.microphone && micHere && !video.external) return { kind: 'microphone' };
+    return { kind: 'none' };
+  }
+  // F492: the screen wake lock of a phone-route session (microphone or element): asked for when the session starts,
   // asked again when the page comes back into view (the browser lets it go when the page is hidden), let go when the
-  // session is over. A refusal or a missing API is ignored. Never used without the switch.
+  // session is over. A refusal or a missing API is ignored. Never used for tab sharing.
   function holdScreen() {
     const nav = wakeEnv?.navigator;
     const doc = wakeEnv?.document;
@@ -188,32 +223,54 @@ export function createFactCheckController({
     try { wakeEnv?.document?.removeEventListener?.('visibilitychange', w.onVisible); } catch { /* gone */ }
     try { Promise.resolve(w.sentinel?.release?.()).catch(() => {}); } catch { /* already released */ }
   }
+  // F493: the session's one factcheck_capture event. Never throws; sent once per session.
+  function sendReport(outcome) {
+    if (!report || report.sent) return;
+    report.sent = true;
+    try { track(CAPTURE_EVENT, { route: report.route, platform: platformHere, outcome }); } catch { /* analytics never blocks */ }
+  }
+  function outcomeOf(state) {
+    if (state.status === 'error') {
+      const e = state.error;
+      return e?.source === 'capture' && REFUSED.has(e.reason) ? 'refused' : 'error';
+    }
+    if (state.endReason === 'stream_reloaded') return 'reloaded';
+    if (state.endReason === 'browser') return 'interrupted';
+    if (state.endReason === 'no_speech') return 'no_speech';
+    return report?.audible ? 'ok' : 'silent';
+  }
   // F491: the session's pieces pass through unchanged; the diagnostic only counts them and keeps the last peak.
   // "Silent" is the last three pieces all below 0.001. F492: the microphone route uses the same diagnostic
-  // (element null, `microphone: true` passed to the capture).
+  // (element null, `microphone: true` passed to the capture). F493: the counts are kept on every phone-route
+  // session (the no-speech stop and the field evidence use them); the view and the console get them only with
+  // the ?fcmedia=1 switch.
   async function captureWithDiag(opts, element) {
     const diag = { path: null, sampleRate: null, pieces: 0, peak: null, silent: false };
     const recent = [];
     mediaDiag = diag;
     captureElement = element;
+    report = { route: element ? 'element' : 'microphone', audible: false, sent: false };
+    const own = report;
     holdScreen();
     const onPiece = (piece) => {
       const peak = typeof piece?.peak === 'number' ? piece.peak : null;
       diag.pieces += 1;
       diag.peak = peak;
+      if (piece?.silent !== true) own.audible = true;
       recent.push(peak ?? 0);
       if (recent.length > 3) recent.shift();
       diag.silent = recent.length === 3 && recent.every((p) => p < 0.001);
-      console.info(element ? 'F491 fact-check audio' : 'F492 fact-check audio', { path: diag.path, sampleRate: diag.sampleRate, pieces: diag.pieces, peak: peak === null ? null : Math.round(peak * 100) / 100, ...(diag.settings ? { settings: diag.settings } : {}) });
+      if (mediaTestOn) console.info(element ? 'F491 fact-check audio' : 'F492 fact-check audio', { path: diag.path, sampleRate: diag.sampleRate, pieces: diag.pieces, peak: peak === null ? null : Math.round(peak * 100) / 100, ...(diag.settings ? { settings: diag.settings } : {}) });
       opts.onPiece(piece);
       if (element && captureElement === element) stopIfElementReplaced(); // backstop: no render may have reported the change
-      if (mediaDiag === diag) emit();
+      if (mediaTestOn && mediaDiag === diag) emit();
     };
     let handle;
     try {
       handle = await startCapture(element ? { ...opts, onPiece, element } : { ...opts, onPiece, microphone: true });
     } catch (error) {
       releaseScreen();
+      if (report === own) sendReport(REFUSED.has(error?.reason) ? 'refused' : 'error');
       throw error;
     }
     diag.path = handle?.path ?? null;
@@ -265,8 +322,14 @@ export function createFactCheckController({
     if (state.status === 'idle' || (state.status === 'sharing' && !ACTIVE.has(prev.status))) clearRechecks();
     if (state.status === 'sharing' && !ACTIVE.has(prev.status)) recheckNotices = [];
     if (state.status === 'idle') mediaDiag = null;
-    if (!ACTIVE.has(state.status)) { captureElement = null; releaseScreen(); speech = null; }
+    // F493: the session's event, once, when it is over (a cancel while the browser's prompt is open is a refusal).
+    if (report && !report.sent) {
+      if (FINISHED.has(state.status)) sendReport(outcomeOf(state));
+      else if (state.status === 'idle' && ACTIVE.has(prev.status)) sendReport('refused');
+    }
+    if (!ACTIVE.has(state.status)) { captureElement = null; releaseScreen(); speech = null; soundWatch = null; }
     watchSpeech(state);
+    watchSound(state);
     if (state.status === 'running' || state.status === 'ending') captureFailures = 0;
     else if (state.status === 'error' && prev.status !== 'error') {
       const e = state.error;
@@ -280,7 +343,8 @@ export function createFactCheckController({
     // The charge is settled on the server; the header balance catches up once. A start that got no
     // answer may have created a session, so it asks too.
     const finishedNow = FINISHED.has(state.status) && !FINISHED.has(prev.status);
-    if (finishedNow && (state.sessionId || (state.error?.source === 'start' && state.error.status === 0))) {
+    // F493: capture_unrecorded means the server settled the session it had started, so a charge may exist.
+    if (finishedNow && (state.sessionId || (state.error?.source === 'start' && (state.error.status === 0 || state.error.reason === 'capture_unrecorded')))) {
       Promise.resolve(credits.refresh()).catch(() => {});
     }
     emit();
@@ -313,6 +377,18 @@ export function createFactCheckController({
     }
   }
 
+  // F493: on a phone route, no piece at all within NO_SOUND_MS of the session running ends it through the ordinary
+  // stop. Checked on every session update (the session publishes once a second while running).
+  function watchSound(state) {
+    if (state.status !== 'running' || !session || !report || (lastCapture !== 'microphone' && lastCapture !== 'element')) return;
+    const at = now();
+    if (!soundWatch) { soundWatch = { since: at, fired: false }; return; }
+    if (!soundWatch.fired && (mediaDiag?.pieces ?? 0) === 0 && at - soundWatch.since >= NO_SOUND_MS) {
+      soundWatch.fired = true;
+      void session.stop(NO_SOUND);
+    }
+  }
+
   function ensureSession() {
     if (!session) {
       session = createSession({
@@ -322,17 +398,24 @@ export function createFactCheckController({
         // F426: a channel playing in its own YouTube window is captured from another tab. Read when the capture
         // starts; the normal call is unchanged.
         ...(startCapture ? { capture: (opts) => {
-          // F491: with the switch on, a direct-stream channel is read from the page's own <video>.
           mediaDiag = null;
           captureElement = null;
-          // F492: otherwise, on a device without tab sharing, through the microphone. A refused or silent element
-          // capture never falls back to it: the route is chosen here, once per start.
-          const route = testRoute();
-          lastCapture = route?.kind ?? 'display';
+          report = null;
+          // F493: the route is chosen here, once per start, by captureRoute(). A refused or silent element capture
+          // never falls back to the microphone.
+          let route = captureRoute();
+          // F493: the route must be the one the start screen showed when Start was pressed (its notice, its lengths);
+          // if it has changed since (the stream's <video> dropped, say), nothing is captured and nothing started.
+          const confirmed = confirmedRoute;
+          confirmedRoute = null;
+          if (confirmed && route.kind !== confirmed) route = { kind: 'none' };
+          lastCapture = route.kind;
           // F492: the wording on screen (waiting for the prompt, errors, the end) follows the capture taken now.
-          if (route) emit();
-          if (route?.kind === 'element') return captureWithDiag(opts, route.element);
-          if (route?.kind === 'microphone') return captureWithDiag(opts, null);
+          if (route.kind !== 'display') emit();
+          if (route.kind === 'element') return captureWithDiag(opts, route.element);
+          if (route.kind === 'microphone') return captureWithDiag(opts, null);
+          // F493: switched off (or nothing this device can hear): no capture, so no start call and nothing held.
+          if (route.kind === 'none') return Promise.reject(new CaptureError('unsupported'));
           return startCapture(video.external ? { ...opts, external: true } : opts);
         } } : {}),
       });
@@ -349,6 +432,7 @@ export function createFactCheckController({
     isSupportedHere = Boolean(supported());
     try { mediaTestOn = mediaTest() === true; } catch { mediaTestOn = false; }
     try { micHere = microphoneSupported() === true; } catch { micHere = false; }
+    try { platformHere = platform() || 'desktop'; } catch { platformHere = 'desktop'; }
     flagKnown = true;
     if (flag.available && !unsubscribe) unsubscribe = credits.subscribe(emit);
     emit();
@@ -394,7 +478,8 @@ export function createFactCheckController({
     try { fresh = await readFlag({ fresh: true }); } catch { return; }
     if (id !== chooseId || sessionState.status !== 'choosing') return;
     flag = fresh?.available === true ? fresh : { ...OFF, userId: fresh?.userId ?? flag.userId };
-    if (!flag.available) session.cancelChoice();
+    // F493: a phone route switched off since the screen opened closes it too.
+    if (!flag.available || captureRoute().kind === 'none') session.cancelChoice();
     else if (flag.sharing && !shared) void loadShared();
     else if (!flag.sharing && shared) { resetShared(); }
     emit();
@@ -409,7 +494,13 @@ export function createFactCheckController({
     if (token !== undefined && token !== startId) return;
     // F492: "Until I stop" is never started on the microphone route (room noise is never silent, so nothing would end
     // it but the three-hour ceiling). The picker does not offer it; this refuses it even if asked: no start, no hold.
-    if (minutes === null && testRoute()?.kind === 'microphone') return;
+    const now_ = captureRoute().kind;
+    // F493: the route the start screen showed is the one the user agreed to; the capture is held to it.
+    const route = sessionState.status === 'choosing' && shownRoute ? shownRoute : now_;
+    if (minutes === null && (route === 'microphone' || now_ === 'microphone')) return;
+    // F493: nothing offered here (a remote off switch, or a channel this device cannot hear): no start, no hold.
+    if (route === 'none') return;
+    confirmedRoute = route;
     chooseId++;
     startedFor = reanalysis?.stretchId ?? null;
     const expectedCreditsPerMinute = typeof expected === 'number' ? expected : flag.creditsPerMinute;
@@ -787,10 +878,11 @@ export function createFactCheckController({
 
   function retry() { session?.reset(); void choose(); }
 
-  // F491: the page's <video> appeared or went away; support is read again. Nothing happens without the switch.
-  // The page calls it after every render; it acts only when the element really changed.
+  // F491: the page's <video> appeared or went away; support is read again. F493: only where tab sharing is not
+  // supported (on desktop Chromium it changes nothing). The page calls it after every render; it acts only when the
+  // element really changed.
   function mediaChanged() {
-    if (!mediaTestOn) return;
+    if (!flagKnown || isSupportedHere) return;
     const el = pageElement();
     if (el === seenElement) return;
     seenElement = el;
