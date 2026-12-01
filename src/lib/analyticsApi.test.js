@@ -544,3 +544,113 @@ describe('GET /api/analytics/realtime and /insights', () => {
     expect(response.status).toBe(404);
   });
 });
+
+// F496: how fact-check sessions ended. The database function is stubbed.
+describe('GET /api/analytics/factcheck-sessions', () => {
+  const FC = {
+    period: '7d', from: '2026-11-25T00:00:00Z', to: '2026-12-02T00:00:00Z',
+    totals: { sessions: 3, minutes: 7, claims: 4, users: 2 },
+    groups: [{ platform: 'ios', route: 'microphone', end: 'no_speech', sessions: 2, minutes: 0, claims: 0, no_claims: 2 }],
+    recent: [{ started_at: '2026-12-01T10:00:00Z', ended_at: '2026-12-01T10:01:00Z', seconds: 60, channel_id: 'UC1', video_kind: 'live', route: 'microphone', platform: 'ios', end: 'no_speech', status: 'ended', minutes_used: 0, claims: 0 }],
+  };
+  const PATH = '/api/analytics/factcheck-sessions';
+  const adminCaller = () => fakeCaller({ admin: true });
+  const get = (path, authorization = 'Bearer admin-token') => request('GET', path, { authorization });
+  function fcAdmin({ result = { data: FC, error: null }, throwing = false } = {}) {
+    const admin = fakeAdmin();
+    admin.rpc = vi.fn(async () => {
+      if (throwing) throw new Error('network down');
+      return result;
+    });
+    return admin;
+  }
+
+  it('answers 401 without a bearer and never reads', async () => {
+    const admin = fcAdmin();
+    const { deps } = setup({ admin });
+    const response = await invoke(request('GET', `${PATH}?period=7d`), deps);
+    expect(response.status).toBe(401);
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it('answers 403 for a signed-in non-admin and never reads', async () => {
+    const admin = fcAdmin();
+    const { deps } = setup({ admin, caller: fakeCaller({ admin: false }) });
+    const response = await invoke(get(`${PATH}?period=7d`, 'Bearer user-token'), deps);
+    expect(response.status).toBe(403);
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it('checks the admin before the period', async () => {
+    const { deps } = setup({ admin: fcAdmin() });
+    expect((await invoke(request('GET', `${PATH}?period=bad`), deps)).status).toBe(401);
+  });
+
+  it('F496: the admin check runs before the database function is called', async () => {
+    const order = [];
+    const admin = fcAdmin();
+    admin.rpc = vi.fn(async () => { order.push('rpc'); return { data: FC, error: null }; });
+    const caller = adminCaller();
+    const rpc = caller.rpc;
+    caller.rpc = vi.fn(async (...a) => { order.push('admin-check'); return rpc(...a); });
+    const { deps } = setup({ admin, caller });
+    await invoke(get(`${PATH}?period=7d`), deps);
+    expect(order[0]).toBe('admin-check');
+    expect(order).toContain('rpc');
+  });
+
+  it.each([['missing', ''], ['empty', '?period='], ['unknown', '?period=90d'], ['upper case', '?period=TODAY'], ['injected', '?period=7d%27%3Bdrop']])(
+    'answers 400 for a %s period and never reads',
+    async (_label, query) => {
+      const admin = fcAdmin();
+      const { deps } = setup({ admin, caller: adminCaller() });
+      const response = await invoke(get(`${PATH}${query}`), deps);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ ok: false, error: 'Invalid period' });
+      expect(admin.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it('answers 503 with a fixed message when the function fails, throws or returns no object', async () => {
+    const cases = [
+      fcAdmin({ result: { data: null, error: { code: 'XX000', message: 'secret provider detail' } } }),
+      fcAdmin({ throwing: true }),
+      fcAdmin({ result: { data: null, error: null } }),
+    ];
+    for (const admin of cases) {
+      const { deps } = setup({ admin, caller: adminCaller() });
+      const response = await invoke(get(`${PATH}?period=7d`), deps);
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({ ok: false, error: 'Analytics storage unavailable' });
+      expect(JSON.stringify(response.body)).not.toContain('secret provider detail');
+    }
+  });
+
+  it.each(['today', '7d', '30d'])('returns the function JSON unchanged next to ok for %s', async (period) => {
+    const admin = fcAdmin();
+    const { deps } = setup({ admin, caller: adminCaller() });
+    const response = await invoke(get(`${PATH}?period=${period}`), deps);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ ok: true, ...FC });
+    expect(admin.rpc.mock.calls).toEqual([['admin_factcheck_sessions', { p_period: period }]]);
+  });
+
+  it('a function result can never overwrite ok', async () => {
+    const admin = fcAdmin({ result: { data: { ok: false, totals: {} }, error: null } });
+    const { deps } = setup({ admin, caller: adminCaller() });
+    const response = await invoke(get(`${PATH}?period=7d`), deps);
+    expect(response.body).toEqual({ ok: true, totals: {} });
+  });
+
+  it('sends no-store', async () => {
+    const { deps } = setup({ admin: fcAdmin(), caller: adminCaller() });
+    const res = { setHeader: vi.fn(), end: vi.fn() };
+    await handleAnalyticsApi(get(`${PATH}?period=7d`), res, vi.fn(), deps);
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+  });
+
+  it('answers 404 to a POST', async () => {
+    const { deps } = setup({ admin: fcAdmin(), caller: adminCaller() });
+    expect((await invoke(request('POST', PATH, { authorization: 'Bearer admin-token' }), deps)).status).toBe(404);
+  });
+});

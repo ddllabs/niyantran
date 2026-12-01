@@ -138,7 +138,7 @@ describe('nothing is charged or started before the user confirms', () => {
     t.controller.reanalyze('s1');
     await t.controller.start({ videoId: 'vid1', startPositionS: 131 }, 10, 500);
     expect(t.session.start).toHaveBeenCalledTimes(1);
-    expect(t.session.start).toHaveBeenCalledWith({ videoId: 'vid1', startPositionS: 131, minutes: 10, expectedCreditsPerMinute: 500 });
+    expect(t.session.start).toHaveBeenCalledWith({ videoId: 'vid1', startPositionS: 131, minutes: 10, expectedCreditsPerMinute: 500, platform: 'desktop' });
   });
 });
 

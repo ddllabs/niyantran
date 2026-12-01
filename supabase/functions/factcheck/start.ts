@@ -1,5 +1,6 @@
 import { log } from '../_shared/logging.ts';
 import { ApiError, sqlError } from './apiError.ts';
+import { settleWithDetail } from './stop.ts';
 import type { Ctx } from './types.ts';
 import { badRequest, isObject, type Obj, position } from './validate.ts';
 
@@ -8,6 +9,9 @@ const CHANNEL_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 /** F493: how the browser hears the audio (the table CHECK lists the same three). Absent: unknown, stored as NULL. */
 type Capture = 'tab' | 'element' | 'microphone';
 const CAPTURE_ROUTES: readonly unknown[] = ['tab', 'element', 'microphone'];
+/** F496: the client platform (the table CHECK lists the same three). Absent: derived from the request headers. */
+type Platform = 'ios' | 'android' | 'desktop';
+const PLATFORMS: readonly unknown[] = ['ios', 'android', 'desktop'];
 /** The session lengths, in minutes, that a user may buy (the same list as the SQL function and the table CHECK). */
 const SESSION_MINUTES: readonly number[] = [1, 2, 5, 10, 15, 20, 30];
 const BAD_MINUTES = 'minutes must be 1, 2, 5, 10, 15, 20 or 30.';
@@ -105,6 +109,48 @@ function fromPhone(req: Request): boolean {
   return req.headers.get('sec-ch-ua-mobile')?.trim() === '?1' || MOBILE_UA.test(req.headers.get('user-agent') ?? '');
 }
 
+/**
+ * F496: the platform the request headers name. ios when the Sec-CH-UA-Platform client hint says iOS or the User-Agent names
+ * an iPhone, iPad or iPod; android when the hint says Android, the User-Agent names Android, or Sec-CH-UA-Mobile is ?1
+ * with no system named (only Chromium sends client hints, and a Chromium phone is an Android one); otherwise desktop.
+ * Best effort: the headers are the client's own.
+ */
+function headerPlatform(req: Request): Platform {
+  const hint = (req.headers.get('sec-ch-ua-platform') ?? '').replace(/"/g, '').trim().toLowerCase();
+  const ua = req.headers.get('user-agent') ?? '';
+  if (hint === 'ios' || /iPhone|iPad|iPod/.test(ua)) return 'ios';
+  if (hint === 'android' || /Android/.test(ua) || req.headers.get('sec-ch-ua-mobile')?.trim() === '?1') {
+    return 'android';
+  }
+  return 'desktop';
+}
+
+/**
+ * F496: the platform to record. A phone in the headers wins over the field (a phone cannot be a desktop); when the headers
+ * say desktop the field wins (an iPad asking for the desktop site sends a Mac User-Agent); with no field, the headers.
+ */
+function clientPlatform(req: Request, stated: Platform | undefined): Platform {
+  const fromHeaders = headerPlatform(req);
+  return fromHeaders === 'desktop' && stated !== undefined ? stated : fromHeaders;
+}
+
+/** F496: records the platform on the session just started. Tried once; a failure is logged and never fails the start. */
+async function setPlatform(ctx: Ctx, sessionId: string, platform: Platform): Promise<void> {
+  let code: unknown = null;
+  try {
+    const { data, error } = await ctx.deps.rpc('factcheck_set_platform', {
+      p_session_id: sessionId,
+      p_user_id: ctx.userId,
+      p_platform: platform,
+    });
+    if (!error && isObject(data) && data.ok === true && data.client_platform === platform) return;
+    code = error?.code ?? null;
+  } catch {
+    code = 'exception';
+  }
+  log('factcheck.platform_failed', { session_id: sessionId, platform, code });
+}
+
 /** F493: records the route on the session just started. True only when the database confirms that exact route. */
 async function setCaptureOnce(ctx: Ctx, sessionId: string, capture: Capture): Promise<boolean> {
   try {
@@ -131,7 +177,8 @@ async function setCapture(ctx: Ctx, sessionId: string, capture: Capture): Promis
  */
 async function settleUnlabelled(ctx: Ctx, sessionId: string): Promise<Obj> {
   try {
-    const { data, error } = await ctx.deps.rpc('factcheck_settle', { p_user: ctx.userId, p_session: sessionId });
+    // F496: settled as a stop whose end detail is 'unrecorded' (the old settle if factcheck_stop is missing).
+    const { data, error } = await settleWithDetail(ctx, sessionId, 'unrecorded');
     // The stop answer's fields, so the browser can show what was charged.
     if (
       !error && isObject(data) && data.ok === true && typeof data.minutes_used === 'number' &&
@@ -152,7 +199,7 @@ async function settleUnlabelled(ctx: Ctx, sessionId: string): Promise<Obj> {
 
 /** Starts a block: validates, asks the SQL function (which holds the credits), returns the session. */
 export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
-  const { video_id, channel_id, video_kind, minutes, open_ended, capture } = body;
+  const { video_id, channel_id, video_kind, minutes, open_ended, capture, platform } = body;
   if (typeof video_id !== 'string' || !VIDEO_ID.test(video_id)) throw badRequest('video_id is not valid.');
   if (typeof channel_id !== 'string' || !CHANNEL_ID.test(channel_id)) throw badRequest('channel_id is not valid.');
   if (video_kind !== 'live' && video_kind !== 'recorded') throw badRequest('video_kind must be live or recorded.');
@@ -176,6 +223,10 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
   // F493: absent is unknown (pages opened before the route was sent); null or any other value is a bad request.
   if (capture !== undefined && !CAPTURE_ROUTES.includes(capture)) {
     throw badRequest('capture must be tab, element or microphone.');
+  }
+  // F496: absent is derived from the headers; null or any other value is a bad request.
+  if (platform !== undefined && !PLATFORMS.includes(platform)) {
+    throw badRequest('platform must be ios, android or desktop.');
   }
   // F493: tab sharing does not exist on phones, so a tab route (or none) from a phone cannot be true. It is stored as
   // unknown and that start is never shared. A best-effort reduction: the headers are the client's own.
@@ -223,6 +274,8 @@ export async function startAction(ctx: Ctx, body: Obj): Promise<Obj> {
       if (!Number.isInteger(data[k])) throw new Error('unexpected factcheck_start answer');
       answer[k] = data[k];
     }
+    // F496: the platform first, so a session settled below for an unrecorded route still says where it ran.
+    await setPlatform(ctx, session_id, clientPlatform(ctx.req, platform as Platform | undefined));
     // F493: the route is recorded before the sharing step, so a session is never shared before its route is known.
     answer.capture_route = null;
     if (route !== undefined) {

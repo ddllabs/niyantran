@@ -1393,3 +1393,6 @@ a.adm-btn {
 .adm-ins-text { display: inline-block; max-width: 320px; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
 .adm-ins-open { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 16px; }
 .adm-ins-range { margin: 0; font-family: var(--adm-mono); }
+
+/* F496: Insights, Fact-check sub-tab. */
+.adm-fc-flag { height: 18px; padding: 0 7px; margin-left: 4px; font-size: 9px; vertical-align: middle; }

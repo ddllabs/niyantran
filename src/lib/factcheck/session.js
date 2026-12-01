@@ -77,6 +77,23 @@ const WIRE_END_REASONS = {
 };
 export const wireEndReason = reason => (Object.hasOwn(WIRE_END_REASONS, reason) ? WIRE_END_REASONS[reason] : 'other');
 
+// F496: the stop request's end_detail, sent next to the unchanged end_reason: how the session ended, in the server's
+// closed set. Closing Live TV and changing the channel are the user's doing. 'page_closed' is never sent: the page
+// sends no stop when it is closed or unloaded. A 409 ending, the feature switched off and a start at another price are
+// 'error'.
+export const END_DETAILS = Object.freeze(['user', 'time_up', 'no_speech', 'no_sound', 'silence', 'interrupted', 'stream_reloaded', 'credits', 'page_closed', 'error']);
+const WIRE_END_DETAILS = {
+  user: 'user', modal_close: 'user', channel_change: 'user', browser: 'interrupted', time: 'time_up', silent: 'silence',
+  no_speech: 'no_speech', no_sound: 'no_sound', not_heard: 'no_sound', stream_reloaded: 'stream_reloaded',
+};
+// creditsShort: an open-ended session whose last extension was refused for want of credits, so its block ran out.
+export const wireEndDetail = (reason, { creditsShort = false } = {}) => {
+  if (reason === 'time' && creditsShort) return 'credits';
+  return Object.hasOwn(WIRE_END_DETAILS, reason) ? WIRE_END_DETAILS[reason] : 'error';
+};
+// F496: the start request's platform, only one of these.
+const PLATFORMS = new Set(['ios', 'android', 'desktop']);
+
 export function createFactCheckSession({
   client = createFactCheckClient(),
   transcriber = createTranscriber(client),
@@ -117,10 +134,10 @@ export function createFactCheckSession({
   }
   function stop(reason = 'user') { return run ? run.stop(reason) : Promise.resolve(); }
   /** Stops a session left active on the server (for example after 409 already_active). */
-  function stopOrphan(sessionId) { return client.stop({ session_id: sessionId, end_reason: wireEndReason('user') }); }
+  function stopOrphan(sessionId) { return client.stop({ session_id: sessionId, end_reason: wireEndReason('user'), end_detail: wireEndDetail('user') }); }
 
   function createRun(params) {
-    const { videoId, channelId, videoKind, startPositionS = null, minutes, seed = {}, expectedCreditsPerMinute } = params;
+    const { videoId, channelId, videoKind, startPositionS = null, minutes, seed = {}, expectedCreditsPerMinute, platform = null } = params;
     let status = 'sharing';
     let sessionId = null;
     let creditsPerMinute = null;
@@ -592,7 +609,10 @@ export function createFactCheckSession({
         if (drain) await drainWork();
         let stopFailure = null;
         try {
-          final = await retrying(signal => client.stop({ session_id: sessionId, end_reason: wireEndReason(reason), signal }), { critical: true });
+          // F496: end_detail is read once, before the call. 'credits' only when the last extension answer was a refusal
+          // for credits; the three-hour ceiling is time_up even with the low-credits notice still on.
+          const end_detail = wireEndDetail(reason, { creditsShort: openEnded && extend === 'insufficient' });
+          final = await retrying(signal => client.stop({ session_id: sessionId, end_reason: wireEndReason(reason), end_detail, signal }), { critical: true });
         } catch (e) {
           if (e?.status !== 409) stopFailure = describe('stop', e);
         }
@@ -659,7 +679,10 @@ export function createFactCheckSession({
           ...(openEnded ? { open_ended: true } : { minutes }),
           expected_credits_per_minute: expectedCreditsPerMinute,
           // F493: the route the capture actually took; the server labels a microphone session and never shares it.
-          capture: captureRoute(cap), signal,
+          capture: captureRoute(cap),
+          // F496: the platform the page detected, so the server can store it on the session row.
+          ...(PLATFORMS.has(platform) ? { platform } : {}),
+          signal,
         }), LIMITS.startTimeoutMs);
       } catch (e) {
         captureEnded = true;

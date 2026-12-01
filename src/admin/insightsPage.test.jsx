@@ -729,3 +729,147 @@ describe('component: the Google sub-tabs (F490)', () => {
     expect(plain(renderToStaticMarkup(render()))).toContain('Loading…');
   });
 });
+
+// F496: the Fact-check sub-tab.
+describe('F496: the Fact-check sub-tab', () => {
+  const FC = {
+    ok: true, period: '7d', from: '2026-11-25T00:00:00Z', to: '2026-12-02T00:00:00Z',
+    totals: { sessions: 5, minutes: 11, claims: 7, users: 3 },
+    groups: [
+      { platform: 'ios', route: 'microphone', end: 'no_speech', sessions: 3, minutes: 0, claims: 0, no_claims: 3 },
+      { platform: 'desktop', route: 'tab', end: 'user', sessions: 2, minutes: 11, claims: 7, no_claims: 0 },
+    ],
+    recent: [
+      { started_at: '2026-12-01T20:00:00Z', ended_at: '2026-12-01T20:02:00Z', seconds: 120, channel_id: 'UCabc', video_kind: 'live', route: 'tab', platform: 'desktop', end: 'user', status: 'ended', minutes_used: 2, claims: 4 },
+    ],
+  };
+  const EMPTY_FC = { ok: true, period: '7d', totals: { sessions: 0, minutes: 0, claims: 0, users: 0 }, groups: [], recent: [] };
+  const fcReply = (url, body = FC) => reply({ ...body, period: new URL(url, 'http://x').searchParams.get('period') });
+  const withFc = (body) => fetchMock.mockImplementation((url) => (url.includes('factcheck-sessions') ? fcReply(url, body) : reply(url.includes('realtime') ? REALTIME : INSIGHTS)));
+  const tree = () => expand(InsightsView(render().props));
+  const open = async () => { render().props.onTab('factcheck'); render(); await flush(); render(); };
+
+  it('has a fourth sub-tab after Search', () => {
+    const labels = nodes(expand(InsightsView(view())), (n) => n.type === 'button' && n.props['aria-pressed'] !== undefined && n.props.className?.includes('adm-chip')).map((n) => text(n).trim());
+    expect(labels).toEqual(['Platform', 'Google Analytics', 'Search', 'Fact-check']);
+  });
+
+  it('F496: reads nothing until the sub-tab is opened, then reads 7 days once', async () => {
+    withFc();
+    render();
+    await flush();
+    await flush(30000);
+    expect(callsTo('factcheck-sessions')).toBe(0);
+    await open();
+    expect(callsTo('factcheck-sessions')).toBe(1);
+    expect(fetchMock.mock.calls.map(([u]) => u)).toContain('/api/analytics/factcheck-sessions?period=7d');
+    render().props.onTab('platform');
+    render();
+    await open();
+    expect(callsTo('factcheck-sessions')).toBe(1);
+  });
+
+  it('shows the KPI row, both tables and the failed tag as text', async () => {
+    withFc();
+    render();
+    await flush();
+    await open();
+    const html = renderToStaticMarkup(render());
+    const t = plain(html);
+    expect(t).toContain('Sessions 5');
+    expect(t).toContain('Minutes charged 11');
+    expect(t).toContain('Claims 7');
+    expect(t).toContain('Users 3');
+    expect(t).toContain('By device and route');
+    expect(t).toContain('Device Route How it ended Sessions Minutes Claims Sessions with no claims');
+    expect(t).toContain('iPhone Microphone No speech for 90 seconds Failed 3 0 0 3');
+    expect(t).toContain('Computer Tab sharing Stopped by the user 2 11 7 0');
+    expect(t).toContain('Recent sessions');
+    expect(t).toContain('02 Dec, 01:30');
+    expect(t).toContain('UCabc Live Computer Tab sharing Stopped by the user 120 2 4');
+    expect(html.match(/adm-fc-flag/g)).toHaveLength(1);
+    expect(html).toContain('adm-ins-wrap');
+  });
+
+  it('shows the empty sentence', async () => {
+    withFc(EMPTY_FC);
+    render();
+    await flush();
+    await open();
+    expect(plain(renderToStaticMarkup(render()))).toContain('No fact-check sessions in this period yet.');
+  });
+
+  it('shows Loading… before the answer', () => {
+    expect(plain(markup({ tab: 'factcheck' }))).toContain('Loading…');
+  });
+
+  it('shows one fixed sentence on failure and Try again reads the same period again', async () => {
+    fetchMock.mockImplementation((url) => (url.includes('factcheck-sessions') ? Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ ok: false, error: 'provider detail' }) }) : reply(url.includes('realtime') ? REALTIME : INSIGHTS)));
+    render();
+    await flush();
+    await open();
+    const failed = renderToStaticMarkup(render());
+    expect(plain(failed)).toContain(LOAD_ERROR);
+    expect(failed).not.toContain('provider detail');
+    withFc();
+    button(tree(), 'Try again').props.onClick();
+    await flush();
+    expect(plain(renderToStaticMarkup(render()))).toContain('Sessions 5');
+    expect(callsTo('factcheck-sessions')).toBe(2);
+  });
+
+  it('reads again on its own period change and ignores a slow answer for an earlier period', async () => {
+    let releaseSlow;
+    fetchMock.mockImplementation((url) => {
+      if (!url.includes('factcheck-sessions')) return reply(url.includes('realtime') ? REALTIME : INSIGHTS);
+      const period = new URL(url, 'http://x').searchParams.get('period');
+      if (period === '30d') return new Promise((r) => { releaseSlow = () => r({ ok: true, status: 200, json: () => Promise.resolve({ ...FC, totals: { ...FC.totals, sessions: 9999 } }) }); });
+      return fcReply(url);
+    });
+    render();
+    await flush();
+    await open();
+    button(tree(), '30 days').props.onClick();
+    await flush();
+    button(tree(), 'Today').props.onClick();
+    await flush();
+    releaseSlow();
+    await flush();
+    const after = tree();
+    expect(button(after, 'Today').props['aria-pressed']).toBe(true);
+    expect(fetchMock.mock.calls.map(([u]) => u)).toContain('/api/analytics/factcheck-sessions?period=today');
+    expect(text(after)).not.toContain('9,999');
+    expect(text(after)).toContain('5');
+  });
+
+  it('nothing is set after unmount', async () => {
+    let release;
+    fetchMock.mockImplementation((url) => {
+      if (url.includes('factcheck-sessions')) return new Promise((r) => { release = () => r({ ok: true, status: 200, json: () => Promise.resolve(FC) }); });
+      return reply(url.includes('realtime') ? REALTIME : INSIGHTS);
+    });
+    render();
+    await flush();
+    await open();
+    const before = h.slots.map((v) => v);
+    unmount();
+    release();
+    await flush();
+    expect(h.slots).toEqual(before);
+  });
+
+  it('renders hostile strings only as text', async () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    withFc({
+      ...FC,
+      groups: [{ platform: evil, route: evil, end: evil, sessions: 1, minutes: 0, claims: 0, no_claims: 1 }],
+      recent: [{ ...FC.recent[0], channel_id: evil, end: evil, video_kind: evil, route: evil, platform: evil }],
+    });
+    render();
+    await flush();
+    await open();
+    const html = renderToStaticMarkup(render());
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+});

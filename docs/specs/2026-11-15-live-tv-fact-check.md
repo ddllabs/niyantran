@@ -546,3 +546,48 @@ depend on the page.
 - Reads. The start answer, the user's own session rows (read directly under row-level security; the column is covered
   by the existing SELECT) and the administrator's report rows (`factcheck_reports_admin`) carry `capture_route`.
 - Release. Migration `20261202090000_factcheck_capture_route.sql` first, then the Edge function, then the browser.
+
+## Session record (F496)
+
+Added 2026-12-02. Fact-check went public on phones on 2026-12-01 (F494, F495), and nobody could see, per platform and
+capture route, how sessions end: the session row stored neither the platform nor a precise end reason (the stop's
+`end_reason` is only logged). Each session now records both, and one administrator read summarises them.
+
+- Start. The `start` request takes an optional `platform`: `'ios'`, `'android'` or `'desktop'`. Any other value, `null`
+  included, is a 400 `bad_request`. Absent, the server derives it from the request headers: `Sec-CH-UA-Platform` iOS or
+  a User-Agent naming iPhone, iPad or iPod is `ios`; `Sec-CH-UA-Platform` Android, a User-Agent naming Android, or
+  `Sec-CH-UA-Mobile: ?1` with no system named is `android`; anything else is `desktop`. When the field and the headers
+  disagree, the headers win when they say `ios` or `android` (a phone cannot be a desktop), otherwise the field (an
+  iPad asking for the desktop site sends a Mac User-Agent). The headers are the client's own, so this is best effort.
+  The start answer does not change.
+- Storage. `factcheck_sessions.client_platform` (text, nullable, CHECK on the three values), set once by
+  `factcheck_set_platform` right after `factcheck_start` and before `factcheck_set_capture`, and never changed. A failure
+  to record it is logged (`factcheck.platform_failed`) and never fails or settles the session. The capture route's call
+  and failure handling are unchanged.
+- Stop. The `stop` request takes an optional `end_detail`: `'user'`, `'time_up'`, `'no_speech'`, `'no_sound'`,
+  `'silence'`, `'interrupted'`, `'stream_reloaded'`, `'credits'`, `'page_closed'` or `'error'`. Any other value is ignored
+  (stored NULL), never a 400. With a known value the Edge function calls `factcheck_stop`, otherwise `factcheck_settle`
+  exactly as before. `end_reason` is still only logged. The stop answer does not change.
+- Fallback. A stop never depends on release order. If `factcheck_stop` is not there (the client's error code is
+  PostgREST's `PGRST202` or Postgres's `42883`; matched on the code, never on message text), the Edge function logs
+  `factcheck.stop_fallback` once and settles the session in the same request through the old
+  `factcheck_settle(user, session)`, answering as a normal stop; the end detail is then unknown. The
+  `capture_unrecorded` settle falls back the same way. Any other error behaves as before.
+- End detail. `factcheck_sessions.end_detail` (text, nullable, CHECK on the ten values plus the server's own `'sweep'`
+  and `'unrecorded'`, and only on a settled session) is written in the same statement that settles the session and never
+  changed afterwards: a repeated stop, a later sweep or a later stop leaves it. `'sweep'`: settled because it was
+  abandoned (the 5-minute job, or the same user's next start). `'unrecorded'`: the `capture_unrecorded` path. A stop
+  from an Edge function or page that sends no end detail stores NULL.
+- Writes. No API role can write either column directly; only the functions above write them.
+- Admin read. `public.admin_factcheck_sessions(p_period text) returns jsonb`, service_role only, period rules of
+  `admin_insights_period_start` (`'today'`, `'7d'`, `'30d'`; anything else is 22023):
+  `{ period, from, to, totals: { sessions, minutes, claims, users }, groups: [ { platform, route, end, sessions,
+  minutes, claims, no_claims } ], recent: [ { started_at, ended_at, seconds, channel_id, video_kind, route, platform,
+  end, status, minutes_used, claims } ] }`. Sessions are those with `started_at` in the period. `platform`, `route` and
+  `end` are the stored values or `'unknown'` (the table stores no other end reason, so `end` is `end_detail` or
+  `'unknown'`; a running session is `'unknown'` with status `active`). `claims` counts original claims (not re-check
+  rows); `no_claims` counts sessions with none; `minutes` sums `minutes_used`. `groups`: by sessions, then platform,
+  route and end, at most 60. `recent`: newest first, at most 50; `seconds` and `minutes_used` are null while running.
+  No user id, email or video id appears in the answer.
+- Release. Migration `20261202120000_factcheck_session_record.sql` first, then the Edge function, then the browser and
+  the admin page.

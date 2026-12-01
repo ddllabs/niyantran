@@ -217,6 +217,29 @@ below for these two read-only routes. Server code: `server/googleInsights.mjs`, 
   - A successful answer is cached in memory for 60 s per route and period; failures are not cached.
 - **Release note:** the four env values are set in Vercel for Production only.
 
+## 5b. Fact-check sessions (F496)
+
+How fact-check sessions end, per device and route, so a failing platform (for example iPhone sessions that heard nothing)
+is visible without a database query.
+
+- **Database:** `admin_factcheck_sessions(p_period text)` returns `{ period, from, to, totals: { sessions, minutes, claims,
+  users }, groups: [ { platform, route, end, sessions, minutes, claims, no_claims } ], recent: [ { started_at, ended_at,
+  seconds, channel_id, video_kind, route, platform, end, status, minutes_used, claims } ] }`. `platform` is `ios`,
+  `android`, `desktop` or `unknown`; `route` is `tab`, `element`, `microphone` or `unknown`; `end` is one of `user`,
+  `time_up`, `no_speech`, `no_sound`, `silence`, `interrupted`, `stream_reloaded`, `credits`, `page_closed`, `error`,
+  `sweep`, `unrecorded`, `unknown`, or an older free-form reason.
+- **API:** `GET /api/analytics/factcheck-sessions?period=today|7d|30d` returns `{ ...data, ok: true }`. Admin check first;
+  a missing or other period answers 400 `Invalid period`; a database error answers 503 `Analytics storage unavailable`
+  (error text is never passed on); `no-store`. `api/router.js` already forwards every `/api/analytics*` path.
+- **Page:** a fourth sub-tab **Fact-check** after Search, read only when first opened, with its own period switch (Today /
+  7 days / 30 days, default 7 days). KPI row (sessions, minutes charged, claims, users); table **By device and route**;
+  table **Recent sessions** (start in India time `DD Mon, HH:mm`). Failed ends (`no_speech`, `no_sound`, `silence`,
+  `interrupted`, `error`, `unrecorded`) carry a "Failed" tag as well as their words. States: "Loading…", "No fact-check
+  sessions in this period yet.", "The figures could not be loaded." with Try again. Every string from the data is rendered
+  as text only.
+- **Helpers (`src/admin/insights.js`):** `loadFactcheckSessions(period)`, `platformLabel`, `routeLabel`, `endLabel`,
+  `isFailedEnd`, `formatIndiaTime`.
+
 ## 6. Acceptance
 
 - **SQL fixture** `supabase/tests/admin_insights.sql` on the disposable database: realtime windows at 4 and 6 minutes and

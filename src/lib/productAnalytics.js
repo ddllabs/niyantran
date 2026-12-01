@@ -64,36 +64,76 @@ function rejected(status) {
 }
 
 // Resolves 'sent' or 'rejected'; throws while the endpoint is unreachable.
-async function postOne(evt) {
+// F496: keepalive lets the request outlive the page; only an event that asks for it carries the key. The queue's own
+// id (qid) is never sent.
+async function postOne(evt, { keepalive = false } = {}) {
+  const { qid: _qid, ...body } = withoutEmail(evt);
   const res = await fetch('/api/analytics/event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(await bearer()) },
-    body: JSON.stringify(withoutEmail(evt)),
+    body: JSON.stringify(body),
+    ...(keepalive ? { keepalive: true } : {}),
   });
   if (res.ok) return 'sent';
   if (rejected(res.status)) return 'rejected';
   throw new Error(`HTTP ${res.status}`);
 }
 
+// F496: queue ids of events this page is about to retry (a flush leaves them alone) and of events a retry in this
+// page has delivered (a flush that read them earlier never writes them back). Only events sent with retryMs have one.
+const retrying = new Set();
+const delivered = new Set();
+let qidCount = 0;
+const newQid = () => `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${++qidCount}`;
+const ownedHere = (evt) => typeof evt?.qid === 'string' && (retrying.has(evt.qid) || delivered.has(evt.qid));
+
 export async function flushAnalyticsQueue() {
   const q = readQueue();
   if (!q.length) return;
   const remain = [];
   for (const evt of q) {
+    if (ownedHere(evt)) {
+      if (retrying.has(evt.qid)) remain.push(evt);
+      continue;
+    }
     try {
       await postOne(evt);
     } catch {
       remain.push(evt);
     }
   }
-  writeQueue(remain);
+  writeQueue(remain.filter((evt) => !(typeof evt.qid === 'string' && delivered.has(evt.qid))));
+}
+
+// F496: the first send threw: the event is queued at once (a page closed during the wait loses nothing), tried once
+// more after retryMs, and its own entry is removed when that try is answered (sent or rejected).
+function queueThenRetry(evt, { keepalive, retryMs }) {
+  const queued = { ...evt, qid: newQid() };
+  retrying.add(queued.qid);
+  writeQueue([...readQueue(), queued]);
+  return new Promise((resolve) => { setTimeout(resolve, retryMs); })
+    .then(() => postOne(queued, { keepalive }))
+    .then(() => {
+      delivered.add(queued.qid);
+      retrying.delete(queued.qid);
+      writeQueue(readQueue().filter((e) => e.qid !== queued.qid));
+      return flushAnalyticsQueue();
+    }, () => {
+      retrying.delete(queued.qid);
+      // A flush that read the queue before this entry was added may have written it away; put it back once.
+      const q = readQueue();
+      if (!q.some((e) => e.qid === queued.qid)) writeQueue([...q, queued]);
+    });
 }
 
 /**
  * @param {string} name  e.g. persona_selected | tour_done | ai_export | desk_open
  * @param {Record<string, unknown>} [props]
+ * @param {{ keepalive?: boolean, retryMs?: number }} [options] F496: keepalive on the request; retryMs: when the first
+ *   send throws (network failure, 5xx, 408, 429), the event is queued at once and tried once more that long after.
+ *   Without options an event is sent exactly as before.
  */
-export function trackProductEvent(name, props = {}) {
+export function trackProductEvent(name, props = {}, { keepalive = false, retryMs = 0 } = {}) {
   const evt = {
     name: String(name || '').slice(0, 120),
     props: props && typeof props === 'object' ? props : {},
@@ -102,7 +142,13 @@ export function trackProductEvent(name, props = {}) {
   };
   if (!evt.name) return;
 
-  postOne(evt)
+  if (retryMs > 0) {
+    postOne(evt, { keepalive })
+      .then(() => flushAnalyticsQueue(), () => queueThenRetry(evt, { keepalive, retryMs }))
+      .catch(() => { /* the queue keeps what was not sent */ });
+    return;
+  }
+  postOne(evt, { keepalive })
     .then(() => flushAnalyticsQueue())
     .catch(() => {
       const q = readQueue();

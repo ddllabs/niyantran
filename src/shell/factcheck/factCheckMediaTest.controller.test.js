@@ -132,9 +132,9 @@ describe('what the panel needs to word things for the stream (F493: without the 
   it('says the element route is offered and which route the last capture used', async () => {
     const t = setup({ device: 'phone', element: hlsVideo() });
     const h = await ensure(t);
-    expect(t.last().capture).toEqual({ route: 'element', lastCapture: null, external: false, capable: true });
+    expect(t.last().capture).toEqual({ route: 'element', lastCapture: null, external: false, capable: true, platform: 'desktop', audible: false });
     await h.capture(OPTS);
-    expect(t.last().capture).toEqual({ route: 'element', lastCapture: 'element', external: false, capable: true });
+    expect(t.last().capture).toEqual({ route: 'element', lastCapture: 'element', external: false, capable: true, platform: 'desktop', audible: false });
   });
   it('desktop Chromium: the view has no capture key, with or without the switch', async () => {
     for (const mediaTest of [false, true]) {

@@ -8,9 +8,10 @@
 // never as a link address. The server's error text is never shown; every failure is one fixed sentence.
 import { useEffect, useRef, useState } from 'react';
 import {
-  DEFAULT_GOOGLE_PERIOD, DEFAULT_PERIOD, DEFAULT_SEARCH_PERIOD, GOOGLE_ANALYTICS_URL, GOOGLE_PERIODS, INSIGHTS_PERIODS,
-  SEARCH_CONSOLE_URL, SEARCH_PERIODS,
-  createInsightsController, createRealtimePoller, ctrPercent, formatPosition, formatReadTime, loadGoogle, loadSearch, stepPercent,
+  DEFAULT_FACTCHECK_PERIOD, DEFAULT_GOOGLE_PERIOD, DEFAULT_PERIOD, DEFAULT_SEARCH_PERIOD, GOOGLE_ANALYTICS_URL, GOOGLE_PERIODS, INSIGHTS_PERIODS,
+  FACTCHECK_PERIODS, SEARCH_CONSOLE_URL, SEARCH_PERIODS,
+  createInsightsController, createRealtimePoller, ctrPercent, endLabel, formatIndiaTime, formatPosition, formatReadTime, isFailedEnd,
+  loadFactcheckSessions, loadGoogle, loadSearch, platformLabel, routeLabel, stepPercent,
 } from './insights.js';
 
 export const LOAD_ERROR = 'The figures could not be loaded.';
@@ -24,6 +25,7 @@ const SUBTABS = [
   { id: 'platform', label: 'Platform' },
   { id: 'analytics', label: 'Google Analytics' },
   { id: 'search', label: 'Search' },
+  { id: 'factcheck', label: 'Fact-check' },
 ];
 
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -484,12 +486,112 @@ function NotConnected({ kind }) {
   );
 }
 
+export const FACTCHECK_EMPTY = 'No fact-check sessions in this period yet.';
+
+// F496: a failed end carries a text tag as well as its words, so it never depends on colour alone.
+function EndCell({ end }) {
+  return (
+    <>
+      <Txt v={endLabel(end)} />
+      {isFailedEnd(end) ? <> <span className="adm-pill inactive adm-fc-flag">Failed</span></> : null}
+    </>
+  );
+}
+
+const kindLabel = (v) => (v === 'live' ? 'Live' : v === 'recorded' ? 'Recorded' : typeof v === 'string' && v ? v : '—');
+
+// F496: how fact-check sessions ended, by device and route. Every string from the data goes through Txt, as text only.
+function FactcheckFigures({ data }) {
+  const totals = data.totals || {};
+  const groups = list(data.groups);
+  const recent = list(data.recent);
+  return (
+    <>
+      <div className="adm-kpis adm-ins-kpis adm-ins-kpis-wide">
+        <article className="adm-kpi"><div className="adm-kpi-label">Sessions</div><strong>{fmt(totals.sessions)}</strong></article>
+        <article className="adm-kpi"><div className="adm-kpi-label">Minutes charged</div><strong>{fmt(totals.minutes)}</strong></article>
+        <article className="adm-kpi"><div className="adm-kpi-label">Claims</div><strong>{fmt(totals.claims)}</strong></article>
+        <article className="adm-kpi"><div className="adm-kpi-label">Users</div><strong>{fmt(totals.users)}</strong></article>
+      </div>
+      <Section title="By device and route">
+        <Table
+          label="Fact-check sessions by device and route"
+          head={['Device', 'Route', 'How it ended', 'Sessions', 'Minutes', 'Claims', 'Sessions with no claims']}
+          lead={3}
+          rows={groups.map((g, i) => (
+            <tr key={i}>
+              <th scope="row"><Txt v={platformLabel(g?.platform)} /></th>
+              <td><Txt v={routeLabel(g?.route)} /></td>
+              <td><EndCell end={g?.end} /></td>
+              <td className="adm-ins-num">{fmt(g?.sessions)}</td>
+              <td className="adm-ins-num">{fmt(g?.minutes)}</td>
+              <td className="adm-ins-num">{fmt(g?.claims)}</td>
+              <td className="adm-ins-num">{fmt(g?.no_claims)}</td>
+            </tr>
+          ))}
+          empty="No sessions yet."
+        />
+      </Section>
+      <Section title="Recent sessions">
+        <Table
+          label="Recent fact-check sessions"
+          head={['Started (India time)', 'Channel', 'Type', 'Device', 'Route', 'How it ended', 'Seconds', 'Minutes charged', 'Claims']}
+          lead={6}
+          rows={recent.map((r, i) => (
+            <tr key={i}>
+              <th scope="row" className="adm-ins-num">{formatIndiaTime(r?.started_at) || '—'}</th>
+              <td><Txt v={r?.channel_id ?? '—'} /></td>
+              <td><Txt v={kindLabel(r?.video_kind)} /></td>
+              <td><Txt v={platformLabel(r?.platform)} /></td>
+              <td><Txt v={routeLabel(r?.route)} /></td>
+              <td><EndCell end={r?.end} /></td>
+              <td className="adm-ins-num">{fmt(r?.seconds)}</td>
+              <td className="adm-ins-num">{fmt(r?.minutes_used)}</td>
+              <td className="adm-ins-num">{fmt(r?.claims)}</td>
+            </tr>
+          ))}
+          empty="No sessions yet."
+        />
+      </Section>
+    </>
+  );
+}
+
+const factcheckIsEmpty = (d) => num(d.totals?.sessions) === 0 && list(d.groups).length === 0 && list(d.recent).length === 0;
+
+function FactcheckSource({ state, onPeriod, onRetry }) {
+  const { status, data } = state;
+  let body;
+  if (status === 'loading') {
+    body = <p className="adm-lede" role="status">Loading…</p>;
+  } else if (status === 'error' || !data) {
+    body = (
+      <div className="adm-card adm-ins-error" role="alert">
+        <p>{LOAD_ERROR}</p>
+        <button type="button" className="adm-btn tiny" onClick={onRetry}>Try again</button>
+      </div>
+    );
+  } else if (factcheckIsEmpty(data)) {
+    body = <p className="adm-lede" role="status">{FACTCHECK_EMPTY}</p>;
+  } else {
+    body = <FactcheckFigures data={data} />;
+  }
+  return (
+    <>
+      <PeriodSwitch periods={FACTCHECK_PERIODS} current={state.period} onPick={onPeriod} />
+      {body}
+    </>
+  );
+}
+
+const FACTCHECK_INITIAL = { period: DEFAULT_FACTCHECK_PERIOD, status: 'loading', data: null };
 const GOOGLE_INITIAL = { period: DEFAULT_GOOGLE_PERIOD, status: 'loading', data: null };
 const SEARCH_INITIAL = { period: DEFAULT_SEARCH_PERIOD, status: 'loading', data: null };
 
 export function InsightsView({
   tab, onTab, insights, realtime, onPeriod, onRetry,
   google = GOOGLE_INITIAL, search = SEARCH_INITIAL, onGooglePeriod = () => {}, onGoogleRetry = () => {}, onSearchPeriod = () => {}, onSearchRetry = () => {},
+  factcheck = FACTCHECK_INITIAL, onFactcheckPeriod = () => {}, onFactcheckRetry = () => {},
 }) {
   return (
     <>
@@ -510,6 +612,8 @@ export function InsightsView({
         </>
       ) : tab === 'analytics' ? (
         <GoogleSource kind="analytics" state={google} onPeriod={onGooglePeriod} onRetry={onGoogleRetry} />
+      ) : tab === 'factcheck' ? (
+        <FactcheckSource state={factcheck} onPeriod={onFactcheckPeriod} onRetry={onFactcheckRetry} />
       ) : (
         <GoogleSource kind="search" state={search} onPeriod={onSearchPeriod} onRetry={onSearchRetry} />
       )}
@@ -517,7 +621,7 @@ export function InsightsView({
   );
 }
 
-// F490: a Google sub-tab reads nothing until it is first opened. The controller then reads the default period; leaving the
+// F490: a lazily loaded sub-tab (Google, and F496 Fact-check) reads nothing until it is first opened. The controller then reads the default period; leaving the
 // sub-tab keeps the figures, and unmounting the page disposes the controller so a late answer changes nothing.
 function useLazySource(load, initialPeriod, active) {
   const [state, setState] = useState({ period: initialPeriod, status: 'loading', data: null });
@@ -556,6 +660,8 @@ export function InsightsPage() {
   const [google, onGooglePeriod, onGoogleRetry] = useLazySource(loadGoogle, DEFAULT_GOOGLE_PERIOD, tab === 'analytics');
   const [search, onSearchPeriod, onSearchRetry] = useLazySource(loadSearch, DEFAULT_SEARCH_PERIOD, tab === 'search');
 
+  const [factcheck, onFactcheckPeriod, onFactcheckRetry] = useLazySource(loadFactcheckSessions, DEFAULT_FACTCHECK_PERIOD, tab === 'factcheck');
+
   return (
     <InsightsView
       tab={tab}
@@ -570,6 +676,9 @@ export function InsightsPage() {
       onGoogleRetry={onGoogleRetry}
       onSearchPeriod={onSearchPeriod}
       onSearchRetry={onSearchRetry}
+      factcheck={factcheck}
+      onFactcheckPeriod={onFactcheckPeriod}
+      onFactcheckRetry={onFactcheckRetry}
     />
   );
 }

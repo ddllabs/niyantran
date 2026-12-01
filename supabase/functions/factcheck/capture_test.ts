@@ -75,7 +75,7 @@ Deno.test('F493: a refused start records no route', async () => {
   h.rpcResult.factcheck_start = { data: { ok: false, reason: 'already_active', session_id: SESSION }, error: null };
   assertEquals((await handleFactcheck(jsonRequest(startBody({ capture: 'microphone' })), h.deps)).status, 409);
   assertEquals(calls(h, 'factcheck_set_capture'), []);
-  assertEquals(calls(h, 'factcheck_settle'), []);
+  assertEquals([...calls(h, 'factcheck_settle'), ...calls(h, 'factcheck_stop')], []);
 });
 
 // Every way the set can fail: a database error, a refusal, a throw, and an answer for another route.
@@ -113,7 +113,7 @@ Deno.test('F493: a failed set is tried once more, and a second try that succeeds
   assertEquals(res.status, 200);
   assertEquals((await res.json()).capture_route, 'microphone');
   assertEquals(calls(h, 'factcheck_set_capture').length, 2);
-  assertEquals(calls(h, 'factcheck_settle'), []);
+  assertEquals([...calls(h, 'factcheck_settle'), ...calls(h, 'factcheck_stop')], []);
 });
 
 Deno.test('F493: a microphone route not recorded after two tries settles the session and answers 503 capture_unrecorded with the charge', async () => {
@@ -135,12 +135,13 @@ Deno.test('F493: a microphone route not recorded after two tries settles the ses
       balance: 4000,
     }, label);
     assertEquals(calls(h, 'factcheck_set_capture').length, 2, label);
-    // The hold is released through the normal stop path, for this user and this session only.
-    assertEquals(calls(h, 'factcheck_settle'), [{
-      name: 'factcheck_settle',
-      args: { p_user: USER, p_session: SESSION },
+    // The hold is released through the normal stop path, for this user and this session only; F496: the end detail
+    // says the route was not recorded.
+    assertEquals(calls(h, 'factcheck_stop'), [{
+      name: 'factcheck_stop',
+      args: { p_user: USER, p_session: SESSION, p_end_detail: 'unrecorded' },
     }], label);
-    assertEquals(at(h, 'factcheck_set_capture') < at(h, 'factcheck_settle'), true, label);
+    assertEquals(at(h, 'factcheck_set_capture') < at(h, 'factcheck_stop'), true, label);
     assertEquals(calls(h, 'factcheck_mark_shareable'), [], label);
     assertEquals(h.livetvCalls.length, 0, label);
     const logged = lines.map((l) => JSON.parse(l)).find((e) => e.event === 'factcheck.capture_failed');
@@ -162,7 +163,7 @@ Deno.test('F493: when the settle fails as well the answer is still capture_unrec
   ) {
     const h = sharing();
     failures[0][1](h);
-    h.rpcImpl.factcheck_settle = settle;
+    h.rpcImpl.factcheck_stop = settle;
     const { result: res, lines } = await captureLogs(() =>
       handleFactcheck(jsonRequest(startBody({ capture: 'microphone' })), h.deps)
     );
@@ -173,7 +174,7 @@ Deno.test('F493: when the settle fails as well the answer is still capture_unrec
       session_id: SESSION,
       settled: false,
     });
-    assertEquals(calls(h, 'factcheck_settle').length, 1);
+    assertEquals(calls(h, 'factcheck_stop').length, 1);
     const logged = lines.map((l) => JSON.parse(l)).find((e) => e.event === 'factcheck.capture_failed');
     assertEquals(logged?.settled, false);
   }
@@ -189,7 +190,7 @@ Deno.test('F493: a tab or element session whose route was not recorded runs on a
       const json = await res.json();
       assertEquals(json.capture_route, null, `${capture} ${label}`);
       assertEquals(json.shareable, true, `${capture} ${label}`);
-      assertEquals(calls(h, 'factcheck_settle'), [], `${capture} ${label}`);
+      assertEquals([...calls(h, 'factcheck_settle'), ...calls(h, 'factcheck_stop')], [], `${capture} ${label}`);
       assertEquals(calls(h, 'factcheck_set_capture').length, 2, `${capture} ${label}`);
     }
   }

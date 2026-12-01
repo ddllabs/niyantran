@@ -371,6 +371,14 @@ chain() {
     factcheck_capture_route)
       chain factcheck_open_ended
       FILES+=("$(as_non_superuser 20261202090000_factcheck_capture_route.sql)") ;;
+    # F496: each session records its platform and why it ended; one admin read summarises them. The capture-route chain (the
+    # whole fact-check chain), analytics_events and 20261201150000 (admin_insights_period_start, the shared period rule), then
+    # the session-record migration, each migration as a non-superuser. The vacuity check drops the last: the columns are
+    # missing and section 0 fails.
+    factcheck_session_record)
+      chain factcheck_capture_route
+      FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)"
+              "$(as_non_superuser 20261202120000_factcheck_session_record.sql)") ;;
     # F482: the admin user directory with sign-up and last-active dates. The inr_plans chain (user_profiles with its plan
     # columns, model_call_logs), analytics_events, the directory migration, then its 24-hour preset, both as a non-superuser.
     # The vacuity check drops the last: p_days 1 is refused and the fixture fails. The last migration's drift guard refuses
@@ -1738,6 +1746,57 @@ factcheck_capture_route_checks() {
   return $rc
 }
 
+# F496: checks for 20261202120000_factcheck_session_record.sql that its fixture cannot make from inside its own database.
+#  * The deployed Edge function keeps working after the migration: the capture-route fixture and the earlier fact-check
+#    fixtures it already re-runs (FACTCHECK_CAPTURE_EXTENDED), run on this chain (the migration applied), still pass. They
+#    start, touch, share, settle and sweep exactly as the deployed function and the cron job do.
+#  * A second apply changes nothing: the six functions (oid, source, owner, grants) and the three CHECKs are as the first
+#    left them.
+factcheck_session_record_checks() {
+  local f db rc=0 before mig
+  q() { docker exec "$CONTAINER" psql -U postgres -q -tA -c "$@"; }
+  build() {
+    local g
+    chain factcheck_session_record
+    q "drop database if exists $1 with (force)" >/dev/null; q "create database $1" >/dev/null
+    for g in "${FILES[@]}"; do
+      psql_in "$1" < "$g" >/dev/null 2>&1 || { echo "  CHECKS: bootstrap broke at $(basename "$g")"; return 1; }
+    done
+  }
+  for f in factcheck_capture_route "${FACTCHECK_CAPTURE_EXTENDED[@]}"; do
+    db="niyantran_${f}_record_test"
+    build "$db" || return 1
+    if fixture_sql "$f" | psql_in "$db" > "$WORK/out.txt" 2>&1; then
+      echo "  extended chain ok - $f passes with 20261202120000 applied"
+    else
+      rc=1; echo "  EXTENDED CHAIN FAIL - $f"; grep -E 'ERROR|FAIL:' "$WORK/out.txt" | head -3 | sed 's/^/    /'
+    fi
+    q "drop database if exists $db" >/dev/null
+  done
+
+  db=niyantran_factcheck_session_record_chk_test
+  build "$db" || return 1
+  mig="${FILES[${#FILES[@]}-1]}"
+  snap() {
+    q "select string_agg(p.oid || ' ' || p.oid::regprocedure || ' ' || md5(p.prosrc) || ' ' || p.proowner::regrole || ' ' || coalesce(p.proacl::text, ''), ' | ' order by p.oid::regprocedure::text)
+         || ' | ' || (select string_agg(c.conname || ' ' || pg_get_constraintdef(c.oid), ' | ' order by c.conname) from pg_constraint c
+                      where c.conrelid = 'public.factcheck_sessions'::regclass and c.conname in ('factcheck_sessions_client_platform_check',
+                        'factcheck_sessions_end_detail_check', 'factcheck_sessions_end_detail_settled'))
+       from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+         and p.proname in ('factcheck_settle_locked', 'factcheck_settle', 'factcheck_stop', 'factcheck_set_platform', 'admin_factcheck_sessions')" -d "$db"
+  }
+  before="$(snap)"
+  if ! psql_in "$db" < "$mig" > "$WORK/out.txt" 2>&1; then
+    rc=1; echo "  SECOND APPLY FAIL - the migration did not apply a second time"; grep ERROR "$WORK/out.txt" | head -2 | sed 's/^/    /'
+  elif [ "$(snap)" != "$before" ]; then
+    rc=1; echo "  SECOND APPLY FAIL - a second apply changed the functions or the CHECKs"
+  else
+    echo "  second apply ok - the six functions (oid, source, owner, grants) and the three CHECKs are unchanged"
+  fi
+  q "drop database if exists $db" >/dev/null
+  return $rc
+}
+
 # Expand the one operator-script include into the same psql session. Docker
 # receives SQL on stdin and cannot read workspace paths itself.
 fixture_sql() {
@@ -1757,6 +1816,10 @@ fixture_sql() {
     elif [ "$line" = '\i supabase/migrations/20261202090000_factcheck_capture_route.sql' ]; then
       # F493: only the migration's drift guard DO block, turned into pg_temp.drift_guard(), as for 20261201160000 above.
       sed -n '/^-- drift guard begin$/,/^-- drift guard end$/p' supabase/migrations/20261202090000_factcheck_capture_route.sql \
+        | sed -e 's/^DO \$guard\$$/CREATE FUNCTION pg_temp.drift_guard() RETURNS void LANGUAGE plpgsql AS $guard$/'
+    elif [ "$line" = '\i supabase/migrations/20261202120000_factcheck_session_record.sql' ]; then
+      # F496: only the migration's drift guard DO block, turned into pg_temp.drift_guard(), as for 20261201160000 above.
+      sed -n '/^-- drift guard begin$/,/^-- drift guard end$/p' supabase/migrations/20261202120000_factcheck_session_record.sql \
         | sed -e 's/^DO \$guard\$$/CREATE FUNCTION pg_temp.drift_guard() RETURNS void LANGUAGE plpgsql AS $guard$/'
     elif [ "$line" = '\i scripts/pq-row-refresh.sql' ]; then
       cat scripts/pq-row-refresh.sql
@@ -1864,6 +1927,7 @@ run_fixture() {
     [ "$name" = factcheck_usage ] && { factcheck_usage_checks || rc=1; }
     [ "$name" = factcheck_open_ended ] && { bash "$TESTS/factcheck_open_ended_concurrency.sh" || rc=1; factcheck_open_ended_checks || rc=1; }
     [ "$name" = factcheck_capture_route ] && { factcheck_capture_route_checks || rc=1; }
+    [ "$name" = factcheck_session_record ] && { factcheck_session_record_checks || rc=1; }
     [ "$name" = factcheck_recheck ] && { bash "$TESTS/factcheck_recheck_concurrency.sh" || rc=1; }
     [ "$name" = factcheck_sharing ] && { bash "$TESTS/factcheck_sharing_concurrency.sh" || rc=1; }
     [ "$name" = factcheck_video_remove_refund ] && { bash "$TESTS/factcheck_video_remove_refund_concurrency.sh" || rc=1; }

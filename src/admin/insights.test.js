@@ -7,6 +7,7 @@ import { verifiedLocalIdentity } from '../lib/userStore.js';
 import {
   GOOGLE_ANALYTICS_URL, INSIGHTS_PERIODS, REALTIME_REFRESH_MS, SEARCH_CONSOLE_URL,
   createInsightsController, createRealtimePoller, ctrPercent, formatPosition, formatReadTime, loadGoogle, loadInsights, loadRealtime, loadSearch,
+  endLabel, formatIndiaTime, isFailedEnd, loadFactcheckSessions, platformLabel, routeLabel, DEFAULT_FACTCHECK_PERIOD,
   stepPercent, GOOGLE_PERIODS, SEARCH_PERIODS, DEFAULT_GOOGLE_PERIOD, DEFAULT_SEARCH_PERIOD,
 } from './insights.js';
 
@@ -376,5 +377,91 @@ describe('F490: ctrPercent and formatPosition', () => {
     expect(formatPosition(12)).toBe('12.0');
     expect(formatPosition(undefined)).toBe('0.0');
     expect(formatPosition('n/a')).toBe('0.0');
+  });
+});
+
+describe('F496: loadFactcheckSessions', () => {
+  const FC = { ok: true, period: '7d', totals: { sessions: 1 }, groups: [], recent: [] };
+
+  it('sends the verified admin bearer with the period and returns the body', async () => {
+    const fetchMock = vi.fn(() => reply(FC));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(DEFAULT_FACTCHECK_PERIOD).toBe('7d');
+    expect(await loadFactcheckSessions('30d')).toEqual({ ok: true, data: FC });
+    expect(verifiedLocalIdentity).toHaveBeenCalledWith({ admin: true });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/analytics/factcheck-sessions?period=30d', { headers: { Authorization: 'Bearer tok-1' } });
+  });
+
+  it('returns { ok: false } without an admin, on an error status, an odd shape and a thrown fetch', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    verifiedLocalIdentity.mockResolvedValueOnce(null);
+    expect(await loadFactcheckSessions('7d')).toEqual({ ok: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const next of [
+      () => reply({ ok: false, error: 'detail' }, 503),
+      () => reply({ ok: true, totals: {}, groups: [] }),
+      () => reply({ ok: true, totals: {}, groups: {}, recent: [] }),
+      () => reply({ ok: true, groups: [], recent: [] }),
+      () => reply(null),
+      () => Promise.reject(new Error('offline')),
+    ]) {
+      fetchMock.mockImplementationOnce(next);
+      expect(await loadFactcheckSessions('7d')).toEqual({ ok: false });
+    }
+  });
+});
+
+describe('F496: label helpers', () => {
+  it('platformLabel', () => {
+    expect([ 'ios', 'android', 'desktop', 'unknown' ].map(platformLabel)).toEqual(['iPhone', 'Android', 'Computer', 'Unknown']);
+    expect(platformLabel('smart-fridge')).toBe('smart-fridge');
+    expect([platformLabel(null), platformLabel(undefined), platformLabel('')]).toEqual(['Unknown', 'Unknown', 'Unknown']);
+  });
+
+  it('routeLabel', () => {
+    expect(['tab', 'element', 'microphone', 'unknown'].map(routeLabel)).toEqual(['Tab sharing', 'Stream', 'Microphone', 'Unknown']);
+    expect(routeLabel('carrier-pigeon')).toBe('carrier-pigeon');
+    expect(routeLabel(null)).toBe('Unknown');
+  });
+
+  it('endLabel gives words for every known end and shows other strings as text', () => {
+    const expected = {
+      user: 'Stopped by the user', time_up: 'Time ran out', no_speech: 'No speech for 90 seconds', no_sound: 'No sound could be read',
+      silence: 'Silence', interrupted: 'Microphone interrupted', stream_reloaded: 'Stream reloaded', credits: 'Credits ran out',
+      page_closed: 'Page closed', error: 'Error', sweep: 'Abandoned (settled by the server)', unrecorded: 'Route could not be recorded',
+      unknown: 'Not recorded',
+    };
+    for (const [k, v] of Object.entries(expected)) expect(endLabel(k)).toBe(v);
+    expect(endLabel('old free-form reason')).toBe('old free-form reason');
+    expect(endLabel('<img src=x onerror=alert(1)>')).toBe('<img src=x onerror=alert(1)>');
+    expect(endLabel(null)).toBe('Not recorded');
+    expect(endLabel(undefined)).toBe('Not recorded');
+  });
+
+  it('names that exist on every object are treated as plain text, not as table entries', () => {
+    for (const word of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(endLabel(word)).toBe(word);
+      expect(platformLabel(word)).toBe(word);
+      expect(routeLabel(word)).toBe(word);
+    }
+  });
+
+  it('isFailedEnd marks exactly the failed ends', () => {
+    for (const e of ['no_speech', 'no_sound', 'silence', 'interrupted', 'error', 'unrecorded']) expect(isFailedEnd(e)).toBe(true);
+    for (const e of ['user', 'time_up', 'stream_reloaded', 'credits', 'page_closed', 'sweep', 'unknown', 'something else', '', null, undefined, 'constructor']) expect(isFailedEnd(e)).toBe(false);
+  });
+});
+
+describe('F496: formatIndiaTime', () => {
+  it('shows India time, +05:30', () => {
+    expect(formatIndiaTime('2026-12-01T10:00:00Z')).toBe('01 Dec, 15:30');
+  });
+  it('rolls into the next day in India (and month and year)', () => {
+    expect(formatIndiaTime('2026-12-01T20:00:00Z')).toBe('02 Dec, 01:30');
+    expect(formatIndiaTime('2026-12-31T19:00:00Z')).toBe('01 Jan, 00:30');
+  });
+  it('is empty for something that is not a date', () => {
+    expect([formatIndiaTime('nope'), formatIndiaTime(null), formatIndiaTime(undefined)]).toEqual(['', '', '']);
   });
 });

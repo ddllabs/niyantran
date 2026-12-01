@@ -184,8 +184,26 @@ export function endReasonText(reason, detail = null) {
  * The silence notice: how long without speech raises it, and how long ends the session (both come from the
  * caller: SILENT_NOTICE_MS in panelStatus.js and LIMITS.silentMs in lib/factcheck/session.js).
  */
-export function silenceNoticeText(noticeMs, endMs) {
-  return `No speech heard for ${Math.round(noticeMs / 1000)} seconds. The session ends by itself if this goes on for ${Math.round(endMs / 1000)} seconds, and the time is still charged. Is the video muted or paused?`;
+export function silenceNoticeText(noticeMs, endMs, { microphone = false } = {}) {
+  // F496: on the microphone route the closing question is replaced by what to check.
+  return `No speech heard for ${Math.round(noticeMs / 1000)} seconds. The session ends by itself if this goes on for ${Math.round(endMs / 1000)} seconds, and the time is still charged. ${microphone ? MIC_GUIDANCE_TEXT : 'Is the video muted or paused?'}`;
+}
+
+// F496: what to check when the microphone hears nothing useful (the no-speech warning and the 30-second stop).
+export const MIC_GUIDANCE_TEXT = 'Turn the volume up, disconnect headphones or Bluetooth, and check the video is not muted inside the player. The channel can also be playing on another screen near this device.';
+// F496: one more line of the microphone notice, on iPhone and iPad only.
+export const IOS_UNMUTE_TEXT = 'On iPhone, unmute the video inside the player first.';
+// F496: the running notice on the microphone and stream routes before anything audible has been captured (the
+// 30-second stop applies then, so the 90-second wording would be untrue).
+export const NO_SOUND_YET_TEXT = 'No sound heard yet. The session stops by itself after 30 seconds without sound, and one minute is charged.';
+// F496: a session on the microphone or stream route whose pieces were all silent for 30 seconds while the video played.
+export const NOT_HEARD_TEXT = 'Fact-check stopped because this device could not hear the video.';
+/** F496: the 30-second stop: what happened, the minutes charged as the stop answer gives them (none if it gave none),
+ * and on the microphone route the guidance. */
+export function notHeardText(final, { microphone = false } = {}) {
+  const used = final?.minutes_used;
+  const charged = Number.isInteger(used) && used >= 1 ? ` You were charged for ${used === 1 ? 'one minute' : `${used} minutes`}.` : '';
+  return `${NOT_HEARD_TEXT}${charged}${microphone ? ` ${MIC_GUIDANCE_TEXT}` : ''}`;
 }
 
 export function priceChangedText(creditsPerMinute) {
