@@ -41,10 +41,10 @@ const INSIGHTS = {
   flows: { transitions: [{ from: '/', to: '#/home', n: 14 }], exits: [{ page: '#/livetv', n: 5 }] },
   funnel: {
     rows: [
-      { source: 'meta', campaign: 'launch', sessions: 20, signups: 5, asked: 2, paid: 1 },
-      { source: '(direct)', campaign: '(none)', sessions: 0, signups: 0, asked: 0, paid: 0 },
+      { source: 'meta', campaign: 'launch', sessions: 20, signups: 5, asked: 2, factchecked: 3, paid: 1 },
+      { source: '(direct)', campaign: '(none)', sessions: 0, signups: 0, asked: 0, factchecked: 0, paid: 0 },
     ],
-    totals: { sessions: 20, signups: 5, asked: 2, paid: 1 },
+    totals: { sessions: 20, signups: 5, asked: 2, factchecked: 3, paid: 1 },
     truncated: false,
   },
 };
@@ -172,13 +172,31 @@ describe('view: figures', () => {
     const tree = expand(InsightsView(view()));
     const rows = nodes(tree, (n) => n.type === 'tr').map((r) => nodes(r, (c) => c.type === 'th' || c.type === 'td').map(text));
     const meta = rows.find((r) => r[0] === 'meta');
-    expect(meta).toEqual(['meta', 'launch', '20', '5 25%', '2 40%', '1 20%']);
+    expect(meta).toEqual(['meta', 'launch', '20', '5 25%', '2 40%', '3 60%', '1 20%']);
     const zero = rows.find((r) => r[0] === '(direct)');
-    expect(zero).toEqual(['(direct)', '(none)', '0', '0 —', '0 —', '0 —']);
+    expect(zero).toEqual(['(direct)', '(none)', '0', '0 —', '0 —', '0 —', '0 —']);
     const total = rows.find((r) => r[0] === 'Total');
-    expect(total).toEqual(['Total', '', '20', '5 25%', '2 40%', '1 20%']);
-    const heads = nodes(tree, (n) => n.type === 'th' && n.props.scope === 'col').map(text);
-    expect(heads).toEqual(expect.arrayContaining(['Source', 'Campaign', 'Sessions', 'Sign-ups', 'Asked', 'Paid']));
+    expect(total).toEqual(['Total', '', '20', '5 25%', '2 40%', '3 60%', '1 20%']);
+    const funnelTable = nodes(tree, (n) => n.type === 'table' && n.props['aria-label'] === 'Sign-up funnel by source and campaign')[0];
+    const heads = nodes(funnelTable, (n) => n.type === 'th' && n.props.scope === 'col').map(text);
+    expect(heads).toEqual(['Source', 'Campaign', 'Sessions', 'Sign-ups', 'Asked', 'Fact-checked', 'Paid']);
+    expect(plain(markup())).toContain('asked, fact-checked and paid of sign-ups');
+  });
+
+  it('F489: an answer without factchecked (the old shape) shows a single dash in that column, never 0, NaN or a crash', () => {
+    const drop = ({ factchecked: _f, ...rest }) => rest;
+    const old = { ...INSIGHTS, funnel: { ...INSIGHTS.funnel, rows: INSIGHTS.funnel.rows.map(drop), totals: drop(INSIGHTS.funnel.totals) } };
+    const html = markup({ insights: { period: '7d', status: 'ready', data: old } });
+    expect(html).not.toContain('NaN');
+    const tree = expand(InsightsView(view({ insights: { period: '7d', status: 'ready', data: old } })));
+    const rows = nodes(tree, (n) => n.type === 'tr').map((r) => nodes(r, (c) => c.type === 'th' || c.type === 'td').map(text));
+    expect(rows.find((r) => r[0] === 'meta')).toEqual(['meta', 'launch', '20', '5 25%', '2 40%', '—', '1 20%']);
+    expect(rows.find((r) => r[0] === 'Total')).toEqual(['Total', '', '20', '5 25%', '2 40%', '—', '1 20%']);
+    const nulled = { ...INSIGHTS, funnel: { ...INSIGHTS.funnel, rows: [{ ...INSIGHTS.funnel.rows[0], factchecked: null }], totals: { ...INSIGHTS.funnel.totals, factchecked: 'x' } } };
+    const rows2 = nodes(expand(InsightsView(view({ insights: { period: '7d', status: 'ready', data: nulled } }))), (n) => n.type === 'tr')
+      .map((r) => nodes(r, (c) => c.type === 'th' || c.type === 'td').map(text));
+    expect(rows2.find((r) => r[0] === 'meta')[5]).toBe('—');
+    expect(rows2.find((r) => r[0] === 'Total')[5]).toBe('—');
   });
 
   it('notes a truncated funnel and says nothing otherwise', () => {

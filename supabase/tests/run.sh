@@ -379,6 +379,13 @@ chain() {
     admin_insights)
       chain billing_purchases
       FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)") ;;
+    # F489: the fact-check step of the Insights funnel. The factcheck chain (billing_manual_grace's, which contains
+    # billing_purchases', plus public.factcheck_sessions), analytics_events, 20261201150000, then the follow-up, each
+    # migration as a non-superuser. The vacuity check drops the last: the funnel has no factchecked and section 0 fails.
+    admin_insights_factcheck_step)
+      chain factcheck
+      FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)"
+              "$(as_non_superuser 20261201160000_admin_insights_factcheck_step.sql)") ;;
     persona_global)
       chain persona_prompts
       FILES+=("$(as_non_superuser 20261027192031_persona_global_rollout.sql)") ;;
@@ -1685,6 +1692,11 @@ fixture_sql() {
       # same text again after a deliberate grant.
       sed -n '/^-- self-check begin$/,/^-- self-check end$/p' supabase/migrations/20261111090000_search_keep_warm.sql \
         | sed -e 's/^do \$\$$/create function pg_temp.selfcheck() returns void language plpgsql as $sc$/' -e 's/^end \$\$;$/end $sc$;/'
+    elif [ "$line" = '\i supabase/migrations/20261201160000_admin_insights_factcheck_step.sql' ]; then
+      # F489: only the migration's drift guard DO block, turned into pg_temp.drift_guard(), so the fixture runs the very same
+      # guard against a changed function.
+      sed -n '/^-- drift guard begin$/,/^-- drift guard end$/p' supabase/migrations/20261201160000_admin_insights_factcheck_step.sql \
+        | sed -e 's/^DO \$guard\$$/CREATE FUNCTION pg_temp.drift_guard() RETURNS void LANGUAGE plpgsql AS $guard$/'
     elif [ "$line" = '\i scripts/pq-row-refresh.sql' ]; then
       cat scripts/pq-row-refresh.sql
     elif [ "$line" = '\i supabase/tests/ingest_register_batch.sql' ]; then
