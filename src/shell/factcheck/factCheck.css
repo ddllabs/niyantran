@@ -658,4 +658,107 @@
 /* ===== end F500 T3 ===== */
 
 /* ===== F500 T4: phone running panel (status row, tabs, tally tiles, now hearing, claim cards). Task T4 edits only between these two comments. ===== */
+/* Phones only (up to 600px); from 601px nothing here applies. One scale: body 14px (claim text 16px), secondary 12-13px,
+   nothing under 11px, every control a 44px tap area (the visible part may be smaller). Colours are the app's tokens, so
+   light and dark both follow them. The panel's markup is untouched: the status row is shown first with CSS `order`
+   (the tabs come first in the DOM). */
+@media (max-width: 600px) {
+  .fc-panel { font-size: 14px; gap: 12px; }
+
+  /* Every button of the panel is at least a 44px tap area. */
+  .fc-panel .fc-btn { min-height: 44px; padding: 0 14px; font-size: 13px; }
+
+  /* Status row: live dot, time and credits, Stop, the paste-link button, on one row; the tabs on the row under it. */
+  .fc-panel .fc-head--live { gap: 6px; }
+  .fc-panel .fc-head--live .fc-toprow { flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; }
+  .fc-panel .fc-head--live .fc-toprow > :not([role="tablist"]) { order: 1; }
+  .fc-panel .fc-head--live .fc-toprow > [role="tablist"] { order: 2; flex: 1 0 100%; gap: 0; }
+  .fc-panel .fc-head--live .fc-toprow > [role="tablist"] + * { margin-left: 0; }
+  .fc-panel .fc-head--live .fc-toprow .fc-clock { flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.3; white-space: normal; }
+  .fc-panel .fc-head--live .fc-toprow > .ltv-action-btn { padding: 0 14px; font-size: 13px; } /* the 44px height is .fc-panel .fc-btn above */
+  .fc-panel .fc-head--live .fc-toprow .fc-iconbtn { width: 44px; min-width: 44px; padding: 0; }
+  .fc-panel .fc-iconbtn svg { width: 20px; height: 20px; }
+  .fc-panel .fc-ended-tag { padding: 2px 10px; font-size: 12px; border: 1px solid var(--line); border-radius: 9999px; }
+  .fc-panel .fc-block--line .fc-bar { height: 3px; }
+
+  /* Tabs (the running row and the stacked head of the error view): underline tabs, 44px tall, the active one in the accent colour. */
+  .fc-panel .fc-tabs { border-bottom: 1px solid var(--line); }
+  .fc-panel .fc-head .fc-toprow .fc-tab {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 14px;
+    text-align: center;
+    border-bottom-width: 3px;
+  }
+  .fc-panel .fc-tab:focus-visible { outline-offset: -3px; }
+  .fc-panel .fc-tab-dot { top: 12px; right: 3px; }
+
+  /* Notices under the head: the microphone label, silence and gaps, errors. */
+  .fc-panel .fc-note, .fc-panel .fc-section, .fc-panel .fc-rate { font-size: 12px; }
+  .fc-panel .fc-mic-label { padding: 8px 10px; font-size: 13px; color: var(--text); background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 4px; }
+  .fc-panel .fc-notice, .fc-panel .fc-error { padding: 8px 10px; font-size: 13px; }
+  .fc-panel .fc-warning { font-size: 13px; }
+  .fc-panel .fc-final { font-size: 14px; }
+  .fc-panel p.fc-status { font-size: 13px; }
+
+  /* Tally tiles: one row that scrolls sideways; every tile 112px wide and at least 72px tall (glyph circle, count, label). */
+  .fc-panel .fc-tiles {
+    display: flex; gap: 8px;
+    overflow-x: auto; scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .fc-panel .fc-tiles::-webkit-scrollbar { display: none; }
+  .fc-panel .fc-tile {
+    flex: 0 0 112px; width: 112px; min-height: 76px;
+    align-content: start; gap: 4px 8px; padding: 10px;
+    scroll-snap-align: start;
+  }
+  .fc-panel .fc-tile-glyph { width: 24px; height: 24px; font-size: 13px; }
+  .fc-panel .fc-tile-count { font-size: 20px; }
+  .fc-panel .fc-tile-label { font-size: 12px; }
+  .fc-panel .fc-tiles-clear { flex: none; align-self: center; min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 13px; }
+
+  /* The "Now hearing" line and its Full transcript button; the listening state before the first claim. */
+  .fc-panel .fc-now { gap: 10px; padding: 4px 0 8px; }
+  .fc-panel p.fc-now-text { font-size: 14px; }
+  .fc-panel p.fc-live-head, .fc-panel p.fc-live-text { font-size: 14px; }
+  .fc-panel p.fc-live-note { font-size: 13px; }
+
+  /* Claim cards: verdict chip (glyph and label), the optional kind tag, the claim at 16px, who and when, See in transcript. */
+  .fc-panel .fc-claims { gap: 10px; }
+  .fc-panel .fc-card { gap: 8px; padding: 12px 14px; }
+  .fc-panel .fc-badge { gap: 6px; padding: 3px 10px 3px 4px; font-size: 12px; }
+  .fc-panel .fc-glyph { width: 18px; height: 18px; font-size: 12px; }
+  .fc-panel .fc-kind { padding: 1px 6px; font-size: 12px; }
+  .fc-panel .fc-claim { font-size: 16px; line-height: 1.4; }
+  .fc-panel .fc-by, .fc-panel .fc-time { font-size: 13px; }
+  .fc-panel .fc-reason { font-size: 14px; }
+  .fc-panel .fc-by.fc-when { min-height: 32px; gap: 0 12px; }
+  /* 44px tap areas that take up less room: the negative margin gives back what the box adds beyond the 32px row,
+     and the card's 8px gap keeps the areas apart. */
+  .fc-panel .fc-by.fc-when .fc-see-btn, .fc-panel .fc-by.fc-when .fc-time-btn { min-height: 44px; margin-block: -6px; padding: 0 6px; font-size: 13px; }
+  .fc-panel .fc-see-btn, .fc-panel .fc-time-btn, .fc-panel .fc-line-mark { min-height: 44px; }
+  .fc-panel .fc-line-mark { min-width: 44px; }
+  .fc-panel .fc-sources-toggle { min-height: 44px; margin-top: -6px; padding: 0 6px 0 0; font-size: 13px; }
+  .fc-panel .fc-caret { font-size: 11px; }
+  .fc-panel .fc-earlier-toggle, .fc-panel .fc-part-toggle, .fc-panel .fc-check { min-height: 44px; font-size: 13px; }
+  /* Source pills: the link is the 44px tap area, the pill is drawn inside it. */
+  .fc-panel .fc-sources--pills a { position: relative; isolation: isolate; min-height: 44px; padding: 0 12px; font-size: 13px; background: none; border: 0; }
+  .fc-panel .fc-sources--pills a::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; background: var(--panel); border: 1px solid var(--line); border-radius: 9999px; }
+  .fc-panel .fc-sources--pills a:hover::before { border-color: var(--accent); }
+  .fc-panel .fc-sources--pills span { font-size: 13px; }
+  .fc-panel .fc-card-actions { gap: 4px 10px; }
+
+  /* Transcript and Summary tabs share the scale. */
+  .fc-panel .fc-tsearch-input { min-height: 44px; font-size: 16px; }
+  .fc-panel .fc-transcript { font-size: 14px; }
+  .fc-panel .fc-transcript .fc-line-time { font-size: 12px; }
+  .fc-panel .fc-summary { font-size: 14px; }
+
+  .fc-panel .fc-disclaimer { font-size: 12px; }
+}
+@media (max-width: 359px) {
+  .fc-panel .fc-head .fc-toprow .fc-tab { padding: 0 6px; font-size: 13px; }
+}
 /* ===== end F500 T4 ===== */
