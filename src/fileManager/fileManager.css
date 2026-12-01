@@ -1928,10 +1928,229 @@
     width: 100vw;
   }
 
+  /* F513: the selection bar on a phone. It was a 999 px pill, centred and capped at 90vw with no wrap: at 390 px its
+     804 px of buttons ran off both sides (Move, Download, Move to Trash and Clear were out of reach), and being
+     absolute inside a shell that can be taller than the window it could sit below the fold. Now a card fixed above
+     the bottom bar (56 px and the safe area), left to right across the window, whose buttons wrap, so every action
+     is on screen and 44 px high at 360 px. The count and Clear share the first row; Clear is matched by its label
+     because the markup is the desktop's. */
   .fm-bulk-bar {
-    bottom: 12px;
-    max-width: calc(100vw - 24px);
-    padding: 6px 10px;
+    position: fixed;
+    left: calc(8px + var(--sal, 0px));
+    right: calc(8px + var(--sar, 0px));
+    bottom: calc(56px + var(--sab, 0px) + 8px);
+    transform: none;
+    max-width: none;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 16px;
+    /* Above the upload queue (100) and the upload button (90), below the bottom bar (900) and the header. */
+    z-index: 110;
+    max-height: calc(100vh - 56px - 52px - var(--sab, 0px) - var(--sat, 0px) - 24px);
+    max-height: calc(100dvh - 56px - 52px - var(--sab, 0px) - var(--sat, 0px) - 24px);
+    overflow-y: auto;
+    animation: fm-sheet-up 0.2s ease-out;
+  }
+
+  .fm-bulk-bar .fm-bulk-count {
+    flex: 1 1 calc(100% - 50px);
+    min-width: 0;
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .fm-bulk-bar > button[aria-label="Clear selection"] {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .fm-bulk-bar > button:not([aria-label="Clear selection"]) {
+    order: 2;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  /* The inline padding of the Clear button is the desktop's; the tap area is not. */
+  .fm-bulk-bar > button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 10px !important;
+    justify-content: center;
+  }
+
+  /* F513 OTHER-12 and BP-5: below this width the list is always the grid (useFileManagerLayout), so the toggle that
+     chose between them did nothing. */
+  .fm-view-toggle {
+    display: none;
+  }
+
+  /* F513: the item menu is a sheet clamped into the free area, above the bottom bar. A popover under its button
+     opened below the screen for the last row, under the bottom bar. */
+  .fm-context-menu {
+    position: fixed;
+    top: auto;
+    right: calc(8px + var(--sar, 0px));
+    left: calc(8px + var(--sal, 0px));
+    bottom: calc(56px + var(--sab, 0px) + 8px);
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: 14px;
+    z-index: 120;
+    max-height: calc(100vh - 56px - 52px - var(--sab, 0px) - var(--sat, 0px) - 24px);
+    max-height: calc(100dvh - 56px - 52px - var(--sab, 0px) - var(--sat, 0px) - 24px);
+    overflow-y: auto;
+    box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.18);
+  }
+}
+
+@keyframes fm-sheet-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-bulk-bar {
+    animation: none;
+  }
+}
+
+/* ─── F513. Touch: a tap opens, the checkbox selects, and the targets are 44 px ──────────────────────────────────── */
+
+/* The pieces of a grid card that had no rule. The footer showed the size and the date as one run ("181.5 KB2d ago"):
+   two spans, side by side, with no gap. The body and the title keep the look they had. */
+.fm-grid-card-body {
+  min-width: 0;
+}
+
+.fm-grid-card-title {
+  min-width: 0;
+}
+
+.fm-grid-card-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fm-grid-card-footer > span {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.fm-grid-card-footer > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The Move dialog's folder rows (their look is inline); 44 px high on touch below. */
+.fm-folder-option {
+  user-select: none;
+}
+
+/* The checkbox, where a tap selects (rendered only then): the label is the 44 px target, the box is 22 px. */
+.fm-check-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+  flex: none;
+}
+
+.fm-check-hit input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent, #012ea1);
+}
+
+/* The name as a button (rendered only where a tap opens): it looks like the text it replaced. */
+.fm-name-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.fm-name-btn:focus-visible {
+  outline: 2px solid var(--accent, #012ea1);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.fm-row-name.fm-name-btn {
+  width: 100%;
+  font-weight: 500;
+}
+
+.fm-grid-card-title.fm-name-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* A transparent layer under an open item menu (touch only); a tap on it closes the menu and nothing else. */
+.fm-menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: transparent;
+}
+
+@media (max-width: 768px) {
+  /* Between the selection bar (110) and the item menu sheet (120). */
+  .fm-menu-scrim {
+    z-index: 115;
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .fm-grid-card-head .fm-btn-icon,
+  .fm-table .fm-btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* The 44 px target may overhang the card's padding, so the head does not add a row of height. */
+  .fm-grid-card-head {
+    margin: -4px -6px 0;
+  }
+
+  .fm-context-menu .fm-nav-btn {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .fm-view-btn {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .fm-folder-option {
+    min-height: 44px;
+    box-sizing: border-box;
   }
 }
 
