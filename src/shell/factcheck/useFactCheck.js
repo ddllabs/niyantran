@@ -20,6 +20,7 @@ const knownUserId = () => { try { return sessionUser()?.id ?? null; } catch { re
  *         getStartPositionS(), when given, is read at confirm time and replaces startPositionS
  * mediaRef  F491: a ref to the page's own <video> while a direct-stream channel plays it, else null; F493: used by the
  *         controller on devices without tab sharing
+ * player  F495: { muted, playing, setMuted(next) } of the page's player, read by the hidden microphone check
  * Returns { view, actions, offerHint, tabSharing }. F493: tabSharing is whether this browser can share a tab's audio
  * (desktop Chromium), read once; where it is false the page's <video> may be read and asks for CORS.
  */
@@ -30,7 +31,7 @@ export function withPosition(start) {
   return { ...rest, startPositionS: Number.isInteger(p) && p >= 0 ? p : null };
 }
 
-export function useFactCheck({ open, target, start, getPosition, seek, mediaRef = null }) {
+export function useFactCheck({ open, target, start, getPosition, seek, mediaRef = null, player = null }) {
   const [view, setView] = useState(INITIAL_VIEW);
   // What the flag said last time for this account in this tab (true, false, or null): lets the page draw the right
   // layout before the flag read is over. Never used for access.
@@ -43,12 +44,15 @@ export function useFactCheck({ open, target, start, getPosition, seek, mediaRef 
   mover.seek = seek || null;
   const [media] = useState(() => ({ ref: null }));
   media.ref = mediaRef || null;
+  const [playerHolder] = useState(() => ({ value: null })); // F495: the newest player state, for the microphone check
+  playerHolder.value = player || null;
   const [controller] = useState(() => createFactCheckController({
     onChange: (next) => setView(next),
     startCapture,
     getPosition: () => (source.read ? source.read() : null),
     seek: (s) => (mover.seek ? mover.seek(s) : false),
     getMediaElement: () => media.ref?.current ?? null,
+    player: () => playerHolder.value,
   }));
 
   useEffect(() => {

@@ -224,6 +224,19 @@ export function micSettingsText(settings) {
   return `echo ${word(settings.echoCancellation)} · noise ${word(settings.noiseSuppression)} · gain ${word(settings.autoGainControl)}${rate}`;
 }
 
+// F495: the hidden microphone check (only with ?fcmedia=1, only on the microphone route). Free: no session, no server.
+export const MIC_CHECK_BUTTON_TEXT = 'Test this device’s microphone (free)';
+export const MIC_CHECK_OTHER_BUTTON_TEXT = 'Test with sound from another device';
+export const MIC_CHECK_INTRO_TEXT = 'Keep the video playing with the volume up and no headphones. The test takes about a minute, starts no fact-check session and sends nothing.';
+export const MIC_CHECK_OTHER_INTRO_TEXT = 'Play the channel on a TV or computer next to this phone. This video is muted for 5 seconds while the microphone listens.';
+export const MIC_CHECK_REFUSED_TEXT = 'The microphone was not allowed, so the test could not run.';
+export const MIC_CHECK_CANCELLED_TEXT = 'The microphone test was cancelled.';
+export const MIC_CHECK_NO_UNMUTE_TEXT = 'The player could not be unmuted from the page; unmute the video yourself and run the test again.';
+export const MIC_CHECK_COPIED_TEXT = 'Results copied. Paste them into a message.';
+export const MIC_CHECK_COPY_FAILED_TEXT = 'Copying failed. Select the results below and copy them.';
+/** F495: the progress line while the test runs. */
+export const micCheckProgressText = (step, total, label) => `Trial ${step} of ${total}… ${label}`;
+
 /** F492: { text, retry } for a capture error on the microphone route. */
 export function microphoneErrorMessage(e, captureFailures = 0) {
   const free = 'Nothing was charged.';

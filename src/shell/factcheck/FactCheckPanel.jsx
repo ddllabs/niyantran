@@ -21,6 +21,7 @@ import { AnnounceProvider, AnnouncerRegion, createAnnouncer } from './announce.j
 import { exportFileName, sessionExportText, sessionStartOf } from './claimExport.js';
 import { Card, ClaimCard, Claims } from './ClaimCards.jsx';
 import { LineText, TimeLabel, Transcript } from './Transcript.jsx';
+import { MicCheck } from './MicCheck.jsx';
 
 const LINK_SLOT_ID = 'fc-linkslot';
 // How long the Transcript tab's dot pulses after a new line (the CSS animation is of the same length).
@@ -191,7 +192,11 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
       </p>
       {view.priceNotice ? <p className="fc-notice" role="status">{view.priceNotice}</p> : null}
       {view.orphanNotice ? <p className="fc-notice" role="status">{view.orphanNotice}</p> : null}
-      {isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}
+      {/* F495: the microphone check shares the muted warning's slot (a new sibling slot would shift React's useId values
+          of everything after it), so without view.micCheck the markup stays byte for byte what it was. */}
+      {view.micCheck
+        ? <>{isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}<MicCheck check={view.micCheck} /></>
+        : isMuted ? <MutedWarning onUnmute={onUnmute} phone={phone} /> : null}
       {covered && !anyway && !reanalysis ? (
         <CoveredBanner model={covered} onShow={(id) => { setAnyway(true); onShowPart(id); }} onAnyway={() => setAnyway(true)} onCancel={onCancel} />
       ) : (
@@ -238,7 +243,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
           type="button"
           className="ltv-action-btn primary fc-btn"
           data-fc="confirm"
-          disabled={!chosen || !chosen.affordable || reanalysis?.seek === 'pending'}
+          disabled={!chosen || !chosen.affordable || reanalysis?.seek === 'pending' || view.micCheck?.phase === 'running'}
           onClick={() => chosen && chosen.affordable && confirmStart({ isMuted, onUnmute, onConfirm }, chosen.openEnded ? null : chosen.minutes, view.flag.creditsPerMinute)}
         >
           {chosen ? `${isMuted ? 'Unmute and start' : 'Start'} ${chosen.openEnded ? 'until I stop' : minutesText(chosen.minutes)} · ${creditsText(chosen.openEnded ? chosen.blockPrice : chosen.price)}${chosen.openEnded ? ' held' : ''}` : 'Start'}

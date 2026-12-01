@@ -7,11 +7,12 @@ import { createFactCheckClient } from '../../lib/factcheck/client.js';
 import { createFactCheckSession } from '../../lib/factcheck/session.js';
 import { CaptureError, capturePlatform, isElementCaptureSupported, isMicrophoneSupported, isSupported } from '../../lib/factcheck/capture.js';
 import { readMediaTestSwitch } from '../../lib/factcheck/mediaTestSwitch.js';
+import { micCheckText, micCheckVerdict, runMicCheck } from '../../lib/factcheck/micCheck.js';
 import { trackProductEvent } from '../../lib/productAnalytics.js';
 import { creditsText, refreshCredits, serverCredits, subscribeCredits } from '../../lib/creditsStore.js';
 import { readFactCheckFlag } from './factCheckFlag.js';
 import {
-  RECHECK_ALREADY, RECHECK_FAILED, THREE_HOUR_NOTICE, VERDICTS, errorMessage, lowCreditsNoticeText, priceChangedText, reanalyzeLength, recheckAnswerLost, recheckErrorText, recheckPriceChangedText,
+  MIC_CHECK_CANCELLED_TEXT, MIC_CHECK_NO_UNMUTE_TEXT, MIC_CHECK_REFUSED_TEXT, RECHECK_ALREADY, RECHECK_FAILED, THREE_HOUR_NOTICE, VERDICTS, errorMessage, lowCreditsNoticeText, priceChangedText, reanalyzeLength, recheckAnswerLost, recheckErrorText, recheckPriceChangedText,
 } from './factCheckText.js';
 import {
   coveringPart, partModel, reportErrorText, unlockErrorText, viewErrorText,
@@ -84,6 +85,9 @@ export function createFactCheckController({
   // F493: 'ios' | 'android' | 'desktop', for the per-platform off switches and the field evidence.
   platform = capturePlatform,
   track = trackProductEvent,
+  // F495: the hidden microphone check, and the page's player as { muted, playing, setMuted(next) } (or null).
+  runCheck = runMicCheck,
+  player = () => null,
 } = {}) {
   let flag = OFF;
   let mediaTestOn = false; // F493: the diagnostic switch (?fcmedia=1): the diagnostic line and console lines only
@@ -98,6 +102,9 @@ export function createFactCheckController({
   let shownRoute = null; // F493: the route the start screen last showed ('display' | 'element' | 'microphone' | 'none')
   let confirmedRoute = null; // F493: the route shown when Start was pressed; the capture must take that route
   let seenElement = null; // F491: the page's <video> as last reported
+  // F495: the microphone check on the start screen: { phase: 'ready' | 'running' | 'done', mode, step, total, label,
+  // message, speaker, other, cancel, restore }. speaker / other: { trials, verdict, text } of the last run of each mode.
+  let check = null;
   let captureElement = null; // F491: the <video> the running session reads
   let flagKnown = false; // the first flag read is over (the page lays itself out by this)
   let isSupportedHere = false;
@@ -153,8 +160,124 @@ export function createFactCheckController({
     ...(flagKnown && !isSupportedHere ? { capture: { route: ROUTE_NAME[route.kind] ?? null, lastCapture, external: video.external, capable: micHere || Boolean(readableElement()) } } : {}),
     // F491: the diagnostic line, only with the ?fcmedia=1 switch on and while a phone-route capture runs.
     ...(mediaTestOn && mediaDiag ? { mediaDiag: { ...mediaDiag } } : {}),
+    // F495: the microphone check, only with the ?fcmedia=1 switch on, on the start screen of the microphone route.
+    ...(checkOffered(route.kind) ? { micCheck: checkView() } : {}),
   }; };
   const pageElement = () => { try { return getMediaElement?.() ?? null; } catch { return null; } };
+
+  // ---- F495: the microphone check. It starts no session, makes no server call and holds nothing. ----
+  function checkOffered(kind) {
+    if (!mediaTestOn || !flagKnown || isSupportedHere || sessionState.status !== 'choosing') return false;
+    return kind === 'microphone' || check?.phase === 'running';
+  }
+  const pagePlayer = () => { try { return player?.() ?? null; } catch { return null; } };
+  function checkView() {
+    const c = check || { phase: 'ready' };
+    const copy = (r) => (r ? { trials: r.trials.map((t) => ({ ...t })), verdict: { ...r.verdict }, text: r.text } : null);
+    return {
+      phase: c.phase, mode: c.mode ?? null, step: c.step ?? 0, total: c.total ?? 0, label: c.label ?? '', message: c.message ?? '',
+      speaker: copy(c.speaker), other: copy(c.other),
+      text: [c.speaker?.text, c.other?.text].filter(Boolean).join('\n\n'),
+      actions: checkActions,
+    };
+  }
+  // F495: the player is put in the state the mode needs inside the tap (speaker: unmuted, as Start does; other: muted),
+  // and put back as it was when the check ends in any way.
+  function setPlayerMuted(want) {
+    const p = pagePlayer();
+    const el = pageElement();
+    const before = { muted: typeof p?.muted === 'boolean' ? p.muted : null, el, elMuted: el ? Boolean(el.muted) : null };
+    let ok = true;
+    if (before.muted !== want) {
+      if (typeof p?.setMuted === 'function') { try { p.setMuted(want); } catch { ok = false; } } else ok = false;
+    }
+    if (el && before.elMuted !== want) { try { el.muted = want; } catch { /* the page's own state still applies */ } }
+    return {
+      ok,
+      restore() {
+        if (before.muted !== null && before.muted !== want) { try { pagePlayer()?.setMuted?.(before.muted); } catch { /* left as it is */ } }
+        if (el && before.elMuted !== null && before.elMuted !== want) { try { el.muted = before.elMuted; } catch { /* left as it is */ } }
+      },
+    };
+  }
+  const readPlayerState = () => {
+    const p = pagePlayer();
+    const el = pageElement();
+    return {
+      muted: typeof p?.muted === 'boolean' ? p.muted : null, playing: typeof p?.playing === 'boolean' ? p.playing : null,
+      element: el ? { muted: el.muted, volume: el.volume, paused: el.paused } : null,
+    };
+  };
+  function checkStart(mode = 'speaker') {
+    if (check?.phase === 'running' || sessionState.status !== 'choosing' || !checkOffered(captureRoute().kind)) return false;
+    const m = mode === 'other' ? 'other' : 'speaker';
+    const prev = check;
+    const mute = setPlayerMuted(m === 'other');
+    const own = {
+      phase: 'running', mode: m, step: 0, total: 0, label: '', message: !mute.ok && m === 'speaker' ? MIC_CHECK_NO_UNMUTE_TEXT : '',
+      speaker: prev?.speaker ?? null, other: prev?.other ?? null, cancel: () => {}, restore: () => {},
+    };
+    check = own;
+    const doc = wakeEnv?.document;
+    const onHidden = () => { if (doc?.visibilityState === 'hidden') checkCancel(); };
+    // F495: the check's first microphone request is made here, synchronously inside the user's tap.
+    let run;
+    try {
+      run = runCheck({
+        mode: m, platform: platformHere, readPlayer: readPlayerState,
+        onProgress: ({ step, total, label }) => { if (check !== own) return; Object.assign(own, { step, total, label }); emit(); },
+      });
+    } catch {
+      mute.restore();
+      check = prev;
+      emit();
+      return false;
+    }
+    let restored = false;
+    own.restore = () => {
+      if (restored) return;
+      restored = true;
+      mute.restore();
+      try { doc?.removeEventListener?.('visibilitychange', onHidden); } catch { /* gone */ }
+    };
+    own.cancel = () => { try { run.cancel(); } catch { /* already over */ } };
+    try { doc?.addEventListener?.('visibilitychange', onHidden); } catch { /* no document events */ }
+    emit();
+    Promise.resolve(run.done).then((result) => {
+      own.restore();
+      if (check !== own) return;
+      const verdict = micCheckVerdict(result);
+      const text = micCheckText(result);
+      try { console.info(text); } catch { /* no console */ }
+      own.phase = 'done';
+      if (result.refused) own.message = MIC_CHECK_REFUSED_TEXT;
+      else own[m] = { trials: result.trials, verdict, text };
+      emit();
+    }, () => {
+      own.restore();
+      if (check !== own) return;
+      own.phase = own.speaker || own.other ? 'done' : 'ready';
+      own.message = MIC_CHECK_CANCELLED_TEXT;
+      emit();
+    });
+    return true;
+  }
+  // F495: Cancel, the page being hidden, leaving the start screen, a channel change or closing Live TV: the run is
+  // cancelled (its microphone, context and audio session are released by the run) and the player put back.
+  function checkCancel({ clear = false, quiet = false } = {}) {
+    const c = check;
+    if (c?.phase === 'running') {
+      c.cancel();
+      c.restore();
+      check = clear ? null : { ...c, phase: c.speaker || c.other ? 'done' : 'ready', message: MIC_CHECK_CANCELLED_TEXT };
+    } else if (clear) check = null;
+    if (!quiet) emit();
+  }
+  const checkActions = {
+    start: (mode) => checkStart(mode),
+    cancel: () => checkCancel(),
+    clear: () => { if (check?.phase !== 'running') { check = null; emit(); } },
+  };
   // F491: "Reload stream" or a stream failure replaces or removes the <video> without changing the target. A session
   // reading the old element would hear nothing and keep charging, so it is ended through the ordinary stop.
   function stopIfElementReplaced() {
@@ -322,6 +445,7 @@ export function createFactCheckController({
     if (state.status === 'idle' || (state.status === 'sharing' && !ACTIVE.has(prev.status))) clearRechecks();
     if (state.status === 'sharing' && !ACTIVE.has(prev.status)) recheckNotices = [];
     if (state.status === 'idle') mediaDiag = null;
+    if (state.status !== 'choosing' && check) checkCancel({ clear: true, quiet: true }); // F495: the start screen is gone
     // F493: the session's event, once, when it is over (a cancel while the browser's prompt is open is a refusal).
     if (report && !report.sent) {
       if (FINISHED.has(state.status)) sendReport(outcomeOf(state));
@@ -441,6 +565,7 @@ export function createFactCheckController({
   // Closing the modal ends what is running but keeps the ended or error view, so a charge or a stop
   // warning is still there when Live TV is opened again.
   async function close() {
+    if (check) checkCancel({ clear: true, quiet: true }); // F495
     loadId++; // a flag read still in flight is dropped
     chooseId++;
     startId++;
@@ -457,7 +582,7 @@ export function createFactCheckController({
   function setTarget(next) {
     const changed = target !== undefined && next !== target;
     target = next;
-    if (changed) { startId++; clearRechecks(); resetShared(); }
+    if (changed) { startId++; clearRechecks(); resetShared(); if (check) checkCancel({ clear: true, quiet: true }); }
     if (changed && session) {
       const status = sessionState.status;
       if (status === 'choosing') session.cancelChoice();
@@ -492,6 +617,7 @@ export function createFactCheckController({
   async function start(params, minutes, expected, token) {
     if (!flag.available) return;
     if (token !== undefined && token !== startId) return;
+    if (check?.phase === 'running') return; // F495: no session starts while the microphone check runs
     // F492: "Until I stop" is never started on the microphone route (room noise is never silent, so nothing would end
     // it but the three-hour ceiling). The picker does not offer it; this refuses it even if asked: no start, no hold.
     const now_ = captureRoute().kind;
