@@ -1,5 +1,5 @@
 // F450: the file manager's sheet against the site's look (index.css tokens, the header, the phone's bars).
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('./fileManager.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -68,5 +68,90 @@ describe('F450 — buttons and spinners follow the site', () => {
 
   it('turns the spinners the components mark with .animate-spin', () => {
     expect(decls('.fm-shell .animate-spin')).toMatch(/animation:\s*spin/);
+  });
+});
+
+// F513: a class the markup draws with and no rule styles is a defect nobody sees until a phone shows it. The grid card's
+// footer had no rule, so the size and the date ran together ("181.5 KB2d ago"). Every fm- class any component in this
+// folder uses must have a rule.
+describe('F513 — every class the file manager components use has a rule', () => {
+  const sources = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.jsx') && !f.includes('.test.'));
+  const used = [...new Set(sources.flatMap((f) => {
+    const jsx = readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+    return [...jsx.matchAll(/(?<![\w$-])(fm-[a-z][a-z0-9-]*[a-z0-9])/g)].map(([, c]) => c);
+  }))].sort();
+
+  it('finds the components\' classes (the scan itself is not empty)', () => {
+    expect(used).toContain('fm-grid-card-footer');
+    expect(used.length).toBeGreaterThan(40);
+  });
+
+  it.each(used)('.%s', (cls) => {
+    expect(css).toMatch(new RegExp(`\\.${cls}(?![a-z0-9-])`));
+  });
+
+  it('shows the size and the date apart: the footer is a row with a gap', () => {
+    const footer = decls('.fm-grid-card-footer');
+    expect(footer).toMatch(/display:\s*flex/);
+    expect(footer).toMatch(/justify-content:\s*space-between/);
+    expect(footer).toMatch(/gap:\s*\d+px/);
+  });
+});
+
+describe('F513 — the selection bar on a phone', () => {
+  const bar = decls('.fm-bulk-bar', phone);
+
+  it('is fixed above the bottom bar and the safe area, across the window, and wraps (it was a 90vw pill that did not)', () => {
+    expect(bar).toMatch(/position:\s*fixed/);
+    expect(bar).toMatch(/flex-wrap:\s*wrap/);
+    expect(bar).toMatch(/max-width:\s*none/);
+    expect(bar).toMatch(/transform:\s*none/);
+    expect(bar).toMatch(/bottom:\s*calc\(56px \+ var\(--sab, 0px\)/);
+    expect(bar).toMatch(/left:/);
+    expect(bar).toMatch(/right:/);
+    expect(bar).toMatch(/overflow-y:\s*auto/); // a short landscape window scrolls the bar, not the page
+  });
+
+  it('keeps its buttons 44 px high and above the upload queue (100), below the bottom bar (900)', () => {
+    expect(decls('.fm-bulk-bar > button', phone)).toMatch(/min-height:\s*44px/);
+    expect(decls('.fm-bulk-bar > button', phone)).toMatch(/min-width:\s*44px/);
+    expect(zIndex(bar)).toBeGreaterThan(zIndex(decls('.fm-upload-queue-panel')));
+    expect(zIndex(bar)).toBeLessThan(900);
+  });
+
+  it('puts Clear selection on the first row beside the count', () => {
+    expect(decls('.fm-bulk-bar > button[aria-label="Clear selection"]', phone)).toMatch(/order:\s*1/);
+    expect(decls('.fm-bulk-bar .fm-bulk-count', phone)).toMatch(/flex:\s*1 1 calc\(100% - \d+px\)/);
+  });
+});
+
+describe('F513 — the item menu and the controls on a phone', () => {
+  const touch = media.filter(([whole]) => /pointer:\s*coarse/.test(whole)).map(([, body]) => body).join('\n');
+
+  it('clamps the menu into the free area, above the bottom bar and the safe area, over the selection bar', () => {
+    const menu = decls('.fm-context-menu', phone);
+    expect(menu).toMatch(/position:\s*fixed/);
+    expect(menu).toMatch(/bottom:\s*calc\(56px \+ var\(--sab, 0px\)/);
+    expect(menu).toMatch(/max-height:/);
+    expect(zIndex(menu)).toBeGreaterThan(zIndex(decls('.fm-bulk-bar', phone)));
+    expect(zIndex(decls('.fm-menu-scrim', phone))).toBeGreaterThan(zIndex(decls('.fm-bulk-bar', phone)));
+    expect(zIndex(decls('.fm-menu-scrim', phone))).toBeLessThan(zIndex(menu));
+  });
+
+  it('hides the list/grid toggle where the list is always the grid', () => {
+    expect(decls('.fm-view-toggle', phone)).toMatch(/display:\s*none/);
+  });
+
+  it('gives the menu button, the menu items and the view buttons 44 px on phones and touch screens', () => {
+    expect(decls('.fm-grid-card-head .fm-btn-icon', touch)).toMatch(/min-height:\s*44px/);
+    expect(decls('.fm-grid-card-head .fm-btn-icon', touch)).toMatch(/min-width:\s*44px/);
+    expect(decls('.fm-context-menu .fm-nav-btn', touch)).toMatch(/min-height:\s*44px/);
+    expect(decls('.fm-view-btn', touch)).toMatch(/min-height:\s*44px/);
+    expect(decls('.fm-check-hit')).toMatch(/width:\s*44px/);
+    expect(decls('.fm-check-hit')).toMatch(/height:\s*44px/);
+  });
+
+  it('keeps the desktop menu a popover under its button', () => {
+    expect(decls('.fm-context-menu')).toMatch(/position:\s*absolute/);
   });
 });

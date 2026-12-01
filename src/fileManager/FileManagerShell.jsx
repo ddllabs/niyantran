@@ -579,6 +579,14 @@ export default function FileManagerShell({ onClose } = {}) {
           onRestoreItem={(item, kind) => handleRestore([item.id], kind)}
           onPermanentDeleteItem={(item, kind) => handlePermanentDelete([item.id], kind)}
           onUploadClick={() => fileInputRef.current?.click()}
+          onMoveItem={(item, kind) => {
+            // F513: Move from an item's own menu (touch). The Move dialog moves the selection, so the selection
+            // becomes this item alone. (The two selection setters and the dialog's state are batched.)
+            clearSelection();
+            if (kind === 'folder') handleSelectFolder(item.id, false, true);
+            else handleSelectFile(item.id, false, true);
+            setIsMoveModalOpen(true);
+          }}
         />
       </main>
 
