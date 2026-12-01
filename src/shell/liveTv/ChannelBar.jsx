@@ -58,8 +58,10 @@ function Grid({ groups, activeId, onPick, empty }) {
  * channels   every channel, with the status to show; lists   the ten lists ({ id, name, short, kind });
  * following  followed channel ids, in the order followed;   activeChannelId, playbackMode   what is playing
  * initial    { top, pop, query, region, sheet } opens the bar in a given state (previews and tests)
+ * pasteOpen, onTogglePaste, pasteSlot   (phones) the Paste a link icon button, whether its field is open, and the field
+ *            itself, drawn under the buttons. The page owns all three; without onTogglePaste there is no button.
  */
-export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loading, following = [], onSelectChannel, onModalChange, initial = {} }) {
+export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loading, following = [], onSelectChannel, onModalChange, initial = {}, pasteOpen = false, onTogglePaste, pasteSlot = null }) {
   const tops = lists.filter((l) => l.kind === 'top');
   const segs = lists.filter((l) => l.kind !== 'top');
   // Opens on My list when the user follows a channel that is still there, otherwise on the first top list.
@@ -277,6 +279,18 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
             ))}
           </div>
         </div>
+        {/* Phones: the two icon buttons sit right after the segments (the row's order is its keyboard order), then the
+            paste field when it is open, then the strip. Hidden from 601px (channelBar.css). */}
+        <button type="button" className="ltv-action-btn ltv-iconbtn ltv-sheet-open" aria-haspopup="dialog" aria-expanded={Boolean(sheet)} title="Channels" onClick={(e) => { back.current = e.currentTarget; setSheet({ view: 'home' }); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg>
+          <span className="ltv-sr-only">Channels</span>
+        </button>
+        {onTogglePaste ? (
+          <button type="button" className="ltv-action-btn ltv-iconbtn ltv-paste-open" aria-label="Paste a link" title="Paste a link" aria-expanded={Boolean(pasteOpen)} aria-controls="ltv-paste-body" onClick={onTogglePaste}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+          </button>
+        ) : null}
+        {pasteSlot}
         <nav className="ltv-strip-wrap" aria-label="Available Channels">
           {loading ? (
             <div className="ltv-strip-loading">Loading curated sources...</div>
@@ -292,9 +306,6 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
             <button type="button" className="ltv-arrow" aria-label="Scroll channels right" onClick={() => scrollStrip(strip.current, 1)}><span aria-hidden="true">›</span></button>
           </div>
         </nav>
-        <button type="button" className="ltv-action-btn ltv-sheet-open" aria-haspopup="dialog" aria-expanded={Boolean(sheet)} onClick={(e) => { back.current = e.currentTarget; setSheet({ view: 'home' }); }}>
-          Channels
-        </button>
       </div>
 
       <div className="ltv-row ltv-seg-row">

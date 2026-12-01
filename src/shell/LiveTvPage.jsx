@@ -26,7 +26,7 @@ import { canSeekVideo, embedVideoId, playingTarget } from './factcheck/factCheck
 import { useFactCheck } from './factcheck/useFactCheck.js';
 import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
 import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
-import { HlsControls, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
+import { HlsControls, RELOAD_ARM_MS, RELOAD_ARMED_TEXT, fullscreenKind, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
@@ -50,6 +50,26 @@ const switchableOf = (c, trusted) => !trusted && (!c.embedUrl || Boolean(c.hinte
 // A tile says LIVE for a channel other than the one watched only while the list is young, and only if this page
 // would play a live video when the channel is opened.
 const willPlayLive = (c, listFresh) => listFresh && (listLiveOf(c) || (REAL_VIDEO_ID.test(c.liveVideoId || '') && switchableOf(c, false)));
+
+// F500 T2: the width at which the page is a phone (liveTv.css uses the same query). Two choices are made in script
+// from it: where the paste field lives, and which lower tab opens first. Everything else is CSS.
+const PHONE_QUERY = '(max-width: 600px)';
+function usePhone() {
+  const read = () => {
+    try { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches === true; } catch { return false; }
+  };
+  const [phone, setPhone] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    let query = null;
+    try { query = window.matchMedia(PHONE_QUERY); } catch { return undefined; }
+    const sync = () => setPhone(query.matches === true);
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => query.removeEventListener?.('change', sync);
+  }, []);
+  return phone;
+}
 
 // F359: a shell page at #/livetv. `open` says whether it is the page being shown; it stays mounted after the
 // first visit and draws nothing while closed. `onClose` is kept for the shell; the page has no Back button of its own (the shell's navigation leaves it).
@@ -95,6 +115,14 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [pasteText, setPasteText] = useState('');
   const [pasteError, setPasteError] = useState(false); // false | 'invalid' | 'channel'
   const [pasteOpen, setPasteOpen] = useState(false); // phones: the field opens from a button
+  const phone = usePhone();
+  const focusPasteRef = useRef(false); // the bar's Paste a link button opened the field: focus goes into it
+  const [stageEl, setStageEl] = useState(null); // the player stage (callback ref), for --ltv-stage-h
+  // Fix round A: whether the player box can go fullscreen (HlsControls' own test, with no <video>: a YouTube iframe
+  // has no element-level fallback). Where it cannot (iPhone Safari), the YouTube row draws no Fullscreen button;
+  // YouTube's own fullscreen button still works there. Assumed until the box is mounted, as the stream bar does.
+  const [ytFullscreen, setYtFullscreen] = useState(true);
+  const [tabChosen, setTabChosen] = useState(false); // the user picked a lower tab: the phone default no longer applies
   const [playerInfo, setPlayerInfo] = useState(null);
   const [playerError, setPlayerError] = useState(null); // the player's error code, or null
 
@@ -129,6 +157,29 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   useEffect(() => {
     if (open) titleRef.current?.focus({ preventScroll: true });
   }, [open]);
+
+  // F500 T2: the stage's height (video plus, for a YouTube player, its slim row) is written on the page as
+  // --ltv-stage-h, for the rules that must start below it. A ResizeObserver keeps it current (written once where
+  // there is none). Only the phone rules read it, so it is measured on phones only (fix round A): from 601px nothing
+  // is observed and the value is removed.
+  useEffect(() => {
+    const pageEl = stageEl?.closest?.('.ltv-page');
+    if (!phone || !stageEl || !pageEl?.style) return undefined;
+    const write = () => pageEl.style.setProperty('--ltv-stage-h', `${Math.ceil(stageEl.getBoundingClientRect().height)}px`);
+    write();
+    let observer = null;
+    if (typeof ResizeObserver === 'function') { observer = new ResizeObserver(write); observer.observe(stageEl); }
+    return () => { observer?.disconnect(); pageEl.style.removeProperty('--ltv-stage-h'); };
+  }, [stageEl, phone]);
+  useEffect(() => {
+    if (open) setYtFullscreen(fullscreenKind(playerContainerRef.current, null) === 'container');
+  }, [open]);
+  // The bar's Paste a link button opened the field: focus moves into it (it is shown by the same render).
+  useEffect(() => {
+    if (!pasteOpen || !focusPasteRef.current) return;
+    focusPasteRef.current = false;
+    if (typeof document !== 'undefined') document.getElementById('ltv-paste-input')?.focus?.();
+  }, [pasteOpen]);
 
   // Load channels catalogue
   const { channels, channelsLoading, lists, listReadAt, categories, setChannelsNonce } = useChannelCatalogue(open, setActiveChannelId);
@@ -656,6 +707,31 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     });
     setLookupNonce((n) => n + 1);
   }
+  // Reload feed, wherever it is drawn: the page's button, the YouTube row under the video, the stream bar.
+  function reloadFeed() {
+    setPlayerError(null);
+    if (hlsMode) { reloadHls(); return; }
+    setReloadKey((k) => k + 1);
+    if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel();
+  }
+  // F503: on a device without tab sharing a session hears the page's own video (the stream route) or the room (the
+  // microphone route), so a reload ends it (stream_reloaded) or leaves it listening to a muted, paused video until the
+  // no-speech stop, charged. While one is open there, Reload feed takes two taps: the first arms every Reload feed
+  // button (each then says what the second does), a second within RELOAD_ARM_MS reloads. Idle, or where tab sharing
+  // works, one tap reloads as before.
+  const reloadGuarded = factCheck.tabSharing === false && SESSION_ACTIVE.has(sessionStatus);
+  const [reloadArming, setReloadArming] = useState(false);
+  const reloadArmed = reloadGuarded && reloadArming;
+  useEffect(() => {
+    if (!reloadArming) return undefined;
+    const t = setTimeout(() => setReloadArming(false), RELOAD_ARM_MS);
+    return () => clearTimeout(t);
+  }, [reloadArming]);
+  function pressReload() {
+    if (reloadGuarded && !reloadArmed) { setReloadArming(true); return; }
+    setReloadArming(false);
+    reloadFeed();
+  }
   const selectChannel = (ch) => {
     leaveLink();
     if (ch.id !== activeChannelId) {
@@ -695,6 +771,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   if (!open) return null;
 
   const factCheckOffered = factCheck.view?.flag?.available === true;
+  // F500 T2: what the stage shows. A YouTube player is the iframe branch of the chain above (the same conditions, in
+  // the same order); the stream has its own bar; anything else is a card with no video.
+  const showIframe = !(channelsLoading && !activeChannel) && !ytOnly && !hlsDown && !hlsMode && !channelCard
+    && !(streamError || !embedSrc) && !linkBlocked && isPlaying;
+  const playerKind = showIframe ? 'iframe' : hlsMode && !hlsDown ? 'hls' : 'card';
   // The layout must not regrid when the flag arrives. Until the flag read is over (the controller says so; a view
   // that does not say is taken as known) the layout follows the answer remembered for this account in this tab,
   // if there is one; with none, the paste-link row is a neutral placeholder and the single column is kept. The
@@ -727,7 +808,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   ];
   // My sessions can stop being offered while it is the chosen tab: show Channel Videos then, so one tab stays
   // the tab stop and the panel is not empty.
-  const shownTab = tabs.some(([id]) => id === activeTab) ? activeTab : 'videos';
+  // F500 T2, phones: with no videos the first tab is My sessions, until the user chooses one.
+  const sessionsFirst = phone && !tabChosen && factCheckOffered && !videosLoading && videosOwner === activeChannelId && videos.length === 0;
+  const wantedTab = sessionsFirst ? 'sessions' : activeTab;
+  const shownTab = tabs.some(([id]) => id === wantedTab) ? wantedTab : 'videos';
   const linkTitle = infoNow?.title || 'YouTube video';
   const programTitle = linkId
     ? linkTitle
@@ -738,6 +822,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // B4: paste a YouTube video or live link. It lives at the top of the fact-check panel (the panel is told to show
   // it), or above the player where fact-check is not offered. On phones the field opens from a button.
   const linkForm = renderLinkForm({ pasteOpen, setPasteOpen, handleLoadLink, pasteText, setPasteText, pasteError, setPasteError });
+  // F500 T2, phones: the field opens inside the channel bar, under the segments, from the bar's Paste a link button;
+  // while a session runs it is the panel's again (its own paste button opens it there, beside Stop). One field, one place.
+  const sessionLive = sessionStatus === 'running' || sessionStatus === 'ending';
+  const fieldInBar = phone && !sessionLive && !barPending && lists.length > 0;
 
   return (
     <section className="ltv-page" aria-label="Live TV">
@@ -762,6 +850,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
           following={followIds}
           onSelectChannel={selectChannel}
           onModalChange={setBarModal}
+          pasteOpen={pasteOpen}
+          onTogglePaste={() => { focusPasteRef.current = !pasteOpen; setPasteOpen((v) => !v); }}
+          pasteSlot={fieldInBar ? linkForm : null}
         />
       ) : (
         <ChannelCard
@@ -778,7 +869,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
       )}
       </div>
 
-      {panelLayout ? null : linkPending
+      {panelLayout || fieldInBar ? null : linkPending
         ? <div className="ltv-linkbar ltv-linkbar--pending" aria-hidden="true" />
         : <div className="ltv-linkbar" inert={barModal ? true : undefined}>{linkForm}</div>}
 
@@ -786,7 +877,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
         <div className={`ltv-split${panelLayout ? ' has-panel' : ''}`}>
         <div className="ltv-videocol">
           {/* Player Stage */}
-          <section className="ltv-player-stage">
+          <section className="ltv-player-stage" ref={setStageEl}>
           <div className="ltv-video-container" ref={playerContainerRef}>
             {channelsLoading && !activeChannel ? (
               // The channels are still coming: a neutral box in the video's own 16:9 place (never the offline card).
@@ -846,6 +937,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 muted={isMuted}
                 onToggleMute={() => applyMute(!isMuted)}
                 label={activeChannel?.name}
+                onReload={pressReload}
+                reloadArmed={reloadArmed}
               />
             ) : null}
             {sessionRunning ? (
@@ -855,12 +948,40 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               </>
             ) : null}
           </div>
+          {showIframe ? (
+            // F500 T2, phones: a YouTube player draws its own bar along its bottom and its icons along its top, so
+            // nothing of ours goes over it: Unmute, Reload feed, Fullscreen and the fact-check status sit in a slim row
+            // under the video (hidden from 601px, where the page's own buttons under the video do the same).
+            <div className="ltv-ytbar" role="group" aria-label="Player controls">
+              <button type="button" className={`ltv-ytbar-btn ltv-ytbar-mute${isMuted ? ' is-muted' : ''}`} title={isMuted ? 'Unmute Player' : 'Mute Player'} onClick={() => applyMute(!isMuted)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+                  {isMuted
+                    ? <path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12a7 7 0 0 1-.8 3.2l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-6-8.5v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3a8 8 0 0 1-2.3 1.2v2.1a10 10 0 0 0 3.7-1.9l2 2 1.3-1.3L4.3 3zM12 4 9.9 6.1 12 8.2z" />
+                    : <path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />}
+                </svg>
+                <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+              </button>
+              <button
+                type="button" className={`ltv-ytbar-btn${reloadArmed ? ' is-armed' : ''}`} data-armed={reloadArmed ? 'true' : undefined}
+                aria-label={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload feed'} title={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Live Feed'} onClick={pressReload}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></svg>
+                {reloadArmed ? <span className="ltv-reload-armed">{RELOAD_ARMED_TEXT}</span> : null}
+              </button>
+              {ytFullscreen ? (
+                <button type="button" className="ltv-ytbar-btn" aria-label="Fullscreen" title="Fullscreen" onClick={toggleFullscreen}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
+                </button>
+              ) : null}
+              {pillText ? <span className={notHearing ? 'ltv-ytbar-chip ltv-ytbar-chip--quiet' : 'ltv-ytbar-chip'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span> : null}
+            </div>
+          ) : null}
 
           </section>
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
           {renderNowPlaying({
-            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, setPlayerError, reloadHls, setReloadKey, retryChannel,
+            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed: pressReload, reloadArmed, playerKind, phone,
           })}
         </div>
 
@@ -889,7 +1010,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               focusRequest={seeWhy}
               videoTitle={videoTitle}
               remainingSeconds={remainingSeconds}
-              linkForm={linkForm}
+              linkForm={fieldInBar ? null : linkForm}
               linkOpen={pasteOpen}
               onToggleLink={() => setPasteOpen((v) => !v)}
               canSeek={canSeek}
@@ -901,7 +1022,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
         {/* Lower Section Tabs: the lower area, at its natural height (the page scrolls, liveTv.css) */}
         {renderLowerTabs({
-          tabs, shownTab, setActiveTab, scheduleLoading, scheduleError, schedule, channelsLoading, activeChannel, videosLoading, videosError, videos, activeVideo, playbackMode, handlePlayVideo, handleOpenDesk, archiveLoading, archiveError, archive, selectedBroadcastId, handlePlayArchive, factCheckOffered, factCheck, pastChannels,
+          tabs, shownTab, setActiveTab: (id) => { setTabChosen(true); setActiveTab(id); }, scheduleLoading, scheduleError, schedule, channelsLoading, activeChannel, videosLoading, videosError, videos, activeVideo, playbackMode, handlePlayVideo, handleOpenDesk, archiveLoading, archiveError, archive, selectedBroadcastId, handlePlayArchive, factCheckOffered, factCheck, pastChannels,
         })}
       </div>
       </div>

@@ -9,6 +9,11 @@ import { useEffect, useRef, useState } from 'react';
 
 export const HIDE_MS = 3000; // the bar fades out after this long without the pointer, a touch or a key
 export const LIVE_WITHIN_S = 20; // playing this close to the live edge counts as live
+// F503: while a fact-check runs on a phone route (the stream or the microphone), a reload ends the session or leaves it
+// listening to a muted, paused video, so Reload feed takes two taps there: the first arms it and says why, a second
+// within RELOAD_ARM_MS reloads. The page keeps that state (LiveTvPage.jsx); every Reload feed button shows it.
+export const RELOAD_ARM_MS = 5000;
+export const RELOAD_ARMED_TEXT = 'Reload ends the fact-check. Tap again to reload.';
 
 const swallow = () => {};
 const bareDoc = () => (typeof document !== 'undefined' ? document : null);
@@ -63,6 +68,7 @@ const PauseIcon = () => <Icon><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></Icon>;
 const VolumeIcon = ({ muted }) => (muted
   ? <Icon><path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12a7 7 0 0 1-.8 3.2l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-6-8.5v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3a8 8 0 0 1-2.3 1.2v2.1a10 10 0 0 0 3.7-1.9l2 2 1.3-1.3L4.3 3zM12 4 9.9 6.1 12 8.2z" /></Icon>
   : <Icon><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" /></Icon>);
+const ReloadIcon = () => <Icon><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z" /></Icon>;
 const FullscreenIcon = ({ on }) => (on
   ? <Icon><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z" /></Icon>
   : <Icon><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></Icon>);
@@ -73,8 +79,12 @@ const FullscreenIcon = ({ on }) => (on
  * muted         the page's mute state
  * onToggleMute  the page's mute handler (keeps the page's state and the video in step)
  * label         the channel's name, for the control group's name
+ * onReload      the page's Reload feed handler; when given, a Reload feed button joins the bar (phones only: CSS hides it
+ *               from 601px, where the page's own Reload Feed button under the video stays)
+ * reloadArmed   F503: the page armed Reload feed (a session runs): the button says what a second tap does, and the bar
+ *               stays shown until it is pressed again or disarms
  */
-export function HlsControls({ player, containerRef, muted, onToggleMute, label = 'Live TV', doc = bareDoc() }) {
+export function HlsControls({ player, containerRef, muted, onToggleMute, label = 'Live TV', onReload, reloadArmed = false, doc = bareDoc() }) {
   const [paused, setPaused] = useState(true); // true until the video says it plays: it starts on autoplay
   const [shown, setShown] = useState(true); // the bar is visible (it starts visible and fades after HIDE_MS)
   const [volume, setVolume] = useState(1);
@@ -166,7 +176,7 @@ export function HlsControls({ player, containerRef, muted, onToggleMute, label =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const visible = shown || paused;
+  const visible = shown || paused || reloadArmed;
   return (
     <div
       className="ltv-hlsbar"
@@ -202,6 +212,14 @@ export function HlsControls({ player, containerRef, muted, onToggleMute, label =
         <span className="ltv-hlsbar-livedot" aria-hidden="true" />LIVE
       </button>
       <span className="ltv-hlsbar-spacer" />
+      {onReload ? (
+        <button
+          type="button" className={`ltv-hlsbar-btn ltv-hlsbar-reload${reloadArmed ? ' is-armed' : ''}`} data-armed={reloadArmed ? 'true' : undefined}
+          aria-label={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload feed'} title={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload feed'} onClick={() => onReload()}
+        >
+          <ReloadIcon />{reloadArmed ? <span className="ltv-reload-armed">{RELOAD_ARMED_TEXT}</span> : null}
+        </button>
+      ) : null}
       {fsKind ? (
         <button type="button" className="ltv-hlsbar-btn" aria-label="Fullscreen" aria-pressed={fullscreen} onClick={goFullscreen}>
           <FullscreenIcon on={fullscreen} />

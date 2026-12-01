@@ -1019,14 +1019,9 @@
 
 @media (max-width: 600px) {
   .ltv-linkbar--pending { min-height: 40px; }
-  .ltv-main { gap: 12px; padding: 8px 12px 24px; scroll-padding-top: calc((100vw - 24px) * 9 / 16 + 12px); }
   .ltv-channelcard { padding: 12px; border-radius: 12px; }
   .ltv-strip-arrows { display: none; } /* the strip scrolls by touch; the arrows crowd the tiles */
 
-  /* The video column dissolves into the split so the stage can stay put while the panel scrolls beneath it. */
-  .ltv-split { gap: 10px; }
-  .ltv-videocol { display: contents; }
-  .ltv-player-stage { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--bg); }
   .ltv-video-container { border-radius: 10px; }
   .ltv-claimstrip-live { left: 6px; right: 6px; bottom: 52px; }
   .ltv-fcpill { top: 6px; right: 6px; font-size: 11px; }
@@ -1113,3 +1108,237 @@
 .theme-dark .ltv-offline-badge { color: #fca5a5; }
 .theme-dark .ltv-archive-badge { color: #a5b4fc; }
 .theme-dark .ltv-video-playback-badge { color: #d8b4fe; }
+
+/* ===== F500 T1: phone page height and pinned video. Task T1 edits only between these two comments (plus deleting the old rules this block replaces). ===== */
+/* Up to 600px the page is exactly as tall as the window between the shell's top bar and its bottom bar, and
+   .ltv-main is its one scroller: the channel selector scrolls away above, the panel and the lower tabs scroll under,
+   and the whole stage (the video and anything drawn in it) stays pinned directly under the top bar.
+   Before F500 the stage was sticky but nothing bounded the page: where the document root is not held to the window
+   (marketing.css frees html, body and #root below 1000px once it has loaded), the shell's work row grew to its content,
+   .ltv-main never scrolled, the document scrolled instead and took the video with it. The height here does not
+   depend on the ancestors, so the page is bounded either way.
+   - --ltv-top and --ltv-bottom are the bar heights the shell exposes (mobileNav.css; the bottom one includes the
+     safe area and is 0 where the bar is hidden). Other phone rules read them; each falls back to 56px.
+   - dvh follows the iOS toolbar; 100vh is the fallback for browsers without it. The keyboard does not change dvh,
+     so opening the paste field does not resize the page or move the video.
+   - The body, the split and the video column have no box here, so the stage's sticky range is the whole scroller
+     (it no longer lets go when the lower tabs arrive). The DOM, the focus order and the inert attribute are as before.
+   - Sticky offsets count from inside the scroller's padding, so the stage sticks at minus the top padding to sit
+     on the top bar's edge.
+   - The stage keeps its own container, so fullscreen (toggleFullscreen, HlsControls) is unchanged. */
+@media (max-width: 600px) {
+  .ltv-page {
+    --ltv-top: var(--nter-mob-header-h, 56px);
+    --ltv-bottom: var(--nter-mob-nav-h, 56px);
+    flex: none;
+    align-self: start;
+    height: calc(100vh - var(--ltv-top) - var(--ltv-bottom));
+    height: calc(100dvh - var(--ltv-top) - var(--ltv-bottom));
+  }
+  .ltv-main {
+    --ltv-main-pt: 8px;
+    gap: 12px;
+    padding: var(--ltv-main-pt) 12px 24px;
+    overscroll-behavior-y: contain;
+    /* A control scrolled into view (keyboard focus) lands below the whole pinned stage: its measured height
+       (--ltv-stage-h, written on phones by LiveTvPage.jsx: the video plus a YouTube player's row and the stage's own
+       padding), or before it is known the 16:9 video plus the stage's 4px + 6px padding; then a 12px gap. */
+    scroll-padding-top: calc(var(--ltv-stage-h, calc((100vw - 24px) * 9 / 16 + 10px)) + 12px);
+  }
+  .ltv-body, .ltv-split, .ltv-videocol { display: contents; }
+  .ltv-player-stage { position: sticky; top: calc(-1 * var(--ltv-main-pt)); z-index: 5; padding: 4px 0 6px; background: var(--bg); }
+}
+/* ===== end F500 T1 ===== */
+
+/* ===== F500 T2: phone selector row, now playing, player controls and contextual chips. Task T2 edits only between these two comments. ===== */
+/* Phone only (up to 600px; from 601px nothing here applies): the YouTube row under the video, the stream bar's Reload
+   feed button and the Follow star are drawn in the markup at every width and shown only by the query below. The page's
+   own Pause, Mute, Fullscreen and Reload Feed buttons (class ltv-act--replaced) are hidden there, because the row or the
+   bar replaces them. Colours are the app's tokens, so both themes work; nothing here animates. */
+.ltv-ytbar {
+  display: none;
+}
+.ltv-hlsbar-reload {
+  display: none;
+}
+.ltv-follow-star {
+  display: none;
+}
+@media (max-width: 600px) {
+  /* Now playing: the tile, then the name on one line, a badge and one detail line; Follow is a star at the right; the
+     chips (Open Desk, Back to channels, Watch on YouTube, Return to Live Feed, and Reload Feed on a card) wrap
+     underneath. The controls box dissolves into the row, so only what is shown takes room. */
+  .ltv-nowplaying {
+    position: relative;
+  }
+  .ltv-nowplaying .ltv-player-controls {
+    display: contents;
+  }
+  .ltv-nowplaying[data-pending] .ltv-player-controls {
+    display: none;
+  }
+  .ltv-nowplaying .ltv-program-info {
+    flex: 1 0 calc(100% - 50px);
+    box-sizing: border-box;
+    padding-right: 50px;
+  }
+  .ltv-nowplaying .ltv-program-info h3 {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ltv-nowplaying .ltv-np-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ltv-nowplaying .ltv-action-btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .ltv-nowplaying .ltv-follow-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+  .ltv-follow-btn[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  .ltv-follow-star {
+    display: block;
+  }
+  .ltv-follow-btn[aria-pressed='true'] .ltv-follow-star {
+    fill: currentColor;
+  }
+  .ltv-follow-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .ltv-act--replaced {
+    display: none;
+  }
+
+  /* A YouTube player draws its own bar along its bottom and its icons along its top: nothing of ours is over either.
+     The status pill moves to the row; the newest-claim strip stays 64px up, clear of YouTube's bar. */
+  .ltv-video-frame ~ .ltv-fcpill {
+    display: none;
+  }
+  /* Fix round A: in fullscreen only the video container is shown (it is the fullscreen element, the iframe's parent),
+     and the row (with the status chip) is outside it, so the pill comes back there. Two rules: a browser drops a
+     whole rule whose selector it does not know. */
+  :fullscreen > .ltv-video-frame ~ .ltv-fcpill {
+    display: inline-flex;
+  }
+  :-webkit-full-screen > .ltv-video-frame ~ .ltv-fcpill {
+    display: inline-flex;
+  }
+  .ltv-video-frame ~ .ltv-claimstrip-live {
+    bottom: 64px;
+  }
+  .ltv-ytbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding-top: 6px;
+  }
+  .ltv-ytbar-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ltv-ytbar-btn.is-muted {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+  }
+  .ltv-ytbar-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ltv-ytbar-chip {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ltv-ytbar-chip--quiet {
+    color: var(--warn);
+  }
+  .ltv-ytbar-chip--quiet .ltv-fcpill-dot {
+    background: #fbbf24;
+    animation: none;
+  }
+
+  /* The stream's bar keeps its place on the video and gains Reload feed; its buttons are finger-sized. */
+  .ltv-hlsbar-reload {
+    display: inline-flex;
+  }
+  .ltv-hlsbar {
+    min-height: 56px;
+    padding: 8px 6px 4px;
+  }
+  .ltv-hlsbar-btn,
+  .ltv-hlsbar-live {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* F503: Reload feed armed (a fact-check runs; a second tap reloads). The button shows why in words, beside its icon,
+     and may wrap to two lines; in the YouTube row the status chip gives up its room for it (it shrinks to nothing). */
+  .ltv-ytbar-btn.is-armed,
+  .ltv-hlsbar-reload.is-armed {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 260px;
+    white-space: normal;
+    text-align: left;
+    letter-spacing: 0;
+  }
+  .ltv-ytbar-btn.is-armed {
+    border-color: var(--warn);
+  }
+  .ltv-reload-armed {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+}
+/* ===== end F500 T2 ===== */

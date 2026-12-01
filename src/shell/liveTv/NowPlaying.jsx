@@ -3,12 +3,30 @@
 import { TABS } from '../../desks/tabs.js';
 import { nowPlayingLine } from './channelView.js';
 import { pastedVideoKind, isBlockingPlayerError } from './youtubeLink.js';
+import { RELOAD_ARMED_TEXT } from './HlsControls.jsx';
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 
+// F500 T2: `playerKind` is what the stage shows: 'iframe' (a YouTube player), 'hls' (the stream with its own bar) or
+// 'card' (no video). On phones the page's Pause, Mute, Fullscreen and Reload Feed buttons are replaced by the YouTube
+// row under the video or by the stream bar; they stay in the markup (CSS hides them under 601px, class
+// ltv-act--replaced) so the desktop row is exactly what it was.
+const STAR = (
+  <svg className="ltv-follow-star" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
+  </svg>
+);
+
 export function renderNowPlaying({
-  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, setPlayerError, reloadHls, setReloadKey, retryChannel,
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false,
 }) {
+  // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
+  // is first in the keyboard order as well. From 601px it keeps its old place, after Return to Live Feed.
+  const follow = !linkId && activeChannel ? (
+    <button type="button" className="ltv-action-btn ltv-follow-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
+      {STAR}<span className="ltv-follow-label">{followed ? 'Following' : 'Follow'}</span>
+    </button>
+  ) : null;
   return (
     <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
       {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
@@ -122,6 +140,7 @@ export function renderNowPlaying({
           {['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed'].map((label) => <button type="button" key={label} className="ltv-action-btn" disabled tabIndex={-1}>{label}</button>)}
         </div>
       ) : <div className="ltv-player-controls">
+        {phone ? follow : null}
         {playbackMode === 'archive' && (
           <button
             type="button"
@@ -142,11 +161,7 @@ export function renderNowPlaying({
             </a>
           </>
         )}
-        {!linkId && activeChannel ? (
-          <button type="button" className="ltv-action-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
-            {followed ? 'Following' : 'Follow'}
-          </button>
-        ) : null}
+        {phone ? null : follow}
         {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (
           <button
             type="button"
@@ -161,7 +176,7 @@ export function renderNowPlaying({
         <>
         <button
           type="button"
-          className="ltv-action-btn"
+          className="ltv-action-btn ltv-act--replaced"
           onClick={() => setIsPlaying((p) => !p)}
           title={isPlaying ? 'Pause Playback' : 'Play Stream'}
         >
@@ -169,7 +184,7 @@ export function renderNowPlaying({
         </button>
         <button
           type="button"
-          className="ltv-action-btn"
+          className="ltv-action-btn ltv-act--replaced"
           onClick={() => applyMute(!isMuted)}
           title={isMuted ? 'Unmute Player' : 'Mute Player'}
         >
@@ -177,7 +192,7 @@ export function renderNowPlaying({
         </button>
         <button
           type="button"
-          className="ltv-action-btn"
+          className="ltv-action-btn ltv-act--replaced"
           onClick={toggleFullscreen}
           title="Fullscreen"
         >
@@ -185,13 +200,15 @@ export function renderNowPlaying({
         </button>
         </>
         )}
+        {/* F503: `reloadFeed` is the page's two-tap press while a phone session runs; armed, the button says so. */}
         <button
           type="button"
-          className="ltv-action-btn"
-          onClick={() => { setPlayerError(null); if (hlsMode) { reloadHls(); return; } setReloadKey((k) => k + 1); if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel(); }}
-          title="Reload Live Feed"
+          className={`ltv-action-btn${playerKind === 'card' ? '' : ' ltv-act--replaced'}`}
+          onClick={reloadFeed}
+          title={reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Live Feed'}
+          data-armed={reloadArmed ? 'true' : undefined}
         >
-          Reload Feed
+          {reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Feed'}
         </button>
       </div>}
     </div>

@@ -4,6 +4,12 @@
 }
 
 @media (max-width: 768px) {
+  /* F500: the phone bars' heights, for pages that fill the space between them (Live TV reads them in liveTv.css). */
+  :root {
+    --nter-mob-header-h: calc(52px + var(--sat, 0px));
+    --nter-mob-nav-h: calc(56px + var(--sab, 0px));
+  }
+
   .mobile-bottom-nav {
     display: flex;
     align-items: center;
@@ -12,7 +18,7 @@
     bottom: 0;
     left: 0;
     right: 0;
-    height: calc(56px + var(--sab, 0px));
+    height: var(--nter-mob-nav-h);
     padding-bottom: var(--sab, 0px);
     background: color-mix(in srgb, var(--panel, #ffffff) 92%, transparent);
     backdrop-filter: blur(16px);
@@ -102,7 +108,7 @@
     left: 0;
     right: 0;
     width: 100%;
-    height: calc(52px + var(--sat, 0px));
+    height: var(--nter-mob-header-h);
     padding: calc(6px + var(--sat, 0px)) calc(14px + var(--sar, 0px)) 6px calc(14px + var(--sal, 0px));
     background: color-mix(in srgb, var(--panel, #ffffff) 96%, transparent);
     backdrop-filter: blur(16px);
@@ -236,6 +242,7 @@
 
   .terminal.ai-open,
   .terminal.mobile-ai-view {
+    --nter-mob-nav-h: 0px; /* F500: the bottom bar is hidden here */
     padding-bottom: 0 !important;
   }
 
