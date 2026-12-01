@@ -86,10 +86,15 @@
 }
 
 .nter-mob-sheet-close {
-  width: 30px;
-  height: 30px;
+  /* F510 (CHAT-8): a 44 by 44 tap area; the visible 30 px circle is the ::before. */
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -7px -7px 0 0;
   border-radius: 50%;
-  background: #f1ede6;
+  background: transparent;
   border: none;
   font-size: 16px;
   line-height: 1;
@@ -100,6 +105,50 @@
   justify-content: center;
 }
 
+.nter-mob-sheet-close::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  z-index: -1;
+  border-radius: 50%;
+  background: #f1ede6;
+}
+
+/* F510 (CHAT-4): the reasoning rungs of the chosen model, in the sheet's own palette. */
+.nter-mob-sheet-effort {
+  margin: 0 0 14px;
+}
+
+.nter-mob-sheet-effort-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6d6b75;
+}
+
+.nter-mob-sheet-effort-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nter-mob-effort {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #e5dfd5;
+  background: #ffffff;
+  color: #17161c;
+  font: 600 13px/1 var(--font-ui, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.nter-mob-effort.on {
+  background: #eff4ff;
+  border-color: #c7d8fe;
+  color: #1a4ecb;
+}
+
 .nter-mob-sheet-list {
   display: flex;
   flex-direction: column;
@@ -107,6 +156,7 @@
 }
 
 .nter-mob-model-item {
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -510,18 +560,9 @@
 }
 
 
-/* Media query split for Model Picker */
-@media (max-width: 767px) {
-  .ai-v2-model-menu {
-    display: none !important;
-  }
-}
-
-@media (min-width: 768px) {
-  .nter-mob-model-sheet-backdrop {
-    display: none !important;
-  }
-}
+/* F510 (BP-1, CHAT-7): there is no CSS split between the dropdown and the sheet any more. ModelPicker renders
+   one of them, chosen in JS from the same query as the rest of the phone layout (usePhoneLayout), so the two
+   cannot disagree at 768 px or at a fractional width. */
 
 /* --------------------------------------------------------------------------
    F433: the phone layout. Under 768 px AiPanel puts its top bar (model, new
@@ -557,6 +598,36 @@
   background: none;
   font-size: 15px;
   font-weight: 600;
+}
+
+/* F510 (CHAT-2, CHAT-8): the model button shrinks into its own ellipsis instead of overlapping the menu and
+   New chat buttons. Every wrapper between the flex slot and the button needs min-width: 0, or the
+   button's content width is the floor. The button is a 44 px tall tap area (it has no border or fill here). */
+.nter-mob-ai-slot .ai-phone-model > div,
+.nter-mob-ai-slot .ai-phone-model .ai-v2-model {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nter-mob-ai-slot .ai-phone-model .ai-v2-model-btn {
+  min-width: 44px;
+  height: 44px;
+}
+
+.nter-mob-ai-slot .ai-phone-model .ai-v2-model-name {
+  min-width: 0;
+  max-width: none;
+}
+
+.nter-mob-ai-slot .ai-phone-model .ai-v2-model-eff {
+  font-size: 11px;
+}
+
+/* Below about 400 px the cost glyphs and the effort chip go; the sheet still shows both. */
+@media (max-width: 399px) {
+  .nter-mob-ai-slot .ai-phone-model :is(.ai-v2-model-eff, .ai-v2-model-cost) {
+    display: none;
+  }
 }
 
 .nter-mob-ai-slot .ai-phone-actions {
@@ -633,16 +704,60 @@
 }
 
 /* History opens under the app header, across the screen. */
-.nter-mob-ai-slot .ai-phone-more .ai-v2-history-scrim {
-  z-index: 605;
+/* F510 (CHAT-6): the list and its scrim are portalled to body (AiPanel PortalLayer), so they are fixed to the
+   viewport on their own and no longer need the app header's backdrop-filter as a containing block. They sit
+   above the header (500) and the bottom bar (900), below the model sheet (10000). */
+.ai-v2-history-portal .ai-v2-history-scrim {
+  z-index: 1200;
 }
 
-.nter-mob-ai-slot .ai-phone-more .ai-v2-history-pop {
+.ai-v2-history-portal .ai-v2-history-pop {
   position: fixed;
   top: calc(56px + var(--sat, 0px));
   left: 8px;
   right: 8px;
   width: auto;
   max-height: 70vh;
-  z-index: 610;
+  z-index: 1210;
+}
+
+/* --------------------------------------------------------------------------
+   F510 (CHAT-8): tap areas of at least 44 by 44 px on phones, the same width as the phone layout
+   (PHONE_QUERY, usePhoneLayout.js). The composer's attach, Focus, web search, dictation and model
+   controls get the full box; Send keeps its 36 px circle and gains the rest as a hit area; the evidence
+   viewer's Back and Close get a 44 px box (the Close's box has no border until hovered, so nothing
+   visible grows).
+   -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-comp-clip {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 :is(.ai-v2-comp-tools .ai-v2-tool-btn, .ai-v2-web, .ai-v2-model-btn) {
+    min-height: 44px;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-comp-act .dictation-button {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-send::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  .ai-work-bar > .ai-work-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ai-work-bar > .ai-work-back {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 8px;
+  }
 }
