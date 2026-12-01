@@ -44,7 +44,7 @@ agent), and confirmed by reading the code. Nothing was started or paid for.
   - cards with no video (channels that play only on YouTube, offline, connecting, refused, not live, link blocked).
 - **Over the video today**: the "Fact-check on" pill top-right (no pointer events) and the claim strip, raised 64 px
   "to clear YouTube's own control bar" (`liveTv.css`).
-- **"Phone" means two things**: a narrow window (Live TV CSS under 601 px, the shell under 769 px) and a device with no
+- **"Phone" means two things**: a narrow window (Live TV CSS up to 600 px, the shell up to 768 px) and a device with no
   tab sharing (`view.capture` in the fact-check panel, which picks the microphone or stream route). A YouTube video or a
   pasted link on a phone is heard through the microphone; a Sansad stream is read from the page's video.
 
@@ -135,7 +135,7 @@ Each is measured in a browser rendering the real markup and the built CSS, as th
 - **A4 (sizes).** A script lists every control with a tap area under 44 by 44 px and every text element under 11 px;
   both lists are empty.
 - **A5 (YouTube).** For a YouTube iframe no element of ours overlaps the player's bottom 48 px or top 40 px, except the
-  claim strip, which sits above 64 px from the bottom. Unmute still changes the player without a reload (the existing
+  claim strip, whose bottom edge is 64 px above the player's bottom edge. Unmute still changes the player without a reload (the existing
   bridge test passes unchanged).
 - **A6 (sheet).** Start and Cancel are visible without scrolling the sheet at 390 by 844 and 360 by 640; Escape closes
   it; focus returns to the start button.
@@ -171,9 +171,9 @@ D6 are decided as recommended; D2 stays a later task and is not part of the firs
   each with its own scroll) in a later slice; until then today's layout applies and the video is not pinned.
 - **D3 Icon-only buttons.** Channels, Follow, Paste a link and Reload feed are icons with tooltips and accessible
   names, to make the top row fit (the segments plus a labelled Channels button come to about 362 px in a 358 px
-  row). Shown on the canvas and not objected to; recommend confirming with the client, with "Channels" labelled again
+  row). Accepted; to be confirmed with the client at the preview, with "Channels" labelled again
   if they ask and the segments shortened instead.
-- **D4 Contextual chip row.** Recommend one row under the title, shown only when one of its buttons applies.
+- **D4 Contextual chip row.** Recommend one row under the now-playing name, shown only when one of its buttons applies.
 - **D5 First lower tab.** Recommend opening on My sessions when Channel Videos is empty. This changes a default, so it
   needs the developer's go.
 - **D6 Palette.** Recommend that the app's existing tokens win wherever the canvas colours differ.

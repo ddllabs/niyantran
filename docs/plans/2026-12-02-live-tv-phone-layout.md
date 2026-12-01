@@ -28,8 +28,7 @@ conclusions.
 - T1 defines two variables on `.ltv-page` under 601 px, and the other tasks only read them, each with a fallback so
   they work alone: `--ltv-top` (the phone top bar's height, fallback 56px) and `--ltv-bottom` (the bottom bar's height
   plus the safe area, fallback 56px).
-- `--ltv-stage-h` is the distance in px from the top of the phone page to the bottom of the pinned stage (video plus,
-  for a YouTube embed, its slim row). T2 writes it on `.ltv-page` from a `ResizeObserver` on `.ltv-player-stage` in
+- `--ltv-stage-h` is the height in px of the pinned stage itself (video plus, for a YouTube embed, its slim row). T2 writes it on `.ltv-page` from a `ResizeObserver` on `.ltv-player-stage` in
   `LiveTvPage.jsx`; T3 reads it to start the picker sheet below the video, with the fallback `calc(100vw * 9 / 16)`.
 - T2 renders the YouTube slim row **inside** `.ltv-player-stage`, after `.ltv-video-container`, as `.ltv-ytbar`, so T1's
   pin covers it. T1 pins `.ltv-player-stage` as a whole and does not know about the row.
