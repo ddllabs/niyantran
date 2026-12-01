@@ -26,11 +26,11 @@
 
 @media (max-width: 600px) {
   .ltv-paste { flex: 1 0 100%; }
-  .ltv-paste .ltv-paste-toggle { display: inline-flex; align-items: center; min-height: 40px; }
+  .ltv-paste .ltv-paste-toggle { display: inline-flex; align-items: center; min-height: 44px; }
   .ltv-paste-body { display: none; flex: 1 0 100%; }
   .ltv-paste.is-open .ltv-paste-body { display: flex; }
-  .ltv-paste-input { flex: 1 1 0; width: auto; min-height: 40px; font-size: 16px; }
-  .ltv-paste-submit { min-height: 40px; }
+  .ltv-paste-input { flex: 1 1 0; width: auto; min-height: 44px; font-size: 16px; }
+  .ltv-paste .ltv-paste-submit { min-height: 44px; } /* two classes: .ltv-action-btn's 40px (liveTv.css, later) would win a tie */
 }
 
 .ltv-np-note { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
