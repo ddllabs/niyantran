@@ -116,6 +116,30 @@ describe('F426: external mode', () => {
   });
 });
 
+describe('F491: the page\'s own <video> for the stream-audio test', () => {
+  it('reads the newest media ref the page gave, null without one', () => {
+    const el = { tag: 'video' };
+    render(props(true));
+    const [opts] = made.options;
+    expect(opts.getMediaElement()).toBeNull();
+    render(props(true, { mediaRef: { current: el } }));
+    expect(opts.getMediaElement()).toBe(el);
+    render(props(true, { mediaRef: null }));
+    expect(opts.getMediaElement()).toBeNull();
+  });
+  it('tells the controller after every render, so a <video> remounted under the same ref (Reload stream) is seen', () => {
+    const ref = { current: { tag: 'video', n: 1 } };
+    render(props(true, { mediaRef: ref }));
+    const [c] = made.controllers;
+    c.mediaChanged = vi.fn();
+    ref.current = { tag: 'video', n: 2 }; // same ref object, new element
+    render(props(true, { mediaRef: ref }));
+    expect(c.mediaChanged).toHaveBeenCalledTimes(1);
+    render(props(true, { mediaRef: ref }));
+    expect(c.mediaChanged).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the remembered answer for the page layout', () => {
   const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
   const answer = (available) => made.options[0].onChange({ ...INITIAL_VIEW, flagKnown: true, flag: { ...INITIAL_VIEW.flag, available } });

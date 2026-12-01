@@ -538,6 +538,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
         title: videoTitle,
       },
     },
+    // F491: the stream's own <video>, while it is up (the hidden test reads its audio; ignored without the switch)
+    mediaRef: hlsMode && !hlsNoSrc && !streamError ? hlsPlayer.mediaRef : null,
   });
 
   // F377: live mode plays the live video YouTube reported when the channel's own video is a real id that is not
@@ -799,6 +801,10 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 ref={hlsPlayer.mediaRef}
                 className="ltv-video-el"
                 muted={nextEmbedMuted.current}
+                // F491: with the hidden stream-audio test on (as the fact-check controller read it), ask for CORS so Web
+                // Audio may read a natively played NIC stream (it sends Access-Control-Allow-Origin: *); hls.js plays
+                // from a same-origin blob: and is unaffected.
+                crossOrigin={factCheck.view?.mediaTest ? 'anonymous' : undefined}
                 autoPlay
                 playsInline
                 tabIndex={0}

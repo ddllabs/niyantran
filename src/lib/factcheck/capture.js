@@ -89,10 +89,16 @@ export function createResampler(fromRate, toRate = RATE) {
   };
 }
 
-const WORKLET_SOURCE = `
+// F491: a 'stop' message makes process() return false, so a tap on a context that outlives the session (the
+// element's shared context) is let go instead of running on.
+export const WORKLET_SOURCE = `
 class FcTap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
+  constructor() {
+    super(); this.buf = new Float32Array(2048); this.n = 0; this.done = false;
+    this.port.onmessage = (event) => { if (event.data === 'stop') this.done = true; };
+  }
   process(inputs) {
+    if (this.done) return false;
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
     for (let i = 0; i < ch.length; i++) {
@@ -105,27 +111,37 @@ class FcTap extends AudioWorkletProcessor {
 registerProcessor('fc-tap', FcTap);
 `;
 
+// F491: the one rule for which AudioContext class a browser offers, used by the support check and by the start.
+const audioContextClass = env => env?.AudioContext || env?.webkitAudioContext;
+
 function resolveDeps(deps = {}) {
   const g = globalThis;
+  const own = Object.hasOwn(deps, 'AudioContext') || Object.hasOwn(deps, 'webkitAudioContext');
   return {
     mediaDevices: g.navigator?.mediaDevices,
-    AudioContext: g.AudioContext || g.webkitAudioContext,
     AudioWorkletNode: g.AudioWorkletNode,
     URL: g.URL,
     Blob: g.Blob,
+    navigator: g.navigator,
+    document: g.document,
+    location: g.location,
     ...deps,
+    AudioContext: audioContextClass(own ? deps : g),
   };
 }
 
 /**
  * Starts capture and resolves, once the user has chosen a tab and audio is
- * flowing into the cutter, with { stop }. Rejects with a CaptureError.
- * onPiece({ seq, startMs, endMs, overlapMs, endPauseMs, silent, wav: Blob })
+ * flowing into the cutter, with { stop, path, sampleRate }. Rejects with a CaptureError.
+ * onPiece({ seq, startMs, endMs, overlapMs, endPauseMs, silent, peak, wav: Blob })
  * onEnded('stopped' | 'ended') fires exactly once, after the last piece.
  * onError(error) reports a failure while running (for example in onPiece).
+ * F491: with `element` (the page's own <video>), the audio is read from that element instead and no tab is shared.
  */
-export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false } = {}) {
+export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null } = {}) {
   const d = resolveDeps(deps);
+  const handlers = { onPiece, onEnded, onError };
+  if (element) return startElementCapture(element, handlers, d);
   if (typeof d.mediaDevices?.getDisplayMedia !== 'function' || typeof d.AudioContext !== 'function') {
     throw new CaptureError('unsupported');
   }
@@ -142,10 +158,136 @@ export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onE
     stream.getTracks().forEach(track => track.stop());
     throw new CaptureError('no_audio', 'The shared tab has no audio. Share a tab and tick "Also share tab audio".');
   }
+  return runCapture(d, handlers, streamInput('displayMedia', stream, d));
+}
 
+// A MediaStream of our own (a shared tab, or a captureStream of the page's video): a 16 kHz context made for the
+// session, closed with it, and every track stopped.
+function streamInput(path, stream, d) {
+  return {
+    path,
+    tracks: stream.getAudioTracks(),
+    openContext: () => new d.AudioContext({ sampleRate: RATE }),
+    makeSource: ctx => ctx.createMediaStreamSource(stream),
+    detachSource: source => source.disconnect(),
+    async releaseInput(ctx) {
+      stream.getTracks().forEach(track => track.stop());
+      try { await ctx?.close(); } catch { /* already closed */ }
+    },
+  };
+}
+
+/** F491: the page's own media element can be read here (any device, phones included). */
+export function isElementCaptureSupported(element, env = globalThis) {
+  if (!element || typeof element !== 'object') return false;
+  const AC = audioContextClass(env);
+  if (typeof AC !== 'function') return false;
+  return typeof element.captureStream === 'function' || typeof AC.prototype?.createMediaElementSource === 'function';
+}
+
+// F491: an element can be given only one MediaElementAudioSourceNode, ever, and from then on its sound plays only
+// through that node's context. So one context per AudioContext class (one in a browser) is kept for the page's
+// life, never closed, each element's source is made once and stays connected to the speakers, and a session only
+// adds and removes its own tap branch. Sources of elements that have left the page are let go when a new one is made.
+const workletLoaded = new WeakSet(); // F491: contexts whose tap module is registered (addModule once per context)
+const elementAudio = new WeakMap(); // AudioContext class -> { ctx, sources: Map(element -> { node, unlisten }) }
+// F491: once an element plays through the shared context, a suspended or interrupted context means the viewer hears
+// nothing. It is resumed whenever the video plays, the page comes back into view, or the user unmutes.
+const wakeContext = ctx => {
+  if (ctx.state === 'running' || ctx.state === 'closed') return;
+  try { Promise.resolve(ctx.resume?.()).catch(() => {}); } catch { /* the next event tries again */ }
+};
+function elementSourceFor(element, d) {
+  let store = elementAudio.get(d.AudioContext);
+  const known = store?.sources.get(element);
+  if (known) return { ctx: store.ctx, source: known.node };
+  if (!store) {
+    // The context keeps the device's own rate: the viewer's sound plays through it.
+    let ctx;
+    try { ctx = new d.AudioContext(); } catch (error) { throw new CaptureError('failed', error?.message); }
+    store = { ctx, sources: new Map() };
+    elementAudio.set(d.AudioContext, store);
+    const doc = d.document;
+    doc?.addEventListener?.('visibilitychange', () => { if (doc.visibilityState === 'visible') wakeContext(ctx); });
+  }
+  for (const [el, entry] of store.sources) {
+    if (el.isConnected === false) { entry.unlisten(); try { entry.node.disconnect(); } catch { /* gone */ } store.sources.delete(el); }
+  }
+  let source;
+  try { source = store.ctx.createMediaElementSource(element); } catch (error) { throw new CaptureError('blocked', error?.message); }
+  source.connect(store.ctx.destination); // F491: the viewer keeps hearing the video
+  // iPhone: play through the ring/silent switch as a video would, not as a sound effect.
+  try { if (d.navigator?.audioSession) d.navigator.audioSession.type = 'playback'; } catch { /* not settable here */ }
+  const ctx = store.ctx;
+  const onPlay = () => wakeContext(ctx);
+  const onVolume = () => { if (!element.muted) wakeContext(ctx); };
+  element.addEventListener?.('play', onPlay);
+  element.addEventListener?.('volumechange', onVolume);
+  const unlisten = () => {
+    element.removeEventListener?.('play', onPlay);
+    element.removeEventListener?.('volumechange', onVolume);
+  };
+  store.sources.set(element, { node: source, unlisten });
+  return { ctx, source };
+}
+
+// F491: Web Audio reads silence from a cross-origin source fetched without CORS (and a MediaElementSource would then
+// silence the viewer too). hls.js plays from a same-origin blob:, so this only refuses a native cross-origin play
+// on an element without crossOrigin.
+function unreadable(element, d) {
+  if (element.crossOrigin) return false;
+  const src = String(element.currentSrc || element.src || '');
+  if (!src || src.startsWith('blob:')) return false;
+  try { return new URL(src, d.location?.href).origin !== d.location?.origin; } catch { return true; }
+}
+
+function startElementCapture(element, handlers, d) {
+  if (typeof d.AudioContext !== 'function') return Promise.reject(new CaptureError('unsupported'));
+  if (unreadable(element, d)) return Promise.reject(new CaptureError('cross_origin', 'The stream is cross-origin and was not loaded with CORS.'));
+  // F491: a muted element gives silence to a MediaElementSource, and whether captureStream hears a muted element
+  // differs between browsers. The start is the user's own click, so the video is unmuted here, synchronously, as
+  // the Start button already does through the page. Nothing here ever mutes it again.
+  if (element.muted) element.muted = false;
+  const known = elementAudio.get(d.AudioContext)?.sources.has(element);
+  if (!known && typeof element.captureStream === 'function') {
+    // F491: mozCaptureStream is not used: Firefox takes the element's sound off the speakers while it is captured.
+    let stream = null;
+    try { stream = element.captureStream(); } catch { stream = null; }
+    if (stream?.getAudioTracks?.().length) {
+      stream.getVideoTracks().forEach(track => track.stop());
+      return runCapture(d, handlers, streamInput('captureStream', stream, d));
+    }
+    try { stream?.getTracks?.().forEach(track => track.stop()); } catch { /* nothing to release */ }
+  }
+  let entry;
+  try { entry = elementSourceFor(element, d); } catch (error) { return Promise.reject(error); }
+  return runCapture(d, handlers, {
+    path: 'mediaElementSource',
+    tracks: [],
+    lowPass: true,
+    openContext: () => entry.ctx,
+    makeSource: () => entry.source,
+    // Only the link into our own branch: a bare disconnect() would cut the viewer's sound too.
+    detachSource: (source, head) => { if (head) source.disconnect(head); },
+    async releaseInput() { /* the context and the source belong to the element, not to the session */ },
+  });
+}
+
+function peakOf(samples) {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) { const v = Math.abs(samples[i]); if (v > peak) peak = v; }
+  return Math.min(1, peak);
+}
+
+// The part shared by every source: from a source node on a context to WAV pieces. The context is resumed before
+// the first await, so a start reached straight from a click resumes it inside that click.
+async function runCapture(d, { onPiece, onEnded, onError }, input) {
+  const audioTracks = input.tracks;
   const cutter = createPieceCutter();
   let ctx = null;
   let source = null;
+  let head = null; // the first node of our branch, once the source is connected to it
+  let filter = null;
   let tap = null;
   let sink = null;
   let resample = frame => frame;
@@ -156,7 +298,7 @@ export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onE
     try {
       onPiece({
         seq: piece.seq, startMs: piece.startMs, endMs: piece.endMs, overlapMs: piece.overlapMs,
-        endPauseMs: piece.endPauseMs, heldMs: piece.heldMs ?? 0, silent: isSilent(piece.samples),
+        endPauseMs: piece.endPauseMs, heldMs: piece.heldMs ?? 0, silent: isSilent(piece.samples), peak: peakOf(piece.samples),
         wav: new d.Blob([encodeWav(piece.samples, RATE)], { type: 'audio/wav' }),
       });
     } catch (error) { onError(error); }
@@ -171,10 +313,14 @@ export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onE
     if (released) return;
     released = true;
     for (const track of audioTracks) track.removeEventListener?.('ended', onTrackEnded);
-    if (tap) { if (tap.port) tap.port.onmessage = null; tap.onaudioprocess = null; }
-    for (const node of [source, tap, sink]) { try { node?.disconnect(); } catch { /* already disconnected */ } }
-    stream.getTracks().forEach(track => track.stop());
-    try { await ctx?.close(); } catch { /* already closed */ }
+    if (tap) {
+      try { tap.port?.postMessage?.('stop'); } catch { /* already gone */ }
+      if (tap.port) tap.port.onmessage = null;
+      tap.onaudioprocess = null;
+    }
+    if (source) { try { input.detachSource(source, head); } catch { /* already disconnected */ } }
+    for (const node of [filter, tap, sink]) { try { node?.disconnect(); } catch { /* already disconnected */ } }
+    await input.releaseInput(ctx);
   }
 
   function finish(reason, { flush = true } = {}) {
@@ -190,21 +336,28 @@ export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onE
 
   // Listen before any further await, so a share that stops during setup is seen.
   for (const track of audioTracks) track.addEventListener('ended', onTrackEnded);
-  const handle = { stop: options => finish('stopped', options) };
+  const handle = { stop: options => finish('stopped', options), path: input.path, sampleRate: null };
 
   try {
-    ctx = new d.AudioContext({ sampleRate: RATE });
+    ctx = input.openContext();
+    handle.sampleRate = ctx.sampleRate || null;
     if (ctx.sampleRate && ctx.sampleRate !== RATE) resample = createResampler(ctx.sampleRate, RATE);
     try { await ctx.resume?.(); } catch { /* the first frames will start it */ }
     if (finishing) return handle; // the share ended while the context started
-    source = ctx.createMediaStreamSource(stream);
+    source = input.makeSource(ctx);
     sink = ctx.createGain();
     sink.gain.value = 0; // keeps the graph pulled without playing the tab twice
+    // F491: a context at the device's rate is resampled linearly; cut what 16 kHz cannot hold first.
+    if (input.lowPass && ctx.sampleRate > RATE && typeof ctx.createBiquadFilter === 'function') {
+      filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 7000;
+    }
 
     if (typeof d.AudioWorkletNode === 'function' && ctx.audioWorklet && d.URL?.createObjectURL) {
-      const url = d.URL.createObjectURL(new d.Blob([WORKLET_SOURCE], { type: 'text/javascript' }));
+      const url = workletLoaded.has(ctx) ? null : d.URL.createObjectURL(new d.Blob([WORKLET_SOURCE], { type: 'text/javascript' }));
       try {
-        await ctx.audioWorklet.addModule(url);
+        if (url) { await ctx.audioWorklet.addModule(url); workletLoaded.add(ctx); }
         if (finishing) return handle;
         tap = new d.AudioWorkletNode(ctx, 'fc-tap', {
           numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit',
@@ -213,7 +366,7 @@ export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onE
       } catch {
         tap = null; // blocked by the page's content security policy, or unsupported
       } finally {
-        d.URL.revokeObjectURL?.(url);
+        if (url) d.URL.revokeObjectURL?.(url);
       }
     }
     if (!tap) {
@@ -229,7 +382,9 @@ export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onE
       };
     }
     if (finishing) return handle;
-    source.connect(tap);
+    head = filter || tap;
+    source.connect(head);
+    if (filter) filter.connect(tap);
     tap.connect(sink);
     sink.connect(ctx.destination);
     // A share that stopped without an event reaching us.

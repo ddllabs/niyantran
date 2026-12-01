@@ -5,7 +5,8 @@
 // the button, so an account without the feature does no work beyond one flag read.
 import { createFactCheckClient } from '../../lib/factcheck/client.js';
 import { createFactCheckSession } from '../../lib/factcheck/session.js';
-import { isSupported } from '../../lib/factcheck/capture.js';
+import { isElementCaptureSupported, isSupported } from '../../lib/factcheck/capture.js';
+import { readMediaTestSwitch } from '../../lib/factcheck/mediaTestSwitch.js';
 import { creditsText, refreshCredits, serverCredits, subscribeCredits } from '../../lib/creditsStore.js';
 import { readFactCheckFlag } from './factCheckFlag.js';
 import {
@@ -22,6 +23,8 @@ export const SEEK_POLL_MS = 250;
 export const SEEK_TOLERANCE_S = 5;
 // Pressing Start seeks again, then waits at most this long for a position read after that seek.
 export const PREPARE_WAIT_MS = 1500;
+// F491: the end reason of a session whose stream <video> was replaced or removed (sent to the server as 'other').
+export const STREAM_RELOADED = 'stream_reloaded';
 
 const OFF = { available: false, creditsPerMinute: null, recheckCredits: null, sharing: null, userId: null };
 const IDLE = {
@@ -52,8 +55,18 @@ export function createFactCheckController({
   seek = null,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   onChange = () => {},
+  // F491: the hidden stream-audio test. getMediaElement returns the page's own <video> while a direct-stream (HLS)
+  // channel plays, else null; it is used only while the switch is on.
+  mediaTest = readMediaTestSwitch,
+  getMediaElement = null,
+  elementSupported = isElementCaptureSupported,
 } = {}) {
   let flag = OFF;
+  let mediaTestOn = false;
+  let mediaDiag = null; // F491: { path, sampleRate, pieces, peak, silent } of the element capture now running
+  let lastCapture = null; // F491: 'element' | 'display', the route of the newest capture (the panel words errors by it)
+  let seenElement = null; // F491: the page's <video> as last reported
+  let captureElement = null; // F491: the <video> the running session reads
   let flagKnown = false; // the first flag read is over (the page lays itself out by this)
   let isSupportedHere = false;
   let session = null;
@@ -99,8 +112,52 @@ export function createFactCheckController({
     try { return credits.available(flag.userId); } catch { return null; }
   };
   const view = () => ({
-    flag, flagKnown, supported: isSupportedHere, ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
+    flag, flagKnown, supported: isSupportedHere || Boolean(mediaElement()), ready: Boolean(target), session: sessionState, announcement, priceNotice, orphanNotice, orphanFailed, rechecks: recheckView(), recheckNotices: [...recheckNotices], recheckActions, shared: sharedView(), shareActions, balance: balance(), captureFailures,
+    // F491: present only with the switch on (mediaDiag only while an element capture runs); otherwise the view is unchanged.
+    ...(mediaTestOn ? { mediaTest: { route: mediaElement() ? 'element' : 'display', lastCapture } } : {}),
+    ...(mediaDiag ? { mediaDiag: { ...mediaDiag } } : {}),
   });
+  const pageElement = () => { try { return getMediaElement?.() ?? null; } catch { return null; } };
+  // F491: "Reload stream" or a stream failure replaces or removes the <video> without changing the target. A session
+  // reading the old element would hear nothing and keep charging, so it is ended through the ordinary stop.
+  function stopIfElementReplaced() {
+    if (!captureElement || !session || !ACTIVE.has(sessionState.status)) return;
+    if (captureElement.isConnected !== false && pageElement() === captureElement) return;
+    captureElement = null;
+    void session.stop(STREAM_RELOADED);
+  }
+  // F491: the element to capture from, or null. Without the switch it is always null, so every decision is today's.
+  function mediaElement() {
+    if (!mediaTestOn || typeof getMediaElement !== 'function') return null;
+    let el = null;
+    try { el = getMediaElement() ?? null; } catch { el = null; }
+    try { return el && elementSupported(el) ? el : null; } catch { return null; }
+  }
+  // F491: the session's pieces pass through unchanged; the diagnostic only counts them and keeps the last peak.
+  // "Silent" is the last three pieces all below 0.001.
+  async function captureFromElement(opts, element) {
+    const diag = { path: null, sampleRate: null, pieces: 0, peak: null, silent: false };
+    const recent = [];
+    mediaDiag = diag;
+    captureElement = element;
+    const onPiece = (piece) => {
+      const peak = typeof piece?.peak === 'number' ? piece.peak : null;
+      diag.pieces += 1;
+      diag.peak = peak;
+      recent.push(peak ?? 0);
+      if (recent.length > 3) recent.shift();
+      diag.silent = recent.length === 3 && recent.every((p) => p < 0.001);
+      console.info('F491 fact-check audio', { path: diag.path, sampleRate: diag.sampleRate, pieces: diag.pieces, peak: peak === null ? null : Math.round(peak * 100) / 100 });
+      opts.onPiece(piece);
+      if (captureElement === element) stopIfElementReplaced(); // backstop: no render may have reported the change
+      if (mediaDiag === diag) emit();
+    };
+    const handle = await startCapture({ ...opts, onPiece, element });
+    diag.path = handle?.path ?? null;
+    diag.sampleRate = handle?.sampleRate ?? null;
+    if (mediaDiag === diag) emit();
+    return handle;
+  }
   const recheckView = () => Object.fromEntries([...rechecks].map(([id, r]) => [id, { ...r, results: [...r.results] }]));
   const emit = () => onChange(view());
   function clearRechecks() { recheckEpoch++; rechecks.clear(); }
@@ -143,6 +200,8 @@ export function createFactCheckController({
     if (state.status !== 'choosing') clearReanalysis(); // the start screen is gone
     if (state.status === 'idle' || (state.status === 'sharing' && !ACTIVE.has(prev.status))) clearRechecks();
     if (state.status === 'sharing' && !ACTIVE.has(prev.status)) recheckNotices = [];
+    if (state.status === 'idle') mediaDiag = null;
+    if (!ACTIVE.has(state.status)) captureElement = null;
     if (state.status === 'running' || state.status === 'ending') captureFailures = 0;
     else if (state.status === 'error' && prev.status !== 'error') {
       const e = state.error;
@@ -182,7 +241,15 @@ export function createFactCheckController({
         getPosition: () => (video.videoKind === 'recorded' && !video.external ? getPosition?.() ?? null : null),
         // F426: a channel playing in its own YouTube window is captured from another tab. Read when the capture
         // starts; the normal call is unchanged.
-        ...(startCapture ? { capture: (opts) => startCapture(video.external ? { ...opts, external: true } : opts) } : {}),
+        ...(startCapture ? { capture: (opts) => {
+          // F491: with the switch on, a direct-stream channel is read from the page's own <video>.
+          mediaDiag = null;
+          captureElement = null;
+          const element = mediaElement();
+          lastCapture = element ? 'element' : 'display';
+          if (element) return captureFromElement(opts, element);
+          return startCapture(video.external ? { ...opts, external: true } : opts);
+        } } : {}),
       });
     }
     return session;
@@ -195,6 +262,7 @@ export function createFactCheckController({
     if (id !== loadId) return;
     flag = result?.available === true ? result : { ...OFF, userId: result?.userId ?? null };
     isSupportedHere = Boolean(supported());
+    try { mediaTestOn = mediaTest() === true; } catch { mediaTestOn = false; }
     flagKnown = true;
     if (flag.available && !unsubscribe) unsubscribe = credits.subscribe(emit);
     emit();
@@ -630,7 +698,18 @@ export function createFactCheckController({
 
   function retry() { session?.reset(); void choose(); }
 
-  return { load, close, setTarget, setVideo, choose, cancel, startToken, start, stop, dismiss, retry, endOrphan, recheckAsk, recheckCancel, recheckConfirm,
+  // F491: the page's <video> appeared or went away; support is read again. Nothing happens without the switch.
+  // The page calls it after every render; it acts only when the element really changed.
+  function mediaChanged() {
+    if (!mediaTestOn) return;
+    const el = pageElement();
+    if (el === seenElement) return;
+    seenElement = el;
+    stopIfElementReplaced();
+    emit();
+  }
+
+  return { load, close, setTarget, mediaChanged, setVideo, choose, cancel, startToken, start, stop, dismiss, retry, endOrphan, recheckAsk, recheckCancel, recheckConfirm,
     unlockAsk, unlockCancel, unlockConfirm, reportAsk, reportCancel, reportSend, reanalyze, prepareStart,
   };
 }

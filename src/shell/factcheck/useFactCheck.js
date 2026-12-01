@@ -18,6 +18,8 @@ const knownUserId = () => { try { return sessionUser()?.id ?? null; } catch { re
  * start   { videoId, channelId, videoKind, startPositionS, seed } for a session started now;
  *         external: true when the video plays in its own YouTube window (F426): capture asks for another tab
  *         getStartPositionS(), when given, is read at confirm time and replaces startPositionS
+ * mediaRef  F491: a ref to the page's own <video> while a direct-stream channel plays it, else null; used by the
+ *         controller only with the hidden stream-audio test switch on
  */
 export function withPosition(start) {
   const { getStartPositionS, ...rest } = start;
@@ -26,7 +28,7 @@ export function withPosition(start) {
   return { ...rest, startPositionS: Number.isInteger(p) && p >= 0 ? p : null };
 }
 
-export function useFactCheck({ open, target, start, getPosition, seek }) {
+export function useFactCheck({ open, target, start, getPosition, seek, mediaRef = null }) {
   const [view, setView] = useState(INITIAL_VIEW);
   // What the flag said last time for this account in this tab (true, false, or null): lets the page draw the right
   // layout before the flag read is over. Never used for access.
@@ -36,11 +38,14 @@ export function useFactCheck({ open, target, start, getPosition, seek }) {
   source.read = getPosition || null;
   const [mover] = useState(() => ({ seek: null }));
   mover.seek = seek || null;
+  const [media] = useState(() => ({ ref: null }));
+  media.ref = mediaRef || null;
   const [controller] = useState(() => createFactCheckController({
     onChange: (next) => setView(next),
     startCapture,
     getPosition: () => (source.read ? source.read() : null),
     seek: (s) => (mover.seek ? mover.seek(s) : false),
+    getMediaElement: () => media.ref?.current ?? null,
   }));
 
   useEffect(() => {
@@ -50,6 +55,9 @@ export function useFactCheck({ open, target, start, getPosition, seek }) {
   }, [open, controller]);
 
   useEffect(() => { controller.setTarget(target); }, [target, controller]);
+  // F491: after every render, because "Reload stream" remounts the <video> under the same ref. The controller acts only
+  // when the element really changed, and only with the test switch on.
+  useEffect(() => { controller.mediaChanged?.(); });
   // Shared results are looked up for the video that is playing, when it is a recorded one.
   useEffect(() => { controller.setVideo({ videoId: start.videoId, videoKind: start.videoKind, external: start.external === true }); }, [start.videoId, start.videoKind, start.external, controller]);
 
