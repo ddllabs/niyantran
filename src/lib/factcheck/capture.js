@@ -154,12 +154,18 @@ function resolveDeps(deps = {}) {
  * onError(error) reports a failure while running (for example in onPiece).
  * F491: with `element` (the page's own <video>), the audio is read from that element instead and no tab is shared.
  * F492: with `microphone: true`, the audio is read from the device microphone instead and no tab is shared.
+ * F495: `probe` is for the hidden microphone check only (micCheck.js), with `microphone: true`:
+ *   { sessionType, constraints, onSamples, context }. sessionType is the navigator.audioSession type to set (null:
+ *   leave the session alone; absent: 'play-and-record' as a real capture), constraints replaces MICROPHONE_CONSTRAINTS,
+ *   onSamples(frame) receives every 16 kHz mono frame before it is cut into pieces, and context is an AudioContext
+ *   the check made inside the user's tap: it is used instead of a new one and never closed here. The handle then
+ *   carries probe: { track, context }. A real capture passes no probe and is unchanged.
  */
-export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null, microphone = false } = {}) {
+export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null, microphone = false, probe = null } = {}) {
   const d = resolveDeps(deps);
   const handlers = { onPiece, onEnded, onError };
   if (element) return startElementCapture(element, handlers, d);
-  if (microphone) return startMicrophoneCapture(handlers, d);
+  if (microphone) return startMicrophoneCapture(handlers, d, probe);
   if (typeof d.mediaDevices?.getDisplayMedia !== 'function' || typeof d.AudioContext !== 'function') {
     throw new CaptureError('unsupported');
   }
@@ -316,16 +322,18 @@ const MIC_FAILURES = {
 // for longer than this is treated as the microphone stopping. A shorter blip that recovers is ignored.
 export const MIC_INTERRUPT_MS = 5000;
 
-async function startMicrophoneCapture(handlers, d) {
+async function startMicrophoneCapture(handlers, d, probe = null) {
   if (d.isSecureContext === false || typeof d.mediaDevices?.getUserMedia !== 'function' || typeof d.AudioContext !== 'function') {
     throw new CaptureError('unsupported');
   }
   // F492: iPhone plays through the speaker while recording only in a play-and-record session. It is set before the
   // AudioContext is created, so the context starts in that session; the previous type comes back on every release
   // and refusal path, so playback returns to normal afterwards.
-  const session = d.navigator?.audioSession;
+  // F495: the microphone check may ask for another type, or for the session to be left alone (null).
+  const sessionType = probe && Object.hasOwn(probe, 'sessionType') ? probe.sessionType : 'play-and-record';
+  const session = sessionType === null ? null : d.navigator?.audioSession;
   let previousType = null;
-  try { if (session) { previousType = session.type; session.type = 'play-and-record'; } } catch { previousType = null; }
+  try { if (session) { previousType = session.type; session.type = sessionType; } } catch { previousType = null; }
   let restored = false;
   const restoreSession = () => {
     if (restored || previousType === null) return;
@@ -335,20 +343,24 @@ async function startMicrophoneCapture(handlers, d) {
   // F492: the context is made and resumed here, synchronously inside the user's tap, before the permission prompt
   // takes the gesture away. It keeps the device's own rate: a microphone track joined to a context at another rate
   // fails in Firefox and has been unreliable in Safari, so the shared low-pass and linear resampler make 16 kHz.
-  let ctx;
-  try { ctx = new d.AudioContext(); } catch (error) { restoreSession(); throw new CaptureError('failed', error?.message); }
+  // F495: the microphone check's one context for its whole run, owned (and closed) by the check.
+  const sharedCtx = probe?.context || null;
+  let ctx = sharedCtx;
+  if (!ctx) { try { ctx = new d.AudioContext(); } catch (error) { restoreSession(); throw new CaptureError('failed', error?.message); } }
   try { Promise.resolve(ctx.resume?.()).catch(() => {}); } catch { /* runCapture resumes it again */ }
   const abandon = async () => {
     restoreSession();
-    try { await ctx.close?.(); } catch { /* already closed */ }
+    if (!sharedCtx) { try { await ctx.close?.(); } catch { /* already closed */ } }
   };
 
   let stream;
   try {
-    stream = await d.mediaDevices.getUserMedia(MICROPHONE_CONSTRAINTS);
+    stream = await d.mediaDevices.getUserMedia(probe?.constraints ?? MICROPHONE_CONSTRAINTS);
   } catch (error) {
     await abandon();
-    throw new CaptureError(MIC_FAILURES[error?.name] || 'failed', error?.message);
+    const failure = new CaptureError(MIC_FAILURES[error?.name] || 'failed', error?.message);
+    failure.errorName = error?.name ?? null; // F495: the browser's own error name, for the microphone check's table
+    throw failure;
   }
   const tracks = stream?.getAudioTracks?.() || [];
   if (!tracks.length) {
@@ -367,6 +379,7 @@ async function startMicrophoneCapture(handlers, d) {
     tracks,
     lowPass: true,
     settings,
+    ...(probe ? { onSamples: probe.onSamples, probe: { track: tracks[0], context: ctx } } : {}),
     openContext: () => ctx,
     makeSource: c => c.createMediaStreamSource(stream),
     detachSource: source => source.disconnect(),
@@ -393,7 +406,7 @@ async function startMicrophoneCapture(handlers, d) {
       // F492: stopping every track turns the browser's recording indicator off.
       stream.getTracks().forEach(track => track.stop());
       restoreSession();
-      try { await ctx.close?.(); } catch { /* already closed */ }
+      if (!sharedCtx) { try { await ctx.close?.(); } catch { /* already closed */ } }
     },
   });
 }
@@ -431,7 +444,9 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   };
   const onFrame = frame => {
     if (finishing) return;
-    for (const piece of cutter.push(resample(frame))) emit(piece);
+    const samples = resample(frame);
+    if (input.onSamples) { try { input.onSamples(samples); } catch { /* F495: a measurement never stops the capture */ } }
+    for (const piece of cutter.push(samples)) emit(piece);
   };
   const onTrackEnded = () => { void finish('ended', { flush: true }); };
 
@@ -465,6 +480,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   for (const track of audioTracks) track.addEventListener('ended', onTrackEnded);
   const handle = { stop: options => finish('stopped', options), path: input.path, sampleRate: null };
   if (input.settings) handle.settings = input.settings; // F492: microphone only
+  if (input.probe) handle.probe = input.probe; // F495: the microphone check only
 
   try {
     ctx = input.openContext();

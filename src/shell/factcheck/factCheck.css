@@ -646,3 +646,10 @@
 /* F428 P: the saved transcript of an opened past session. */
 .pst-transcript { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
 .pst-subhead { margin: 0; font-size: 13px; font-weight: 600; }
+
+/* F495: the hidden microphone check on the start screen (?fcmedia=1 only). */
+.fc-mic-check { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.fc-mic-check-table { border-collapse: collapse; font-size: 11px; width: 100%; display: block; overflow-x: auto; }
+.fc-mic-check-table th, .fc-mic-check-table td { border: 1px solid var(--border, rgba(127,127,127,.3)); padding: 2px 4px; text-align: left; vertical-align: top; }
+.fc-mic-check-table tr[data-best] { font-weight: 600; }
+.fc-mic-check-text pre { white-space: pre-wrap; word-break: break-word; font-size: 10px; margin: 4px 0 0; }
