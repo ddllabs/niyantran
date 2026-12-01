@@ -54,6 +54,13 @@ describe('the phone page is bounded and pins the video (F500 T1)', () => {
     expect(rule(page, '\n.ltv-page')).toMatch(/overflow:\s*hidden/);
     expect(rule(phone(), '.ltv-main')).toMatch(/overscroll-behavior-y:\s*contain/);
   });
+  // Fix round A: the scroll padding is the real stage's height (T2 writes --ltv-stage-h on phones: the video plus,
+  // for a YouTube player, its row), so a focused control never lands under a tall stage. The fallback is the 16:9
+  // video plus the stage's own 4px and 6px padding.
+  it('keeps focused controls clear of the whole pinned stage, not only the video', () => {
+    expect(rule(phone(), '.ltv-main')).toMatch(/scroll-padding-top:\s*calc\(var\(--ltv-stage-h, calc\(\(100vw - 24px\) \* 9 \/ 16 \+ 10px\)\) \+ 12px\)/);
+    expect(rule(phone(), '.ltv-player-stage')).toMatch(/padding:\s*4px 0 6px/);
+  });
   it('pins the whole stage at the top of the scroller, for any stage height', () => {
     const r = rule(phone(), '.ltv-player-stage');
     expect(r).toMatch(/position:\s*sticky/);

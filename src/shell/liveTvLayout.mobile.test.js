@@ -41,7 +41,9 @@ describe('phone layout (up to 600px)', () => {
     expect(rule(pinned, '.ltv-body, .ltv-split, .ltv-videocol')).toMatch(/display:\s*contents/);
   });
   it('keeps a focused control from hiding under the sticky video', () => {
-    expect(rule(pinned, '.ltv-main')).toMatch(/scroll-padding-top:\s*calc\(\(100vw - 24px\) \* 9 \/ 16/);
+    // Fix round A: the padding is the stage's measured height (--ltv-stage-h, which counts a YouTube player's row);
+    // the 16:9 video is only its fallback (liveTvPhonePin.test.js pins the exact value).
+    expect(rule(pinned, '.ltv-main')).toMatch(/scroll-padding-top:\s*calc\(var\(--ltv-stage-h, calc\(\(100vw - 24px\) \* 9 \/ 16/);
   });
   it('hides the channel strip arrows: the strip scrolls by touch', () => {
     expect(rule(phone, '.ltv-strip-arrows')).toMatch(/display:\s*none/);

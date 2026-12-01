@@ -58,6 +58,16 @@ describe('the T2 block', () => {
     expect(rule(phone, '.ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*none/);
     expect(rule(phone, '.ltv-video-frame ~ .ltv-claimstrip-live')).toMatch(/bottom:\s*64px/);
   });
+  // Fix round A: the row (with the status chip) is outside the fullscreened video container, so in fullscreen the
+  // pill is the only fact-check status left: it shows there again. Two rules, because a browser drops a whole rule
+  // whose selector list holds a pseudo-class it does not know.
+  it('shows the fact-check pill again while the video container is fullscreen (standard and webkit)', () => {
+    expect(rule(phone, ':fullscreen > .ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*inline-flex/);
+    expect(rule(phone, ':-webkit-full-screen > .ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*inline-flex/);
+    expect(phone).not.toMatch(/:fullscreen[^{]*,[^{]*:-webkit-full-screen|:-webkit-full-screen[^{]*,[^{]*:fullscreen/);
+    // and it comes after the rule that hides it, with a selector that outweighs it
+    expect(phone.indexOf(':fullscreen > .ltv-video-frame ~ .ltv-fcpill')).toBeGreaterThan(phone.indexOf('.ltv-video-frame ~ .ltv-fcpill {'));
+  });
   it('lets Follow be a star at the right of the title, and chips wrap under it', () => {
     expect(rule(phone, '.ltv-nowplaying .ltv-player-controls')).toMatch(/display:\s*contents/);
     expect(rule(phone, '.ltv-nowplaying .ltv-follow-btn')).toMatch(/position:\s*absolute/);
