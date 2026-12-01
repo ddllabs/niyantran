@@ -6,8 +6,18 @@ import { pastedVideoKind, isBlockingPlayerError } from './youtubeLink.js';
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 
+// F500 T2: `playerKind` is what the stage shows: 'iframe' (a YouTube player), 'hls' (the stream with its own bar) or
+// 'card' (no video). On phones the page's Pause, Mute, Fullscreen and Reload Feed buttons are replaced by the YouTube
+// row under the video or by the stream bar; they stay in the markup (CSS hides them under 601px, class
+// ltv-act--replaced) so the desktop row is exactly what it was.
+const STAR = (
+  <svg className="ltv-follow-star" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
+  </svg>
+);
+
 export function renderNowPlaying({
-  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, setPlayerError, reloadHls, setReloadKey, retryChannel,
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, playerKind,
 }) {
   return (
     <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
@@ -143,8 +153,8 @@ export function renderNowPlaying({
           </>
         )}
         {!linkId && activeChannel ? (
-          <button type="button" className="ltv-action-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
-            {followed ? 'Following' : 'Follow'}
+          <button type="button" className="ltv-action-btn ltv-follow-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
+            {STAR}<span className="ltv-follow-label">{followed ? 'Following' : 'Follow'}</span>
           </button>
         ) : null}
         {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (
@@ -161,7 +171,7 @@ export function renderNowPlaying({
         <>
         <button
           type="button"
-          className="ltv-action-btn"
+          className="ltv-action-btn ltv-act--replaced"
           onClick={() => setIsPlaying((p) => !p)}
           title={isPlaying ? 'Pause Playback' : 'Play Stream'}
         >
@@ -169,7 +179,7 @@ export function renderNowPlaying({
         </button>
         <button
           type="button"
-          className="ltv-action-btn"
+          className="ltv-action-btn ltv-act--replaced"
           onClick={() => applyMute(!isMuted)}
           title={isMuted ? 'Unmute Player' : 'Mute Player'}
         >
@@ -177,7 +187,7 @@ export function renderNowPlaying({
         </button>
         <button
           type="button"
-          className="ltv-action-btn"
+          className="ltv-action-btn ltv-act--replaced"
           onClick={toggleFullscreen}
           title="Fullscreen"
         >
@@ -187,8 +197,8 @@ export function renderNowPlaying({
         )}
         <button
           type="button"
-          className="ltv-action-btn"
-          onClick={() => { setPlayerError(null); if (hlsMode) { reloadHls(); return; } setReloadKey((k) => k + 1); if (playbackMode === 'live' && (refusedLiveId || channelCard)) retryChannel(); }}
+          className={`ltv-action-btn${playerKind === 'card' ? '' : ' ltv-act--replaced'}`}
+          onClick={reloadFeed}
           title="Reload Live Feed"
         >
           Reload Feed
