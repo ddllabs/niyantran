@@ -1387,3 +1387,9 @@ a.adm-btn {
   .adm-ins-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .adm-ins-kpis { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* F490: Insights, Google Analytics and Search sub-tabs. */
+.adm-ins-kpis-wide { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.adm-ins-text { display: inline-block; max-width: 320px; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
+.adm-ins-open { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 16px; }
+.adm-ins-range { margin: 0; font-family: var(--adm-mono); }

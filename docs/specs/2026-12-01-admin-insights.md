@@ -162,6 +162,61 @@ Authorised exactly as the existing reads (`authorizeLocalUser(req, res, { admin:
   (bearer from `verifiedLocalIdentity({ admin: true })`, as `userCredits.js`), `stepPercent(n, base) → string` ("—" when
   `base` is 0).
 
+## 5a. Google tabs (F490)
+
+F490 adds live figures behind the **Google Analytics** and **Search** sub-tabs; it lifts the exclusion of the Google APIs
+below for these two read-only routes. Server code: `server/googleInsights.mjs`, routed from `server/analyticsApi.mjs`.
+
+- **Sign-in (keyless, no key file).** Each Vercel Function invocation carries an OIDC token in the request header
+  `x-vercel-oidc-token` (issuer `https://oidc.vercel.com/ddl-labs`, audience `https://vercel.com/ddl-labs`, subject
+  `owner:ddl-labs:project:niyantran:environment:production`). The server sends it only to Google's Security Token Service,
+  `POST https://sts.googleapis.com/v1/token` (JSON: `grantType` token-exchange, `audience` = `GOOGLE_WIF_AUDIENCE`,
+  `scope` cloud-platform, `requestedTokenType` access_token, `subjectToken`, `subjectTokenType` jwt), then impersonates the
+  service account with `POST https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/<GOOGLE_SERVICE_ACCOUNT_EMAIL>:generateAccessToken`
+  for `analytics.readonly` and `webmasters.readonly`. The resulting access token is kept in memory until 60 s before its
+  `expireTime`; concurrent requests share one in-flight sign-in (dropped when it fails). The Vercel token is never cached,
+  logged or returned. A 401 from a GA or Search Console call drops the cached access token, and that request signs in
+  again and retries that call once; a second failure answers 502. Nothing else is retried.
+- **Env (all non-secret):** `GOOGLE_WIF_AUDIENCE` (`//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/vercel/providers/vercel`),
+  `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GA4_PROPERTY_ID` (digits), `GSC_SITE_URL` (e.g. `https://www.nter.pro/`). The header
+  is read only when `VERCEL` is `1` (set by Vercel). If any of the four values is missing or malformed, or the server is
+  not running on Vercel (local development), both routes answer 200
+  `{ ok: true, connected: false, reason: 'not_configured' }` and make no outbound call. When all four are set and valid
+  on Vercel but the request has no `x-vercel-oidc-token` (absent or empty), that is a failure, not "not connected": the
+  server logs `google-insights: no OIDC token on the request` and answers 502 `{ ok: false, error: 'Google request failed' }`,
+  with no outbound call.
+- **Routes.** Both are authorised as the other Insights reads (admin check first, before the period, the configuration and
+  the cache) and send `Cache-Control: no-store`.
+  - `GET /api/analytics/google?period=today|7d|30d` → `{ ok: true, connected: true, period, from, to, totals: { users,
+    new_users, sessions, views, key_events }, days: [ { day, users, sessions, views } ], channels: [ { channel, sessions,
+    users, key_events } ], sources: [ { source, medium, campaign, sessions, users, key_events } ], pages: [ { path, title,
+    views, users } ], devices: [ { device, sessions, users } ], countries: [ { country, users } ], events: [ { name, count } ],
+    realtime: { users_30m } }`. GA4 Data API v1beta: eight reports in two `batchRunReports` calls (at most five per batch)
+    and one `runRealtimeReport` (`activeUsers`, the default last 30 minutes), in parallel. Ranges `today..today`,
+    `6daysAgo..today`, `29daysAgo..today`, resolved by GA in the property's time zone; `from`/`to` are computed in the
+    time zone the report metadata names. `users` is `activeUsers`, `views` `screenPageViews`, `key_events` `keyEvents`;
+    `sources` uses `sessionSource`, `sessionMedium`, `sessionCampaignName`; channels `sessionDefaultChannelGroup`.
+    `days` covers every day of the period, oldest first, zero-filled; each list is the top 20 by its first count.
+  - `GET /api/analytics/search?period=7d|28d|90d` → `{ ok: true, connected: true, period, from, to, totals: { clicks,
+    impressions, ctr, position }, days: [ { day, clicks, impressions } ], queries: [ { query, clicks, impressions, ctr,
+    position } ], pages: [ { page, clicks, impressions, ctr, position } ], countries: [ { country, clicks, impressions } ],
+    devices: [ { device, clicks, impressions } ] }`. Search Console `searchAnalytics.query` on
+    `https://www.googleapis.com/webmasters/v3/sites/<GSC_SITE_URL, encoded>/searchAnalytics/query`. **End of range:** a
+    first call groups by `date` with `dataState: 'all'` over the period plus ten days up to today (Pacific Time, Search
+    Console's day); `to` is the day before Google's `first_incomplete_date` (a value that is not a real `YYYY-MM-DD` date
+    counts as no marker), else the latest dated row, else three days ago.
+    Then `query`, `page`, `country` and `device` (top 20 each, finalised data) run in parallel over `from..to`; with no
+    dated rows they are skipped. `totals` come from the daily property rows: sums, `ctr` = clicks / impressions (0..1),
+    `position` the impression-weighted mean, one decimal. `pages` are full URLs and `countries` ISO 3166 alpha-3 codes as
+    Google returns them.
+  - Bad or missing `period` → 400 `{ ok: false, error: 'Invalid period' }`. Any Google failure (token exchange,
+    impersonation, 4xx, 5xx, an 8 s timeout per call, an unreadable or malformed body) → 502
+    `{ ok: false, error: 'Google request failed' }`; the server log names the step, the HTTP status and Google's error
+    code word only (never a token or message text). GA's string numbers are coerced to finite numbers; a missing row set
+    is an empty list.
+  - A successful answer is cached in memory for 60 s per route and period; failures are not cached.
+- **Release note:** the four env values are set in Vercel for Production only.
+
 ## 6. Acceptance
 
 - **SQL fixture** `supabase/tests/admin_insights.sql` on the disposable database: realtime windows at 4 and 6 minutes and
