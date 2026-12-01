@@ -1,4 +1,6 @@
 import { loadSiteSettings } from './siteSettings.js';
+import { pageKey } from './pageKey.js';
+import { trackPageView } from './productAnalytics.js';
 
 const MARK = 'data-niy-site';
 
@@ -55,17 +57,20 @@ function injectGa(id) {
   s1.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
   s1.setAttribute(GA_MARK, '1');
   document.head.appendChild(s1);
+  const address = cleanAddress(); // '' where there is no address (not a browser)
   const s2 = document.createElement('script');
   s2.setAttribute(GA_MARK, '1');
   // F483: page views are sent by trackPageViews below, once per page, not by Google's history listener.
   s2.textContent =
     `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}` +
-    `gtag('js',new Date());gtag('config',${JSON.stringify(id)},{send_page_view:false});`;
+    `gtag('js',new Date());gtag('config',${JSON.stringify(id)},${JSON.stringify(address ? { send_page_view: false, page_location: address } : { send_page_view: false })});`;
   document.head.appendChild(s2);
 }
 
 // F483: one page view per page. The address and the title settle at different moments, so a
 // change waits PAGE_VIEW_DELAY_MS, replacing any pending one, then sends once.
+// F485: the same call sends our own page view (always) and Google's (when Google Analytics is on),
+// so the two counts agree.
 const PAGE_VIEW_DELAY_MS = 300;
 let gaOn = false;
 let pageViewTimer = null;
@@ -82,27 +87,46 @@ export const GA_CAMPAIGN_PARAMS = [
   'fbclid', 'msclkid', 'ttclid', 'li_fat_id',
 ];
 
-// The address with only the campaign tags of its query string, in their original order and values.
-// Anything after a ? inside the hash is dropped, so nothing typed into a URL is sent.
-function pageLocation() {
-  const hash = String(location.hash || '').split('?')[0];
+// F485: Google takes its page path from the path of page_location and ignores the hash, so every
+// terminal page would report as "/". The address we give it is therefore built from the page key:
+// origin + key for a path key, origin + "/" + the key after "#/" for a hash key (each segment
+// encoded), then the campaign tags of the query string in their original order. It is given in the
+// config, in a `set` before each page_view, on the page_view itself and on every conversion event,
+// so no hit we trigger or Google triggers automatically (session_start, first_visit, scroll, ...)
+// falls back to the document URL with its whole query. Nothing typed into a URL leaves the browser.
+function virtualLocation(key) {
+  const path = key.startsWith('#/') ? `/${key.slice(2).split('/').map(encodeURIComponent).join('/')}` : key;
   const kept = String(location.search || '').replace(/^\?/, '').split('&')
     .filter((pair) => GA_CAMPAIGN_PARAMS.includes(pair.split('=')[0]));
   const search = kept.length ? `?${kept.join('&')}` : '';
-  return `${location.origin}${location.pathname}${search}${hash}`;
+  return `${location.origin}${path}${search}`;
+}
+
+/** The cleaned address of the current page; on the admin area (no page key) just origin + /admin. */
+export function cleanAddress() {
+  if (typeof location === 'undefined') return '';
+  const key = pageKey({ pathname: location.pathname, hash: location.hash });
+  return key ? virtualLocation(key) : `${location.origin}/admin`;
 }
 
 function sendPageView() {
   pageViewTimer = null;
-  if (!gaOn || onAdminPath() || typeof window === 'undefined' || typeof window.gtag !== 'function') return;
-  const page_location = pageLocation();
+  if (onAdminPath() || typeof window === 'undefined') return;
+  const key = pageKey({ pathname: location.pathname, hash: location.hash });
+  if (!key) return;
+  const page_location = virtualLocation(key);
   if (page_location === lastPageLocation) return;
   lastPageLocation = page_location;
-  window.gtag('event', 'page_view', { page_location, page_title: document.title });
+  try {
+    trackPageView(key); // F485: ours, with the key only; never the title
+  } catch { /* analytics must never break the app */ }
+  if (gaOn && typeof window.gtag === 'function') {
+    window.gtag('set', { page_location }); // F485: later hits (automatic ones too) use the cleaned address
+    window.gtag('event', 'page_view', { page_location, page_title: document.title });
+  }
 }
 
 function schedulePageView() {
-  if (!gaOn) return;
   if (pageViewTimer !== null) clearTimeout(pageViewTimer);
   pageViewTimer = setTimeout(sendPageView, PAGE_VIEW_DELAY_MS);
 }
@@ -212,8 +236,8 @@ export function applySiteHead(settings) {
     if (ga) {
       injectGa(ga);
       gaOn = true;
-      schedulePageView();
     }
+    schedulePageView(); // F485: ours is sent whether or not Google Analytics is on
   }
   injectCustomHtml(s.customHeadHtml);
 }
@@ -256,6 +280,8 @@ export function trackGaEvent(name, params) {
         clean[key] = key === 'items' ? params[key].map((i) => ({ item_id: i.item_id })) : params[key];
       }
     }
+    const address = cleanAddress();
+    if (address) clean.page_location = address;
     window.gtag('event', name, clean);
   } catch { /* analytics must never break the app */ }
 }

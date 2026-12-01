@@ -3,6 +3,8 @@
  *   POST /api/analytics/event  { name, props?, sessionId?, userEmail? }  (open to anonymous visitors)
  *   GET  /api/analytics/events?limit=100                                  (internal admin)
  *   GET  /api/analytics/summary                                           (internal admin)
+ *   GET  /api/analytics/realtime                                          (internal admin)
+ *   GET  /api/analytics/insights?period=today|7d|30d                      (internal admin)
  *
  * Writes and reads use the server-side secret key, after this route's own
  * checks; the table grants clients nothing. A caller-supplied `userEmail` is
@@ -12,6 +14,7 @@
 import { createHmac } from 'node:crypto';
 import { getSupabaseAdminClient } from './authEmailProvider.mjs';
 import { authorizeLocalUser, localClientForToken } from './usersApi.mjs';
+import { isPageKey } from '../src/lib/pageKey.js';
 
 // Bounds mirror the CHECK constraints in 20260928100100_analytics_events.sql.
 const NAME_PATTERN = /^[a-z0-9][a-z0-9_.:-]*$/;
@@ -53,6 +56,33 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// F485: a page_view carries exactly these props, so a client cannot store a title, a query value or free text.
+const PAGE_VIEW_KEYS = new Set(['page', 'landing', 'ref', 'utm', 'click', 'first']);
+const UTM_KEYS = new Set(['source', 'medium', 'campaign', 'content', 'term', 'id']);
+const CLICK_IDS = new Set(['fbclid', 'gclid', 'gbraid', 'wbraid', 'dclid', 'msclkid', 'ttclid', 'li_fat_id']);
+const REF_PATTERN = /^[a-z0-9.-]{1,253}$/;
+const MAX_UTM_VALUE = 100;
+const MAX_FIRST = 64;
+
+function validPageViewProps(props) {
+  const keys = Object.keys(props);
+  if (!keys.every((k) => PAGE_VIEW_KEYS.has(k)) || !isPageKey(props.page)) return false;
+  if ('landing' in props && props.landing !== true) return false;
+  // F485: landing details exist only on a landing view.
+  if (props.landing !== true && ['ref', 'utm', 'click', 'first'].some((k) => k in props)) return false;
+  if ('ref' in props && !(typeof props.ref === 'string' && REF_PATTERN.test(props.ref))) return false;
+  if ('click' in props && !(typeof props.click === 'string' && CLICK_IDS.has(props.click))) return false;
+  if ('first' in props && !(typeof props.first === 'string' && props.first.length >= 1 && props.first.length <= MAX_FIRST)) return false;
+  if ('utm' in props) {
+    const utm = props.utm;
+    if (!isPlainObject(utm)) return false;
+    const names = Object.keys(utm);
+    if (names.length === 0 || !names.every((k) => UTM_KEYS.has(k))) return false;
+    if (!names.every((k) => typeof utm[k] === 'string' && utm[k].length >= 1 && utm[k].length <= MAX_UTM_VALUE)) return false;
+  }
+  return true;
+}
+
 /** Returns the row to insert, or throws HttpError(400) for anything out of bounds. */
 function parseEvent(raw) {
   let payload;
@@ -71,6 +101,7 @@ function parseEvent(raw) {
   if (!isPlainObject(eventProps) || Buffer.byteLength(JSON.stringify(eventProps)) > MAX_PROPS_BYTES) {
     throw new HttpError(400, 'Invalid event props');
   }
+  if (name === 'page_view' && !validPageViewProps(eventProps)) throw new HttpError(400, 'Invalid event props');
   if (sessionId != null && (typeof sessionId !== 'string' || sessionId.length > MAX_SESSION_ID)) {
     throw new HttpError(400, 'Invalid session id');
   }
@@ -185,6 +216,33 @@ async function summarise(res, deps) {
   return json(res, { ok: true, total: Number(data?.total) || 0, byName: data?.byName || [], engine: 'supabase' });
 }
 
+// F485: the Insights reads. Each database function returns its JSON, passed on unchanged.
+const INSIGHTS_PERIODS = ['today', '7d', '30d'];
+
+async function readRpc(admin, name, args) {
+  const { data, error } = args ? await admin.rpc(name, args) : await admin.rpc(name);
+  if (error || !isPlainObject(data)) throw new Error(`${name} failed`);
+  return data;
+}
+
+async function realtime(res, deps) {
+  const data = await readRpc(deps.adminClient(), 'admin_insights_realtime');
+  return json(res, { ...data, ok: true });
+}
+
+async function insights(url, res, deps) {
+  const period = url.searchParams.get('period');
+  if (!INSIGHTS_PERIODS.includes(period)) return json(res, { ok: false, error: 'Invalid period' }, 400);
+  const admin = deps.adminClient();
+  const args = { p_period: period };
+  const [traffic, flows, funnel] = await Promise.all([
+    readRpc(admin, 'admin_insights_traffic', args),
+    readRpc(admin, 'admin_insights_flows', args),
+    readRpc(admin, 'admin_insights_funnel', args),
+  ]);
+  return json(res, { ok: true, period, traffic, flows, funnel });
+}
+
 export async function handleAnalyticsApi(req, res, next, deps = {}) {
   const host = req.headers?.host || 'localhost';
   const url = new URL(req.url, `http://${host}`);
@@ -212,13 +270,15 @@ export async function handleAnalyticsApi(req, res, next, deps = {}) {
     return recordEvent(req, res, resolved);
   }
 
-  const isRead = req.method === 'GET' && ['/api/analytics/events', '/api/analytics/summary'].includes(url.pathname);
+  const isRead = req.method === 'GET' && ['/api/analytics/events', '/api/analytics/summary', '/api/analytics/realtime', '/api/analytics/insights'].includes(url.pathname);
   if (!isRead) return json(res, { ok: false, error: 'Not found' }, 404);
 
   const caller = await authorizeLocalUser(req, res, { admin: true, clientForToken: resolved.clientForToken });
   if (!caller) return;
   try {
     if (url.pathname === '/api/analytics/events') return await listEvents(url, res, resolved);
+    if (url.pathname === '/api/analytics/realtime') return await realtime(res, resolved);
+    if (url.pathname === '/api/analytics/insights') return await insights(url, res, resolved);
     return await summarise(res, resolved);
   } catch {
     return json(res, { ok: false, error: 'Analytics storage unavailable' }, 503);

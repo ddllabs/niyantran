@@ -361,3 +361,186 @@ describe('POST /api/analytics/event rate limit', () => {
     expect(rateCalls(admin)).toEqual([]);
   });
 });
+
+// F485: page_view props are checked key by key; every other event is unchanged.
+describe('POST /api/analytics/event page_view', () => {
+  const post = (props, extra = {}) =>
+    request('POST', '/api/analytics/event', { body: { name: 'page_view', props, sessionId: 's-1', ...extra } });
+
+  it.each([
+    ['a plain page', { page: '/' }],
+    ['a desk module with spaces', { page: '#/national/Bills & Acts' }],
+    ['a full landing', {
+      page: '/privacy', landing: true, ref: 'l.instagram.com', click: 'fbclid', first: 's-abc-123',
+      utm: { source: 'instagram', medium: 'paid', campaign: 'launch', content: 'a', term: 'b', id: '1' },
+    }],
+    ['a landing with only a flag', { page: '#/home', landing: true }],
+  ])('stores %s', async (_label, props) => {
+    const { admin, deps } = setup();
+    const response = await invoke(post(props), deps);
+    expect(response.status).toBe(200);
+    expect(admin.inserts[0].row).toMatchObject({ name: 'page_view', props, session_id: 's-1' });
+  });
+
+  it.each([
+    ['no props', undefined],
+    ['no page', { landing: true }],
+    ['a page that is not a key', { page: '/some/typed/path' }],
+    ['a page with markup', { page: '#/national/<script>' }],
+    ['a non-string page', { page: 7 }],
+    ['an extra key', { page: '/', title: 'Typed title' }],
+    ['the page title', { page: '/', page_title: 'Bills' }],
+    ['landing false', { page: '/', landing: false }],
+    ['a ref without landing', { page: '/', ref: 'l.instagram.com' }],
+    ['a utm without landing', { page: '/', utm: { source: 'ig' } }],
+    ['a click without landing', { page: '/', click: 'fbclid' }],
+    ['a first without landing', { page: '/', first: 's-1' }],
+    ['landing as a string', { page: '/', landing: 'true' }],
+    ['a ref with a path', { page: '/', landing: true, ref: 'l.instagram.com/x?token=1' }],
+    ['a ref in upper case', { page: '/', landing: true, ref: 'L.Instagram.com' }],
+    ['an empty ref', { page: '/', landing: true, ref: '' }],
+    ['a ref over 253 characters', { page: '/', landing: true, ref: 'a'.repeat(254) }],
+    ['a non-string ref', { page: '/', landing: true, ref: 1 }],
+    ['utm that is not an object', { page: '/', landing: true, utm: 'x' }],
+    ['utm as an array', { page: '/', landing: true, utm: ['x'] }],
+    ['an empty utm', { page: '/', landing: true, utm: {} }],
+    ['a utm key outside the six', { page: '/', landing: true, utm: { source: 'a', gclid: 'b' } }],
+    ['a utm value over 100 characters', { page: '/', landing: true, utm: { campaign: 'c'.repeat(101) } }],
+    ['an empty utm value', { page: '/', landing: true, utm: { campaign: '' } }],
+    ['a non-string utm value', { page: '/', landing: true, utm: { campaign: 5 } }],
+    ['a click outside the list', { page: '/', landing: true, click: 'sessionid' }],
+    ['a click id value instead of a name', { page: '/', landing: true, click: 'fbclid=abc' }],
+    ['a first over 64 characters', { page: '/', landing: true, first: 's'.repeat(65) }],
+    ['an empty first', { page: '/', landing: true, first: '' }],
+    ['a non-string first', { page: '/', landing: true, first: 3 }],
+  ])('rejects %s with 400 and never writes', async (_label, props) => {
+    const { admin, deps } = setup();
+    const response = await invoke(post(props), deps);
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ ok: false, error: 'Invalid event props' });
+    expect(admin.inserts).toEqual([]);
+    expect(admin.rpc.mock.calls.filter(([n]) => n === 'analytics_rate_hit')).toEqual([]);
+  });
+
+  it('leaves the props of other events unvalidated, as before', async () => {
+    const { admin, deps } = setup();
+    const props = { page: '/anything/goes', title: 'x', utm: 'whatever' };
+    const response = await invoke(request('POST', '/api/analytics/event', { body: { name: 'desk_open', props } }), deps);
+    expect(response.status).toBe(200);
+    expect(admin.inserts[0].row.props).toEqual(props);
+  });
+});
+
+// F485: the two Insights reads. The database functions are stubbed.
+describe('GET /api/analytics/realtime and /insights', () => {
+  const REALTIME = { at: '2026-12-01T10:00:00.000Z', last5: { sessions: 2, users: 1 }, last30: { sessions: 5, users: 2 }, pages: [{ page: '/', sessions: 2 }] };
+  const TRAFFIC = { period: '7d', from: 'a', to: 'b', views: 9, sessions: 4, users: 1, days: [], top_pages: [], top_landings: [] };
+  const FLOWS = { period: '7d', from: 'a', to: 'b', transitions: [{ from: '/', to: '#/home', n: 2 }], exits: [] };
+  const FUNNEL = { period: '7d', from: 'a', to: 'b', rows: [], totals: { sessions: 4, signups: 1, asked: 1, paid: 0 }, truncated: false };
+  const DATA = { admin_insights_realtime: REALTIME, admin_insights_traffic: TRAFFIC, admin_insights_flows: FLOWS, admin_insights_funnel: FUNNEL };
+
+  function insightsAdmin({ failing = null, throwing = null } = {}) {
+    const admin = fakeAdmin();
+    admin.rpc = vi.fn(async (name, args) => {
+      if (name === failing) return { data: null, error: { code: 'XX000', message: 'secret provider detail' } };
+      if (name === throwing) throw new Error('network down');
+      return { data: DATA[name] ?? null, error: null };
+    });
+    return admin;
+  }
+  const adminCaller = () => fakeCaller({ admin: true });
+  const get = (path, authorization = 'Bearer admin-token') => request('GET', path, { authorization });
+
+  describe.each(['/api/analytics/realtime', '/api/analytics/insights?period=7d'])('%s', (path) => {
+    it('answers 401 without a bearer and never reads', async () => {
+      const { admin, deps } = setup({ admin: insightsAdmin() });
+      const response = await invoke(request('GET', path), deps);
+      expect(response.status).toBe(401);
+      expect(admin.rpc).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 for a signed-in non-admin and never reads', async () => {
+      const { admin, deps } = setup({ admin: insightsAdmin(), caller: fakeCaller({ admin: false }) });
+      const response = await invoke(get(path, 'Bearer user-token'), deps);
+      expect(response.status).toBe(403);
+      expect(admin.rpc).not.toHaveBeenCalled();
+    });
+
+    it('answers 503 with a fixed message when a database function fails or throws', async () => {
+      const names = path.includes('realtime')
+        ? ['admin_insights_realtime']
+        : ['admin_insights_traffic', 'admin_insights_flows', 'admin_insights_funnel'];
+      for (const name of names) {
+        for (const options of [{ failing: name }, { throwing: name }]) {
+          const { deps } = setup({ admin: insightsAdmin(options), caller: adminCaller() });
+          const response = await invoke(get(path), deps);
+          expect(response.status).toBe(503);
+          expect(response.body).toEqual({ ok: false, error: 'Analytics storage unavailable' });
+          expect(JSON.stringify(response.body)).not.toContain('secret provider detail');
+        }
+      }
+    });
+
+    it('sends no-store', async () => {
+      const { deps } = setup({ admin: insightsAdmin(), caller: adminCaller() });
+      const res = { setHeader: vi.fn(), end: vi.fn() };
+      await handleAnalyticsApi(get(path), res, vi.fn(), deps);
+      expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    });
+  });
+
+  it('realtime returns the function JSON unchanged next to ok', async () => {
+    const admin = insightsAdmin();
+    const { deps } = setup({ admin, caller: adminCaller() });
+    const response = await invoke(get('/api/analytics/realtime'), deps);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ ok: true, ...REALTIME });
+    expect(admin.rpc.mock.calls).toEqual([['admin_insights_realtime']]);
+  });
+
+  it('a function result can never overwrite ok', async () => {
+    const admin = insightsAdmin();
+    const real = admin.rpc;
+    admin.rpc = vi.fn(async (name, args) => (name === 'admin_insights_realtime' ? { data: { ok: false, last5: {} }, error: null } : real(name, args)));
+    const { deps } = setup({ admin, caller: adminCaller() });
+    const response = await invoke(get('/api/analytics/realtime'), deps);
+    expect(response.body).toEqual({ ok: true, last5: {} });
+  });
+
+  it.each(['today', '7d', '30d'])('insights for %s calls the three functions with the period', async (period) => {
+    const admin = insightsAdmin();
+    const { deps } = setup({ admin, caller: adminCaller() });
+    const response = await invoke(get(`/api/analytics/insights?period=${period}`), deps);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ ok: true, period, traffic: TRAFFIC, flows: FLOWS, funnel: FUNNEL });
+    expect(admin.rpc.mock.calls.sort()).toEqual([
+      ['admin_insights_flows', { p_period: period }],
+      ['admin_insights_funnel', { p_period: period }],
+      ['admin_insights_traffic', { p_period: period }],
+    ]);
+  });
+
+  it.each([['missing', ''], ['empty', '?period='], ['unknown', '?period=90d'], ['upper case', '?period=TODAY'], ['injected', '?period=7d%27%3Bdrop']])(
+    'answers 400 for a %s period after the admin check, and never reads',
+    async (_label, query) => {
+      const admin = insightsAdmin();
+      const { deps } = setup({ admin, caller: adminCaller() });
+      const response = await invoke(get(`/api/analytics/insights${query}`), deps);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ ok: false, error: 'Invalid period' });
+      expect(admin.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it('checks the admin before the period', async () => {
+    const { deps } = setup({ admin: insightsAdmin() });
+    const response = await invoke(request('GET', '/api/analytics/insights?period=bad'), deps);
+    expect(response.status).toBe(401);
+  });
+
+  it('answers 404 to a POST on the read routes', async () => {
+    const { deps } = setup({ admin: insightsAdmin(), caller: adminCaller() });
+    const response = await invoke(request('POST', '/api/analytics/realtime', { authorization: 'Bearer admin-token' }), deps);
+    expect(response.status).toBe(404);
+  });
+});

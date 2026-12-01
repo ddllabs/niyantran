@@ -214,6 +214,12 @@
 
 - [ ] **F478 — Lower-priority findings from the 2026-11-30 security audit.** *Ready to build; none is exploitable for data today.* (1) The `user-files` bucket has no MIME allowlist; the type is enforced only in `user_file_prepare_upload`. (2) `document_files_read` is `USING true` without the restrictive serving policy the other document tables carry; it exposes storage paths of unpublished documents, not their bytes (the `corpus` bucket has no storage policies). (3) `server/sourceExtract.mjs` checks a host's DNS and then fetches separately, so the address can change between the two (DNS rebinding); pin the resolved address. (4) `db_size` and `feed_admin_status` are executable by any signed-in user and check the caller inside; a revoke would be tidier. The audit found nothing critical: RLS is on for every public table, the file-manager, fact-check, chat, credit and billing tables are owner-only or closed to the browser, and no secret is in the client bundle.
 
+- [ ] **F486 — Insights funnel: first-event lookup grows with events per account.** *Ready to build; not urgent at today's size (about 1,300 events).* `admin_insights_funnel` finds each new account's earliest event by reading all of that account's events through `analytics_events_user_id (user_id)` and sorting. Add a partial index on `(user_id, id) WHERE user_id IS NOT NULL` and read one row per account; revisit page-view retention (180 days) when the table passes 500,000 rows. Found by the F485 review. *2026-12-01*
+
+- [ ] **F487 — The admin user directory fixture's privilege checks may pass without checking.** *Ready to build; the live grants are correct.* PL/pgSQL keeps the state of an expression it has already run in the same transaction, so a later static call as another role can skip the EXECUTE check. `supabase/tests/admin_insights.sql` calls through dynamic `EXECUTE` for that reason; `supabase/tests/admin_user_directory.sql` calls statically and may only pass because no earlier call warmed that state. Make its calls dynamic and show the 42501 assertions fail when the revoke is removed. Found while building F485. *2026-12-01*
+
+- [ ] **F488 — Google Analytics and Search tabs in admin Insights need a Google service account.** *Blocked on the developer.* The two tabs say "Not connected yet". They need a Google Cloud service account with read access to the Analytics property (`p566331358`) and the Search Console property `https://www.nter.pro/`, its key stored as a server-side Vercel variable (never `VITE_`), then server routes that read the Analytics Data API and the Search Console API. Meta ad impressions, clicks and spend are a separate piece (Meta Marketing API). *2026-12-01*
+
 ## How to use this file
 
 - **This is the only list of open work.** Plans, specs, ADRs and
@@ -222,7 +228,7 @@
 - An agent takes an unblocked item, follows `AGENTS.md`, and works on a
   `task/<id>-<slug>` branch. When it lands, the item moves, ticked and with
   its commit hash, to the Done archive, [open-work-done.md](open-work-done.md).
-- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F484 used by the other agent of 2026-11-30, F485 on for that agent) and goes in the
+- A new finding gets the next free `F` number (F459 is next; F459 to F469 for the close-out agent, F470 to F488 used by the other agent of 2026-11-30, F489 next for that agent) and goes in the
   right section.
 
 ## Frontend follow-up

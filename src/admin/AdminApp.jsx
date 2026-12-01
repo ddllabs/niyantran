@@ -7,6 +7,7 @@ import { AiModelsPage } from './AiModelsPage.jsx';
 import { AiPersonasPage } from './AiPersonasPage.jsx';
 import { SiteSettingsPage } from './AdminSitePages.jsx';
 import { FactcheckReportsPage } from './FactcheckReportsPage.jsx';
+import { InsightsPage } from './InsightsPage.jsx';
 import { hydrateUsersFromServer, loadUsers, usersPaging } from '../lib/userStore.js';
 import { isDue, loadRefreshCfg, refreshProgress } from '../lib/refreshStore.js';
 import { sweepApis } from '../lib/refreshFeeds.js';
@@ -18,6 +19,7 @@ const DocumentsPage = lazy(() => import('./DocumentsPage.jsx'));
 
 const NAV = [
   { id: 'overview', label: 'Overview' },
+  { id: 'insights', label: 'Insights' },
   { id: 'apis', label: 'API status' },
   { id: 'users', label: 'Users' },
   { id: 'ai', label: 'AI models' },
@@ -202,6 +204,7 @@ export default function AdminApp() {
         </header>
         <div className="adm-body">
           {view === 'overview' && <OverviewPage users={users} />}
+          {view === 'insights' && <InsightsPage />}
           {view === 'apis' && <ApisPage />}
           {view === 'users' && <UsersPage users={users} onChange={refreshUsers} />}
           {view === 'ai' && <AiModelsPage />}

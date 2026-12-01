@@ -5,6 +5,7 @@
  * is sent or kept on the device.
  */
 import { supabase } from './supabaseClient.js';
+import { landingProps } from './pageKey.js';
 
 const QUEUE_KEY = 'niyAnalyticsQueue';
 const SESSION_KEY = 'niyAnalyticsSession';
@@ -108,6 +109,68 @@ export function trackProductEvent(name, props = {}) {
       q.push(evt);
       writeQueue(q);
     });
+}
+
+// F485: page views. The first one of a tab session also carries where the visit came from. The first
+// visit of a browser is remembered for 30 days, so a sign-up in another tab (an email link) can be
+// credited to the visit that brought the person. Storage can be blocked, so nothing here may throw.
+const LANDED_KEY = 'niyAnalyticsLanded';
+const FIRST_TOUCH_KEY = 'niyFirstTouch';
+const FIRST_TOUCH_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+const MAX_FIRST = 64;
+
+/** True once per tab session. When session storage is blocked every view is its own session, so each is a landing. */
+function claimLanding() {
+  try {
+    if (sessionStorage.getItem(LANDED_KEY)) return false;
+    sessionStorage.setItem(LANDED_KEY, '1');
+  } catch {
+    /* blocked: treat as a landing */
+  }
+  return true;
+}
+
+/** The session of the remembered first visit when this landing is a different session, else null. Writes it when absent or stale. */
+function firstTouchFor(session) {
+  try {
+    let stored = null;
+    try {
+      stored = JSON.parse(localStorage.getItem(FIRST_TOUCH_KEY) || 'null');
+    } catch {
+      stored = null;
+    }
+    const usable =
+      stored && typeof stored.s === 'string' && stored.s.length > 0 && stored.s.length <= MAX_FIRST &&
+      Number.isFinite(stored.at) && stored.at <= Date.now() && Date.now() - stored.at <= FIRST_TOUCH_MAX_AGE_MS;
+    if (!usable) {
+      localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify({ s: session, at: Date.now() }));
+      return null;
+    }
+    return stored.s === session ? null : stored.s;
+  } catch {
+    return null;
+  }
+}
+
+/** @param {string | null} page a key from pageKey(); null (the admin area) records nothing */
+export function trackPageView(page) {
+  if (typeof page !== 'string' || !page) return;
+  const props = { page };
+  try {
+    if (claimLanding()) {
+      props.landing = true;
+      Object.assign(props, landingProps({
+        search: typeof location !== 'undefined' ? location.search : '',
+        referrer: typeof document !== 'undefined' ? document.referrer : '',
+        host: typeof location !== 'undefined' ? location.host : '',
+      }));
+      const first = firstTouchFor(sessionId());
+      if (first) props.first = first;
+    }
+  } catch {
+    /* landing details are best effort */
+  }
+  trackProductEvent('page_view', props);
 }
 
 // Best-effort flush on load (dev server up).

@@ -54,7 +54,7 @@ This Privacy Policy explains what personal data we collect, why, who we share it
 - Name, email, plan, amount and the payment and order references from our payment provider. Card, UPI and bank details are entered on the payment provider's page and are not received or stored by us.
 
 ### Product usage
-- Events such as opening a desk or finishing a tour, with a random session identifier and, when you are signed in, your account identifier. We do not store your IP address with these events. To prevent abuse we keep a one-way, keyed hash of the network address for one hour.
+- Events such as opening a page or a desk or finishing a tour, with a random session identifier and, when you are signed in, your account identifier. For each page we record which page it is, never what you type or search for. For the first page of a visit we also record the name of the website that sent you and any campaign tags in the link (such as utm_campaign), and your browser keeps the identifier of your first visit for 30 days so that a sign-up can be credited to the visit that brought you. We do not store your IP address with these events. To prevent abuse we keep a one-way, keyed hash of the network address for one hour.
 
 ### Technical data
 - Our hosting providers record standard server logs (such as IP address, browser and time of request) to run and secure the service.
