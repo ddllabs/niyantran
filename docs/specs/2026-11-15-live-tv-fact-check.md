@@ -504,3 +504,45 @@ existing Live TV gaps (channel chips never show LIVE, empty schedule and archive
 
 Owner decisions L1 to L27 were given on 2026-11-15; L24 to L27 were given later that day. The owner approved the spec
 and the chunked transcription route that day. L22 governs production actions.
+
+## Capture route (F493)
+
+Added 2026-12-02 for fact-check on phones. A session can hear its audio through a shared tab (`tab`), the page's own
+media element (`element`) or the device microphone (`microphone`). A microphone can mishear words or pick up people
+near the device, so its claims are less reliable than a direct feed: such a session is labelled wherever it is shown
+and is never shared publicly. The server stores the route, so the label and the refusal survive reloads and do not
+depend on the page.
+
+- Start. The `start` request takes an optional `capture`: `'tab'`, `'element'` or `'microphone'`. Absent means unknown
+  (pages opened before this change) and is stored as NULL; any other value, `null` included, is a 400 `bad_request`.
+  The answer always carries `capture_route` (the stored route, or `null`).
+- Storage. `factcheck_sessions.capture_route` (text, nullable, CHECK on the three values), set once by
+  `factcheck_set_capture` right after `factcheck_start` and before the sharing step, and never changed afterwards. No
+  API role can write it directly (users have no UPDATE on the table).
+- Failure. If the route cannot be recorded, `factcheck_set_capture` is tried once more. If a microphone session's
+  route still cannot be recorded, the session is settled through the normal stop path (charged as any stop, at least
+  one minute) and the start answers HTTP 503 in the function's usual error envelope with the code
+  `capture_unrecorded`:
+
+  ```json
+  { "error": "The session could not record how it hears the audio and was stopped.",
+    "reason": "capture_unrecorded", "session_id": "<uuid>", "settled": true,
+    "minutes_used": 1, "credits_charged": 2, "balance": 998 }
+  ```
+
+  `minutes_used`, `credits_charged` and `balance` are the stop answer's fields (`balance` may be `null`). If the settle
+  itself failed, the answer is `{ "error": ..., "reason": "capture_unrecorded", "session_id": "<uuid>", "settled": false }`
+  with no charge fields; the sweep then settles the quiet session within minutes. Trying again is a new start and a
+  new charge. A tab or element session whose route cannot be recorded runs on as unknown.
+- Phones. Tab sharing does not exist on phones, so when a start says `capture: 'tab'` or sends no `capture` from a
+  phone (`Sec-CH-UA-Mobile: ?1`, or a User-Agent matching `Android|iPhone|iPad|Mobile`), the route is stored as unknown
+  (NULL), the answer says `capture_route: null`, and that start skips the sharing step. Desktop requests are
+  unchanged. This is a best-effort reduction, not a guarantee: both headers are set by the client and can be forged
+  or missing.
+- Sharing. No request answers 409: sharing happens only inside `start`, and there is no separate share request. A
+  microphone session is refused sharing by skipping the sharing step in `start` (so it never has a `shareable` key).
+  The database refuses it too: `factcheck_mark_shareable` answers `capture_not_shareable`, and a table CHECK forbids a
+  shareable microphone row on every path. Tab, element and unknown desktop sessions are shared exactly as before.
+- Reads. The start answer, the user's own session rows (read directly under row-level security; the column is covered
+  by the existing SELECT) and the administrator's report rows (`factcheck_reports_admin`) carry `capture_route`.
+- Release. Migration `20261202090000_factcheck_capture_route.sql` first, then the Edge function, then the browser.

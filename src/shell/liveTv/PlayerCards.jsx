@@ -1,12 +1,28 @@
 // The cards the player stage shows instead of a video (markup moved out of LiveTvPage.jsx unchanged). Plain
 // functions called from the page, not components, so the page's element tree is exactly what it was.
-import { WINDOW_BLOCKED_TEXT, externalWindowText } from '../factcheck/factCheckText.js';
+import { NEEDS_COMPUTER_CARD_TEXT, WINDOW_BLOCKED_TEXT, externalWindowText } from '../factcheck/factCheckText.js';
 import { playerErrorMessage } from './youtubeLink.js';
 import { SESSION_ACTIVE } from './sessionStatus.js';
 
+// F493: `tabSharing` false (phones, Safari, Firefox): fact-check cannot hear this channel's own window there, so the
+// card says it needs a computer and offers no "Watch on YouTube and fact-check"; the plain YouTube link stays.
 export function renderYoutubeOnlyCard({
-  activeChannel, externalWatch, sessionStatus, windowBlocked, knownLiveId, openYoutubeWindow, youtubeOnlyWatchUrl,
+  activeChannel, externalWatch, sessionStatus, windowBlocked, knownLiveId, openYoutubeWindow, youtubeOnlyWatchUrl, tabSharing = true,
 }) {
+  if (!tabSharing) {
+    return (
+      <div className="ltv-offline-card" role="status">
+        <h4>{activeChannel?.name} plays only on YouTube</h4>
+        <p>Its owner does not allow it to play on other sites.</p>
+        <p className="ltv-yt-note">{NEEDS_COMPUTER_CARD_TEXT}</p>
+        <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '14px', flexWrap: 'wrap' }}>
+          <a href={youtubeOnlyWatchUrl} target="_blank" rel="noopener noreferrer" className="ltv-action-btn primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            Watch on YouTube ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="ltv-offline-card" role="status">
       <h4>{activeChannel?.name} plays only on YouTube</h4>

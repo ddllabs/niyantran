@@ -68,6 +68,19 @@ export function isSupported(env = globalThis) {
   return /\bChrome\/|\bChromium\//.test(ua) && !/Firefox\//.test(ua);
 }
 
+/**
+ * F493: 'ios' (iPhone, iPad, iPod: every browser there is WebKit), 'android', or 'desktop'. iPadOS asks for desktop
+ * pages with a Mac user agent, so a "Macintosh" with a touch screen is an iPad.
+ */
+export function capturePlatform(env = globalThis) {
+  const nav = env?.navigator;
+  const ua = String(nav?.userAgent || '');
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  if (/Macintosh/i.test(ua) && Number(nav?.maxTouchPoints) > 1) return 'ios';
+  if (/Android/i.test(ua) || /android/i.test(String(nav?.userAgentData?.platform || ''))) return 'android';
+  return 'desktop';
+}
+
 /** Linear-interpolation resampler that keeps its position across frames. */
 export function createResampler(fromRate, toRate = RATE) {
   if (fromRate === toRate) return frame => frame;

@@ -1,5 +1,5 @@
-// F492: the hidden test of fact-check through the device microphone. With the switch off every decision is today's;
-// with it on, a device without tab sharing (phones, Safari, Firefox) listens through the microphone on any channel.
+// F492: fact-check through the device microphone. F493: public on devices without tab sharing (phones, Safari,
+// Firefox); `mediaTest` in these tests is now the diagnostic switch only.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
@@ -42,6 +42,7 @@ function setup({ device = 'desktop', mediaTest = false, element = null, mic = tr
     getMediaElement: () => media.el,
     elementSupported: () => true,
     microphoneSupported: () => mic,
+    track: () => {},
     ...(wake ? { wakeEnv: wake.env } : {}),
     ...(now ? { now } : {}),
   });
@@ -50,38 +51,11 @@ function setup({ device = 'desktop', mediaTest = false, element = null, mic = tr
 const hlsVideo = () => ({ muted: true, captureStream() {} });
 const ensure = async (t) => { await t.controller.load(); t.controller.choose(); return t.handlers; };
 
-// The rows of the route table. `video` is what the page reports; `element` is the page's own <video>.
-const ROWS = [
-  { name: 'HLS channel with its <video>, phone', device: 'phone', element: true, video: { videoId: 'nic-rstv', videoKind: 'live' } },
-  { name: 'desktop Chromium, YouTube channel', device: 'desktop', element: false, video: { videoId: 'abcdefghijk', videoKind: 'live' } },
-  { name: 'phone, YouTube channel', device: 'phone', element: false, video: { videoId: 'abcdefghijk', videoKind: 'live' } },
-  { name: 'phone, pasted video', device: 'phone', element: false, video: { videoId: 'zyxwvutsrqp', videoKind: 'recorded' }, target: 'link:zyxwvutsrqp' },
-  { name: 'phone without a microphone API, YouTube channel', device: 'phone', element: false, mic: false, video: { videoId: 'abcdefghijk', videoKind: 'live' } },
-];
-
-async function routeOf(row, mediaTest) {
-  const t = setup({ device: row.device, mediaTest, element: row.element ? hlsVideo() : null, mic: row.mic !== false });
-  t.controller.setVideo(row.video);
-  if (row.target) t.controller.setTarget(row.target);
-  const h = await ensure(t);
-  const supported = t.last().supported;
-  const routeShown = t.last().mediaTest?.route;
-  await h.capture(OPTS);
-  return { t, supported, routeShown, call: t.startCapture.mock.calls[0][0] };
-}
-
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('switch off: every row of the route table is today\'s (pinned before the change)', () => {
-  for (const row of ROWS) {
-    it(row.name, async () => {
-      const { t, supported, call } = await routeOf(row, false);
-      expect(supported).toBe(row.device === 'desktop');
-      expect(call).toBe(OPTS); // the session's own options, passed through untouched
-      expect(t.views.every((v) => !('mediaTest' in v) && !('mediaDiag' in v))).toBe(true);
-    });
-  }
-  it('no wake lock is ever asked for', async () => {
+// F493: the route no longer depends on the switch; the full route table is in factCheckPhoneRoute.controller.test.js.
+describe('the microphone route without the switch (F493)', () => {
+  it('desktop Chromium asks for no wake lock', async () => {
     const wake = fakeWakeEnv();
     const t = setup({ device: 'desktop', wake });
     const h = await ensure(t);
@@ -92,45 +66,20 @@ describe('switch off: every row of the route table is today\'s (pinned before th
     expect(wake.request).not.toHaveBeenCalled();
     expect(wake.doc.addEventListener).not.toHaveBeenCalled();
   });
-});
-
-describe('switch on: the route table', () => {
-  const expected = {
-    'HLS channel with its <video>, phone': { supported: true, route: 'element' },
-    'desktop Chromium, YouTube channel': { supported: true, route: 'display' },
-    'phone, YouTube channel': { supported: true, route: 'microphone' },
-    'phone, pasted video': { supported: true, route: 'microphone' },
-    'phone without a microphone API, YouTube channel': { supported: false, route: 'display' },
-  };
-  for (const row of ROWS) {
-    it(`${row.name} -> ${expected[row.name].route}`, async () => {
-      const { supported, routeShown, call } = await routeOf(row, true);
-      expect(supported).toBe(expected[row.name].supported);
-      expect(routeShown).toBe(expected[row.name].route);
-      if (expected[row.name].route === 'microphone') {
-        expect(call.microphone).toBe(true);
-        expect(call).not.toHaveProperty('element');
-        expect(call).not.toHaveProperty('external');
-      } else if (expected[row.name].route === 'element') {
-        expect(call.element).toBeTruthy();
-        expect(call).not.toHaveProperty('microphone');
-      } else {
-        expect(call).toBe(OPTS);
-      }
-    });
-  }
   it('the start screen is told the microphone route before any capture', async () => {
-    const t = setup({ device: 'phone', mediaTest: true });
+    const t = setup({ device: 'phone' });
     await ensure(t);
-    expect(t.last().mediaTest).toEqual({ route: 'microphone', lastCapture: null });
+    expect(t.last().capture).toEqual({ route: 'microphone', lastCapture: null, external: false, capable: true });
   });
   it('desktop with tab sharing keeps tab sharing even though a microphone exists', async () => {
-    const t = setup({ device: 'desktop', mediaTest: true, mic: true });
-    await ensure(t);
-    expect(t.last().mediaTest.route).toBe('display');
+    const t = setup({ device: 'desktop', mic: true });
+    const h = await ensure(t);
+    await h.capture(OPTS);
+    expect(t.startCapture.mock.calls[0][0]).toBe(OPTS);
+    expect(t.last()).not.toHaveProperty('capture');
   });
   it('a refused element capture does not fall back to the microphone', async () => {
-    const t = setup({ device: 'phone', mediaTest: true, element: hlsVideo() });
+    const t = setup({ device: 'phone', element: hlsVideo() });
     t.startCapture.mockRejectedValueOnce(Object.assign(new Error('x'), { reason: 'cross_origin' }));
     const h = await ensure(t);
     await expect(h.capture(OPTS)).rejects.toMatchObject({ reason: 'cross_origin' });
@@ -258,6 +207,7 @@ describe('switch on, microphone route: no open-ended sessions', () => {
       { device: 'phone', mediaTest: true, element: hlsVideo() },
       { device: 'desktop', mediaTest: true },
       { device: 'desktop', mediaTest: false },
+      { device: 'phone', mediaTest: false, element: hlsVideo() },
     ]) {
       const t = setup(opts);
       await ensure(t);
@@ -307,10 +257,14 @@ describe('switch on, microphone route: no speech for 90 seconds ends the session
     clock.t += 80_000; state([{ seq: 0, text: 'hello there' }]);
     expect(t.session.stop).not.toHaveBeenCalled();
   });
-  it('no pieces captured: not this guard (the session\'s own silence rule applies)', async () => {
+  // F493 review: a capture that never produces a piece is not left to run its block; it is stopped at 20 seconds.
+  it('no piece at all: stopped at 20 s with no_sound, not at 19 s', async () => {
     const { t, clock, state } = await runningMic();
-    clock.t += 200_000; state();
+    clock.t += 19_000; state();
     expect(t.session.stop).not.toHaveBeenCalled();
+    clock.t += 1_000; state();
+    expect(t.session.stop).toHaveBeenCalledWith('no_sound');
+    expect(t.session.stop).not.toHaveBeenCalledWith('no_speech');
   });
   it('the element route has no such guard', async () => {
     const { t, clock, piece, state } = await runningMic({ element: hlsVideo() });
@@ -327,10 +281,10 @@ describe('switch on: route-dependent wording follows the capture actually taken'
     t.startCapture.mockImplementationOnce(() => new Promise((r) => { release = r; }));
     const h = await ensure(t);
     const pending = h.capture(OPTS);
-    expect(t.last().mediaTest.lastCapture).toBe('microphone');
+    expect(t.last().capture.lastCapture).toBe('microphone');
     t.media.el = hlsVideo(); // a stream element appears while the prompt is open
     t.controller.mediaChanged();
-    expect(t.last().mediaTest.lastCapture).toBe('microphone');
+    expect(t.last().capture.lastCapture).toBe('microphone');
     release({ stop() {}, path: 'microphone', sampleRate: 48000 });
     await pending;
   });

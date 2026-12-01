@@ -25,6 +25,9 @@ export const REPORT_ACTIONS = {
 };
 
 const isText = (v) => typeof v === 'string';
+const CAPTURE_ROUTES = new Set(['tab', 'element', 'microphone']);
+/** F493: the route's word in the list: microphone, stream (the page's own <video>), tab; '' when unknown. */
+export const captureRouteLabel = (route) => (route === 'microphone' ? 'microphone' : route === 'element' ? 'stream' : route === 'tab' ? 'tab' : '');
 
 /** The refund counts of a removal, as numbers, or null when the server did not send both as non-negative finite numbers. */
 export function shapeRefund(data) {
@@ -78,6 +81,8 @@ export function shapeReportRows(data) {
       videoId: isText(r.video_id) ? r.video_id : '',
       channelId: isText(r.channel_id) ? r.channel_id : '',
       videoKind: isText(r.video_kind) ? r.video_kind : '',
+      // F493: how the session's audio was captured; anything else (or a row from before F493) is unknown.
+      captureRoute: CAPTURE_ROUTES.has(r.capture_route) ? r.capture_route : null,
       claim: isText(r.claim_en) ? r.claim_en : '',
       status: isText(r.status) ? r.status : '',
       verdict: isText(r.verdict) ? r.verdict : null,

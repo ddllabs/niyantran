@@ -1,4 +1,5 @@
-// F491: hidden switch for the test of fact-check on direct streams (audio read from the page's own <video>).
+// F491: hidden switch, first for the test of fact-check on direct streams. F493: it no longer decides any capture
+// route; it only turns on the diagnostic line under the fact-check panel and the console lines per piece.
 // `?fcmedia=1` turns it on for the browser tab, `?fcmedia=0` off; the choice is kept in sessionStorage so it
 // survives in-app navigation. Nothing in the interface mentions it. Every storage access is guarded: a blocked or
 // missing store leaves the query alone to decide.

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness, elements } from './hookHarness.js';
 
 const h = vi.hoisted(() => ({
-  channels: [], videoCalls: [], channelReads: 0, fcArgs: null, fcView: null,
+  channels: [], videoCalls: [], channelReads: 0, fcArgs: null, fcView: null, fcTabSharing: undefined,
   hlsActive: null, hlsOpts: null, ytOpts: null,
   hlsPlayer: null, ytMute: null, autoRetry: null,
 }));
@@ -18,7 +18,7 @@ vi.mock('../lib/liveTvClient.js', () => {
   };
 });
 vi.mock('./factcheck/useFactCheck.js', () => ({
-  useFactCheck: (args) => { h.fcArgs = args; return { view: h.fcView, actions: {} }; },
+  useFactCheck: (args) => { h.fcArgs = args; return { view: h.fcView, actions: {}, ...(h.fcTabSharing === undefined ? {} : { tabSharing: h.fcTabSharing }) }; },
 }));
 vi.mock('./liveTv/useYoutubePlayer.js', () => ({
   useYoutubePlayer: (active, opts) => { h.ytOpts = opts; return { iframeRef: { current: null }, requestMute: h.ytMute, seekS: () => false, getPositionS: () => null, getPosition: () => null }; },
@@ -61,7 +61,7 @@ async function open(channels, first) {
 beforeEach(() => {
   harness.reset();
   delete globalThis.window;
-  h.videoCalls = []; h.channelReads = 0; h.fcView = null; h.fcArgs = null; h.hlsActive = null; h.hlsOpts = null; h.ytOpts = null;
+  h.videoCalls = []; h.channelReads = 0; h.fcView = null; h.fcTabSharing = undefined; h.fcArgs = null; h.hlsActive = null; h.hlsOpts = null; h.ytOpts = null;
   h.ytMute = vi.fn();
   h.hlsPlayer = { mediaRef: { current: null }, requestMute: vi.fn(), seekS: () => false, getPositionS: () => 7, getPosition: () => ({ positionS: 7, playerState: 1 }) };
 });
@@ -97,18 +97,20 @@ describe('an HLS channel (Sansad TV)', () => {
     expect(h.fcArgs.seek(30)).toBe(false);
   });
 
-  it('F491: hands fact-check the <video>\'s ref while the stream is up; the <video> has no crossOrigin without the test switch', async () => {
+  it('F491: hands fact-check the <video>\'s ref while the stream is up; no crossOrigin where tab sharing works', async () => {
     const out = await open([hlsChannel()]);
     expect(h.fcArgs.mediaRef).toBe(h.hlsPlayer.mediaRef);
     expect(byType(out, 'video').props.crossOrigin).toBeUndefined();
   });
-  it('F491: the <video> asks for CORS exactly when the fact-check controller says the test switch is on', async () => {
-    h.fcView = { mediaTest: { route: 'element', lastCapture: null } };
+  // F493: the element route is possible exactly where tab sharing is not supported; no switch is involved.
+  it('F493: the <video> asks for CORS where tab sharing is not supported', async () => {
+    h.fcTabSharing = false;
     const out = await open([hlsChannel()]);
     expect(byType(out, 'video').props.crossOrigin).toBe('anonymous');
   });
-  it('F491: a view without the switch keeps the <video> as it was', async () => {
-    h.fcView = { flag: { available: true }, session: { status: 'idle' } };
+  it('F493: desktop Chromium (tab sharing) keeps the <video> as it was', async () => {
+    h.fcTabSharing = true;
+    h.fcView = { flag: { available: true }, session: { status: 'idle' }, mediaDiag: { path: 'x' } };
     const out = await open([hlsChannel()]);
     expect(byType(out, 'video').props.crossOrigin).toBeUndefined();
   });

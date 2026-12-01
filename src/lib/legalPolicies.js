@@ -49,6 +49,7 @@ This Privacy Policy explains what personal data we collect, why, who we share it
 
 ### Voice input
 - If you dictate a question, the recording is sent for transcription and the text returned to you. We do not store the recording.
+- On phones, and in browsers that cannot share a tab's sound, fact-check listens through your device's microphone or reads the sound of the stream playing on the page, only while a session you started is running. That sound, which can include other sound near your device, is sent to our transcription provider to be turned into text and is not stored by us.
 
 ### Payments
 - Name, email, plan, amount and the payment and order references from our payment provider. Card, UPI and bank details are entered on the payment provider's page and are not received or stored by us.

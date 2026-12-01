@@ -21,6 +21,7 @@ Deno.test('start passes validated values and the verified user to factcheck_star
     credits_per_minute: 500,
     credits_held: 2500,
     ends_at: '2026-11-16T10:05:00Z',
+    capture_route: null,
   });
   assertEquals(h.rpcCalls, [{
     name: 'factcheck_start',
@@ -221,6 +222,7 @@ Deno.test('F480: open_ended true without minutes starts an open-ended session wi
     minutes_bought: 5,
     block_minutes: 5,
     max_minutes: 180,
+    capture_route: null,
   });
   assertEquals(h.rpcCalls, [{
     name: 'factcheck_start',

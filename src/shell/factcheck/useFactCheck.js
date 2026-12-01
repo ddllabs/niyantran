@@ -2,7 +2,7 @@
 // factCheckController.js. Uses only useState and useEffect, called unconditionally, so the hook
 // order of LiveTvPage stays the same whether the page is open or closed.
 import { useEffect, useState } from 'react';
-import { startCapture } from '../../lib/factcheck/capture.js';
+import { isSupported, startCapture } from '../../lib/factcheck/capture.js';
 import { INITIAL_VIEW, createFactCheckController } from './factCheckController.js';
 import { readOfferMemory, writeOfferMemory } from './factCheckFlag.js';
 import { sessionUser } from '../../lib/userStore.js';
@@ -18,8 +18,10 @@ const knownUserId = () => { try { return sessionUser()?.id ?? null; } catch { re
  * start   { videoId, channelId, videoKind, startPositionS, seed } for a session started now;
  *         external: true when the video plays in its own YouTube window (F426): capture asks for another tab
  *         getStartPositionS(), when given, is read at confirm time and replaces startPositionS
- * mediaRef  F491: a ref to the page's own <video> while a direct-stream channel plays it, else null; used by the
- *         controller only with the hidden stream-audio test switch on
+ * mediaRef  F491: a ref to the page's own <video> while a direct-stream channel plays it, else null; F493: used by the
+ *         controller on devices without tab sharing
+ * Returns { view, actions, offerHint, tabSharing }. F493: tabSharing is whether this browser can share a tab's audio
+ * (desktop Chromium), read once; where it is false the page's <video> may be read and asks for CORS.
  */
 export function withPosition(start) {
   const { getStartPositionS, ...rest } = start;
@@ -33,6 +35,7 @@ export function useFactCheck({ open, target, start, getPosition, seek, mediaRef 
   // What the flag said last time for this account in this tab (true, false, or null): lets the page draw the right
   // layout before the flag read is over. Never used for access.
   const [offerHint] = useState(() => readOfferMemory(knownUserId()));
+  const [tabSharing] = useState(() => { try { return isSupported(); } catch { return false; } });
   // The controller outlives renders; it reads the newest getPosition through this holder.
   const [source] = useState(() => ({ read: null }));
   source.read = getPosition || null;
@@ -56,7 +59,7 @@ export function useFactCheck({ open, target, start, getPosition, seek, mediaRef 
 
   useEffect(() => { controller.setTarget(target); }, [target, controller]);
   // F491: after every render, because "Reload stream" remounts the <video> under the same ref. The controller acts only
-  // when the element really changed, and only with the test switch on.
+  // when the element really changed, and (F493) only where tab sharing is not supported.
   useEffect(() => { controller.mediaChanged?.(); });
   // Shared results are looked up for the video that is playing, when it is a recorded one.
   useEffect(() => { controller.setVideo({ videoId: start.videoId, videoKind: start.videoKind, external: start.external === true }); }, [start.videoId, start.videoKind, start.external, controller]);
@@ -81,5 +84,5 @@ export function useFactCheck({ open, target, start, getPosition, seek, mediaRef 
   const flagKnown = view.flagKnown === true;
   const offered = view.flag?.available === true;
   useEffect(() => { if (flagKnown) writeOfferMemory(knownUserId(), offered); }, [flagKnown, offered]);
-  return { view, actions, offerHint };
+  return { view, actions, offerHint, tabSharing };
 }

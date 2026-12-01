@@ -18,6 +18,11 @@ export class FactCheckError extends Error {
     if (extra.recheckCredits !== undefined) this.recheckCredits = extra.recheckCredits;
     if (extra.claim !== undefined) this.claim = extra.claim;
     if (extra.retryAfterMs !== undefined) this.retryAfterMs = extra.retryAfterMs;
+    // F493: capture_unrecorded says whether the server settled the session it had started, and with what figures.
+    if (extra.settled !== undefined) this.settled = extra.settled;
+    if (extra.minutesUsed !== undefined) this.minutesUsed = extra.minutesUsed;
+    if (extra.creditsCharged !== undefined) this.creditsCharged = extra.creditsCharged;
+    if (extra.balance !== undefined) this.balance = extra.balance;
   }
   /** A 429, a 5xx or a network failure may succeed if tried again. */
   get retryable() { return this.status === 0 || this.status === 429 || this.status >= 500; }
@@ -39,6 +44,10 @@ async function toError(response) {
   if (typeof body?.session_id === 'string') extra.sessionId = body.session_id;
   if (typeof body?.recheck_credits === 'number') extra.recheckCredits = body.recheck_credits;
   if (body?.claim && typeof body.claim === 'object') extra.claim = body.claim; // a newer result already paid for
+  if (typeof body?.settled === 'boolean') extra.settled = body.settled;
+  if (Number.isFinite(body?.minutes_used)) extra.minutesUsed = body.minutes_used;
+  if (Number.isFinite(body?.credits_charged)) extra.creditsCharged = body.credits_charged;
+  if (Number.isFinite(body?.balance)) extra.balance = body.balance;
   const retryAfter = Number(response.headers.get('retry-after'));
   if (status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) extra.retryAfterMs = retryAfter * 1000;
   return new FactCheckError(status, reason, extra);

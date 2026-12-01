@@ -1,7 +1,9 @@
 # Spec: Live TV fact-check from the stream's own audio, phone test (F491)
 
-> **Status: Living.** Corrected in place while the test runs; becomes Historical (dated) when the owner decides
-> whether to build it for real or remove it.
+> **Status: Historical (dated).** Superseded on 2026-12-01 by the F493 release, which made this route public on
+> phones without the switch: see [Fact-check on phones](2026-12-01-factcheck-on-phones.md) and the 2026-12-01
+> amendment of [ADR 0015](../decisions/0015-live-tv-fact-check-audio-capture.md). `?fcmedia=1` now only turns on the
+> diagnostic line.
 
 ## Current state (read from the code, 2026-12-01)
 

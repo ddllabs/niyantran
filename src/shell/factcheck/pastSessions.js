@@ -21,6 +21,10 @@ export const LINE_CAP = 12 * 180 + 20;
 
 // ended_at is read to tell when an unanswered claim can no longer be answered (settleUnchecked).
 const SESSION_COLUMNS = 'id, video_id, channel_id, video_kind, started_at, ended_at, minutes_used, credits_charged, status';
+// F493: how the session's audio was captured (null, 'tab', 'element' or 'microphone'; null before F493). While the
+// release rolls out the column may not exist yet: a read that fails with it is made once more without it, and the
+// rows then carry no capture_route (shown as before).
+const SESSION_COLUMNS_WITH_ROUTE = `${SESSION_COLUMNS}, capture_route`;
 const CLAIM_COLUMNS = 'id, session_id, position_s, spoken_at, claim_en, quote, claimant, reported_by, kind, status, verdict, reason, sources, checked_at, supersedes, hidden_at, fail_reason';
 
 const LINE_COLUMNS = 'seq,start_ms,overlap_ms,video_s,text';
@@ -111,13 +115,15 @@ export function settleUnchecked(rows, session, now = Date.now()) {
 /** One page of the user's settled sessions, newest first: { ok: true, rows, hasMore } or { ok: false }. */
 export async function listSettledSessions({ client = supabase, offset = 0 } = {}) {
   try {
-    const { data, error } = await client
+    const read = (columns) => client
       .from('factcheck_sessions')
-      .select(SESSION_COLUMNS)
+      .select(columns)
       .eq('status', 'settled')
       .order('started_at', { ascending: false })
       .order('id', { ascending: false })
       .range(offset, offset + PAGE_SIZE); // one spare row tells whether there is a next page
+    let { data, error } = await read(SESSION_COLUMNS_WITH_ROUTE);
+    if (error) ({ data, error } = await read(SESSION_COLUMNS)); // F493: the column is not there yet
     if (error || !Array.isArray(data)) return FAILED;
     return { ok: true, rows: data.slice(0, PAGE_SIZE), hasMore: data.length > PAGE_SIZE };
   } catch {
