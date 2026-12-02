@@ -8,7 +8,7 @@ import { harness, elements } from './hookHarness.js';
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
 const { fakeHistoryWindow, addRouter } = await import('./fakeHistory.js');
-const { pageBackStack } = await import('./backStack.js');
+const { pageBackStack, resetPageBackStackForTests } = await import('./backStack.js');
 const { ChannelBar } = await import('./liveTv/ChannelBar.jsx');
 const { Choose } = await import('./factcheck/FactCheckPanel.jsx');
 const { default: DeskRail } = await import('./DeskRail.jsx');
@@ -30,7 +30,7 @@ beforeEach(() => {
   addRouter(win);
   globalThis.document = fakeDocument();
 });
-afterEach(() => { harness.unmount(); delete globalThis.window; delete globalThis.document; });
+afterEach(() => { harness.unmount(); resetPageBackStackForTests(); delete globalThis.window; delete globalThis.document; });
 
 describe('the Live TV channel sheet', () => {
   const LISTS = [{ id: 'top-hi', name: 'Top · Hindi news', short: 'Hindi', kind: 'top' }, { id: 'politics', name: 'Politics', short: 'Politics', kind: 'seg' }];

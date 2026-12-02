@@ -1,12 +1,13 @@
 // F512: Back during a running fact-check on a phone asks first (StopFactCheckGuard.jsx), against the history model in
 // fakeHistory.js. Without the guard a Back leaves Live TV (and the page closing ends the session as 'modal_close'); with
 // it Back opens "Stop fact-check?", Stop runs the page's own stop handler and then leaves, Keep going holds the entry again.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness, elements } from '../hookHarness.js';
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 const { useStopFactCheckGuard, StopFactCheckDialog } = await import('./StopFactCheckGuard.jsx');
-const { createBackStack } = await import('../backStack.js');
+const { createBackStack, resetPageBackStackForTests } = await import('../backStack.js');
+afterEach(() => { resetPageBackStackForTests(); });
 const { historySetup } = await import('../fakeHistory.js');
 
 function Page(props) {

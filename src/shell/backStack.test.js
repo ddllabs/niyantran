@@ -1,12 +1,13 @@
 // F512: the Back stack against a model of a browser's session history (entries, an index, asynchronous traversal,
 // capture listeners on window before the others, stopImmediatePropagation). The app's routers are stood for by a plain
 // popstate listener added before the stack's, as App.jsx and TerminalShell add theirs.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness } from './hookHarness.js';
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
-const { createBackStack, useBackClose } = await import('./backStack.js');
+const { createBackStack, useBackClose, pageBackStack, resetPageBackStackForTests } = await import('./backStack.js');
 const { historySetup: setup, fakeHistoryWindow, addRouter } = await import('./fakeHistory.js');
+afterEach(() => { resetPageBackStackForTests(); });
 
 describe('the Back stack', () => {
   let t;
@@ -280,5 +281,98 @@ describe('useBackClose', () => {
     t.tick();
     expect(t.win.entries).toHaveLength(2);
     expect(t.win.index).toBe(1);
+  });
+});
+
+describe('a window without full history, and disposal (tests share one process: nothing may outlive its test)', () => {
+  afterEach(() => { delete globalThis.window; });
+  const timers = () => {
+    const live = new Map();
+    let next = 0;
+    return { live, setTimer: (fn, ms) => { next += 1; live.set(next, { fn, ms }); return next; }, clearTimer: (id) => { live.delete(id); } };
+  };
+  const partialWindow = (history) => {
+    const w = fakeHistoryWindow();
+    w.history = { get state() { return history.state; }, pushState(state) { history.state = state; } };
+    return w;
+  };
+
+  it('with no history.go, a UI close neither throws nor arms a timer: there is nothing to travel with', () => {
+    const tm = timers();
+    const tasks = [];
+    const win = partialWindow({ state: null });
+    const stack = createBackStack(win, { schedule: (fn) => tasks.push(fn), ...tm });
+    const h = stack.open(() => {});
+    stack.release(h);
+    expect(() => { while (tasks.length) tasks.shift()(); }).not.toThrow();
+    expect(stack.depth()).toBe(0);
+    expect(tm.live.size).toBe(0);
+  });
+
+  it('with no history.go, a stale marker at start (a reload on an overlay\'s entry) is not stepped over and arms nothing', () => {
+    const tm = timers();
+    const win = partialWindow({ state: { nterBack: { id: 'earlier', n: 1 } } });
+    const stack = createBackStack(win, { schedule: (fn) => fn(), ...tm });
+    expect(() => stack.listen()).not.toThrow();
+    expect(tm.live.size).toBe(0);
+  });
+
+  it('without pushState, open pushes nothing and does not throw', () => {
+    const win = fakeHistoryWindow();
+    win.history = { state: null, go() {} };
+    const stack = createBackStack(win, { schedule: (fn) => fn(), setTimer: () => {} });
+    expect(() => stack.release(stack.open(() => {}))).not.toThrow();
+    expect(stack.depth()).toBe(0);
+  });
+
+  it('dispose cancels the settle timer, stops listening, and makes later calls no-ops', () => {
+    const tm = timers();
+    const tasks = [];
+    const win = fakeHistoryWindow();
+    const stack = createBackStack(win, { schedule: (fn) => tasks.push(fn), ...tm });
+    addRouter(win);
+    const h = stack.open(() => {});
+    stack.release(h);
+    while (tasks.length) tasks.shift()();
+    expect(tm.live.size).toBe(1); // our own Back is in flight
+    stack.dispose();
+    expect(tm.live.size).toBe(0);
+    win.settle(); // the traversal lands after disposal: the stack does not hear it, the routers do
+    expect(win.routerPops).toBe(1);
+    expect(() => stack.release(stack.open(() => {}))).not.toThrow();
+    expect(win.entries).toHaveLength(2); // nothing pushed after disposal
+  });
+
+  it('a settle timer that fires after disposal does nothing', () => {
+    const tm = timers();
+    const tasks = [];
+    const win = fakeHistoryWindow();
+    const stack = createBackStack(win, { schedule: (fn) => tasks.push(fn), setTimer: tm.setTimer, clearTimer: () => {} });
+    stack.release(stack.open(() => {}));
+    while (tasks.length) tasks.shift()();
+    const [{ fn }] = [...tm.live.values()];
+    stack.dispose();
+    win.history.replaceState({ nterBack: { id: 'stale', n: 9 } }, '', win.location.href); // a live stack would step over it
+    fn();
+    win.settle(); // only the release's own Back runs; a second one would leave the page
+    expect(win.index).toBe(0);
+    expect(win.unloaded).toBe(false);
+  });
+
+  it('resetPageBackStackForTests disposes the page stack: it stops listening and the next call makes a fresh one', () => {
+    const win = fakeHistoryWindow();
+    globalThis.window = win;
+    const first = pageBackStack();
+    first.open(() => {});
+    const removed = vi.spyOn(win, 'removeEventListener');
+    resetPageBackStackForTests();
+    expect(removed).toHaveBeenCalledWith('popstate', expect.any(Function));
+    const routerBefore = win.routerPops;
+    addRouter(win);
+    win.history.back(); win.settle();
+    expect(win.routerPops).toBe(routerBefore + 1); // the disposed stack no longer stops the popstate
+    const second = pageBackStack();
+    expect(second).not.toBe(first);
+    expect(second.depth()).toBe(0);
   });
 });

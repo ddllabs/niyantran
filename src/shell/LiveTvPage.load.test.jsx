@@ -27,6 +27,7 @@ const { default: LiveTvPage } = await import('./LiveTvPage.jsx');
 const { ChannelBar } = await import('./liveTv/ChannelBar.jsx');
 const { ChannelCard } = await import('./liveTv/ChannelCard.jsx');
 const { ChannelBarSkeleton } = await import('./liveTv/ChannelBarSkeleton.jsx');
+const { resetPageBackStackForTests } = await import('./backStack.js');
 
 const LISTS = [{ id: 'top-hi', name: 'Top · Hindi news', short: 'Hindi', kind: 'top' }];
 const CURATED = 'abcdefghijk';
@@ -52,7 +53,7 @@ beforeEach(() => {
   Object.assign(h, { channels: [dd()], lists: LISTS, lookup: async () => answer(), channelsGate: null, videoCalls: [], fcArgs: null, fcView: null, offerHint: undefined });
   delete globalThis.window;
 });
-afterEach(() => { delete globalThis.window; vi.useRealTimers(); });
+afterEach(() => { resetPageBackStackForTests(); delete globalThis.window; vi.useRealTimers(); });
 
 describe('while the channels load', () => {
   beforeEach(() => { h.channelsGate = new Promise(() => {}); });

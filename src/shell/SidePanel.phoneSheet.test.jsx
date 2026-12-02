@@ -102,12 +102,14 @@ describe('NAV-2: Android Back closes the sheet (F512 helper)', () => {
     const { harness } = await import('./hookHarness.js');
     vi.doMock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
     const { fakeHistoryWindow, addRouter } = await import('./fakeHistory.js');
+    const resets = []; // each run imports its own backStack.js (modules are reset between runs)
     const run = async (phone) => {
       harness.reset();
       const win = fakeHistoryWindow('https://x.test/app#/global/open-fronts');
       globalThis.window = win;
       globalThis.document = { activeElement: null, body: {}, addEventListener() {}, removeEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
-      const { pageBackStack } = await import('./backStack.js');
+      const { pageBackStack, resetPageBackStackForTests } = await import('./backStack.js');
+      resets.push(resetPageBackStackForTests);
       pageBackStack();
       addRouter(win);
       fake.phone = phone;
@@ -129,6 +131,7 @@ describe('NAV-2: Android Back closes the sheet (F512 helper)', () => {
       expect(desk.win.entries).toHaveLength(1);
       harness.unmount();
     } finally {
+      resets.forEach((reset) => reset());
       vi.doUnmock('react');
       vi.resetModules();
       delete globalThis.window; delete globalThis.document;

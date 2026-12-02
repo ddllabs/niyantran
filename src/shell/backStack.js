@@ -24,13 +24,23 @@ const markerOf = (state) => {
 };
 const sameMarker = (a, b) => (a === null && b === null) || (a !== null && b !== null && a.id === b.id && a.n === b.n);
 
+// A timer that does not keep a node process alive (tests); browsers return a number and have no unref.
+const defaultSetTimer = (fn, ms) => { const t = setTimeout(fn, ms); t?.unref?.(); return t; };
+const defaultClearTimer = (t) => clearTimeout(t);
+
 /**
  * The stack for one window. `open(onBack)` returns a handle; `release(handle)` says its overlay closed by itself;
  * `revive(handle)` takes a just-released handle back (React strict mode runs an effect's cleanup and the effect again
- * in one commit: the entry is kept, nothing moves in history).
+ * in one commit: the entry is kept, nothing moves in history). `dispose()` stops listening and cancels its timers; the
+ * stack does nothing after it. A window whose history cannot push or go (a test's stub) gets a stack that pushes or
+ * travels nothing rather than one that throws.
  */
-export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), setTimer = (fn, ms) => setTimeout(fn, ms) } = {}) {
+export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), setTimer = defaultSetTimer, clearTimer = defaultClearTimer } = {}) {
   const id = Math.random().toString(36).slice(2, 10);
+  const canPush = () => typeof win.history?.pushState === 'function';
+  const canGo = () => typeof win.history?.go === 'function';
+  let disposed = false;
+  const timers = new Set();
   let seq = 0;
   let entries = []; // { n, onBack, live }, bottom first; each has one history entry
   let queued = []; // handles opened while our own Back was in flight: pushed when it lands
@@ -49,8 +59,10 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
 
   // Our own traversal: opens wait for it (they would otherwise push where it lands and be taken by it).
   function travel(n) {
+    if (disposed || !canGo()) return;
     inflight += 1;
-    setTimer(() => { if (inflight > 0) settle(); }, SETTLE_MS);
+    const timer = setTimer(() => { timers.delete(timer); if (!disposed && inflight > 0) settle(); }, SETTLE_MS);
+    timers.add(timer);
     win.history.go(n);
   }
 
@@ -64,6 +76,7 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
   }
 
   function settle() {
+    if (disposed) return;
     if (inflight > 0) inflight -= 1;
     // Landed on another stale entry (two in a row): step again before anything is pushed.
     if (inflight === 0 && isStale(markerOf(win.history.state))) { travel(-1); return; }
@@ -75,6 +88,7 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
   // between (a navigation pushed after it) stays behind as a stale entry, stepped over when Back reaches it.
   function flush() {
     flushPlanned = false;
+    if (disposed) return;
     let k = entries.length;
     while (k > 0 && !entries[k - 1].live) k -= 1;
     const gone = entries.slice(k);
@@ -94,6 +108,7 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
   const planFlush = () => { if (!flushPlanned) { flushPlanned = true; schedule(flush); } };
 
   function onPop(event) {
+    if (disposed) return;
     const now = markerOf(win.history.state);
     const nowHref = href();
     if (nowHref !== lastHref) {
@@ -120,7 +135,7 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
   }
 
   function listen() {
-    if (listening) return;
+    if (listening || disposed) return;
     listening = true;
     observe();
     win.addEventListener('popstate', onPop);
@@ -132,6 +147,7 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
     /** Starts listening for popstate (idempotent). Must happen before the routers add theirs. */
     listen,
     open(onBack) {
+      if (disposed || !canPush()) return { n: 0, onBack, live: false, popped: true }; // holds nothing; release ignores it
       listen();
       // An overlay closed in the same commit gives its entry back first, so this one is not pushed above it.
       if (flushPlanned) flush();
@@ -153,10 +169,20 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
     },
     /** How many overlays hold an entry now (tests, and anything that must know whether one is open). */
     depth: () => entries.filter((e) => e.live).length + queued.filter((h) => h.live).length,
+    /** Stops listening and cancels pending timers; every later call is a no-op. */
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (listening) win.removeEventListener?.('popstate', onPop);
+      timers.forEach((t) => clearTimer(t));
+      timers.clear();
+      entries = []; queued = []; inflight = 0;
+    },
   };
 }
 
 const stacks = new WeakMap();
+const made = new Set(); // every page stack made, so tests can dispose them (the module is shared by a test file's tests)
 /** The page's one stack, listening from its creation; null where there is no window with history (server rendering, node tests). */
 export function pageBackStack() {
   if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function' || typeof window.addEventListener !== 'function') return null;
@@ -164,8 +190,15 @@ export function pageBackStack() {
     const stack = createBackStack(window);
     stack.listen();
     stacks.set(window, stack);
+    made.add({ win: window, stack });
   }
   return stacks.get(window);
+}
+
+/** Tests only: disposes every page stack (listener and timers) and forgets it, so the next pageBackStack() makes a new one. */
+export function resetPageBackStackForTests() {
+  made.forEach(({ win, stack }) => { stack.dispose(); stacks.delete(win); });
+  made.clear();
 }
 
 /** The shell's phone width (mobileNav.css, TerminalShell, usePhoneLayout). */

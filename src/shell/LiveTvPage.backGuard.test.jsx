@@ -23,7 +23,7 @@ vi.mock('./liveTv/useYoutubePlayer.js', () => ({
 }));
 const { default: LiveTvPage } = await import('./LiveTvPage.jsx');
 const { fakeHistoryWindow, addRouter } = await import('./fakeHistory.js');
-const { pageBackStack } = await import('./backStack.js');
+const { pageBackStack, resetPageBackStackForTests } = await import('./backStack.js');
 const { StopFactCheckDialog } = await import('./liveTv/StopFactCheckGuard.jsx');
 
 const channel = () => ({ id: 'dd-news', name: 'DD News', category: 'NEWS', status: 'recent', lang: 'Hindi', defaultVideoId: 'abcdefghijk', embedUrl: 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&mute=1&playsinline=1' });
@@ -44,7 +44,7 @@ beforeEach(() => {
   addRouter(win);
   Object.assign(h, { channels: [], fcView: session(), stop: vi.fn(), phone: true });
 });
-afterEach(() => { delete globalThis.window; });
+afterEach(() => { resetPageBackStackForTests(); delete globalThis.window; });
 
 describe('Back during a running fact-check on a phone', () => {
   it('stays on Live TV and asks "Stop fact-check?" (the defect: it left the page and ended the session)', async () => {
