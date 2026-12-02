@@ -7709,3 +7709,36 @@ a.ai-web-entry:focus-visible { outline: 2px solid var(--accent); outline-offset:
     max-width: 100%;
   }
 }
+
+/* F520: desk pages on phones (navigation audit 2026-12-03).
+   NAV-11: the category menu stays inside the screen (DeskNav measures it) and each item is a 44 px target.
+   NAV-12: a name keeps at least 6em; the "Record only" badge wraps under it instead of squeezing it to 8 px.
+   NAV-13: a sort button's hit area covers its whole 44 px header cell (the th is the positioned parent). */
+@media (max-width: 768px) {
+  .drop-menu.portal {
+    width: max-content;
+    max-width: min(280px, calc(100vw - 16px));
+    box-sizing: border-box;
+  }
+  .drop-menu.portal button {
+    min-height: 44px;
+    align-items: center;
+  }
+  .feed-table td:first-child .name-cell {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .feed-table td:first-child .name-cell > a,
+  .feed-table td:first-child .name-cell > .name-link {
+    flex: 1 1 6em;
+    min-width: 6em;
+  }
+  .feed-table thead th {
+    height: 44px;
+  }
+  .feed-table thead th button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}
