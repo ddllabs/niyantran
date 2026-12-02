@@ -184,7 +184,7 @@ export default function SanctionsMonitor({ workspaceScope = '', feed, selected, 
           <span>
             <b>{view.length}</b> programmes shown
           </span>
-          <span>Click a row for event analytics</span>
+          <span>Select a row for event analytics</span>
         </div>
         <div className="alw-tablewrap">
           <table className="alw-table">
@@ -202,12 +202,12 @@ export default function SanctionsMonitor({ workspaceScope = '', feed, selected, 
               {view.map((p) => (
                 <tr key={p.id} className={p.id === current?.id ? 'alw-row-selected' : ''} onClick={() => pick(p)} {...rowDragProps(p.row || p, { title: p.name, feature: feed?.feature })}>
                   <td title={p.name}>{p.name}<CorpusCapability row={p.row || p} feed={feed} /></td>
-                  <td className="alw-kind" title={p.issuer}>
+                  <td className="alw-kind" data-label="Issuing authorities" title={p.issuer}>
                     {issuerTokens(p).join(' · ')}
                   </td>
-                  <td title={p.sectors.join(', ')}>{p.sectors.slice(0, 2).join(' · ')}</td>
-                  <td className="alw-members">{p.entities}</td>
-                  <td className="alw-obligation">{p.status}</td>
+                  <td data-label="Economic perimeter" title={p.sectors.join(', ')}>{p.sectors.slice(0, 2).join(' · ')}</td>
+                  <td className="alw-members" data-label="Listed scope">{p.entities}</td>
+                  <td className="alw-obligation" data-label="Status">{p.status}</td>
                   <td className="alw-go">›</td>
                 </tr>
               ))}

@@ -36,7 +36,9 @@ describe('v6 desk presentation contract', () => {
   it('does not promote a configured source into retrieved coverage', () => {
     expect(moduleAvailability({ configured: true }, undefined)).toBe('Loading summary');
     expect(moduleAvailability({ configured: true }, { availability: 'error', count: null })).toBe('Summary unavailable');
-    expect(moduleAvailability({ configured: false }, { availability: 'empty', count: 0, sourceMode: 'unknown' })).toBe('Not connected');
+    // LNK-9 (F535): a module with no data source is Planned, not 'Not connected'.
+    expect(moduleAvailability({ configured: false }, { availability: 'empty', count: 0, sourceMode: 'unknown' })).toBe('Planned');
+    expect(moduleAvailability({ configured: true, planned: true }, { availability: 'empty', count: 0, sourceMode: 'stored' })).toBe('Planned');
     expect(moduleAvailability({ configured: true }, { availability: 'empty', count: 0, sourceMode: 'stored' })).toBe('Stored register · empty');
   });
 });

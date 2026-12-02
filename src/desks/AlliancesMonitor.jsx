@@ -148,7 +148,7 @@ export default function AlliancesMonitor({ workspaceScope = '', feed, selected, 
               </button>
             ))}
           </div>
-          <p className="alw-live-foot">Click a row in the register or here. Source-linked dossiers, not a recommendation.</p>
+          <p className="alw-live-foot">Select a row in the register or here. Source-linked dossiers, not a recommendation.</p>
         </aside>
       )}
       <section className="alw-feed" aria-label="Alliance and bloc monitor">
@@ -182,7 +182,7 @@ export default function AlliancesMonitor({ workspaceScope = '', feed, selected, 
           <span>
             <b>{view.length}</b> structures shown
           </span>
-          <span>Click a row for event analytics</span>
+          <span>Select a row for event analytics</span>
         </div>
         <div className="alw-tablewrap">
           <table className="alw-table">
@@ -229,15 +229,15 @@ export default function AlliancesMonitor({ workspaceScope = '', feed, selected, 
                     {...rowDragProps(p.row || p, { title: p.name, feature: feed?.feature })}
                   >
                     <td title={p.name}>{p.name}<CorpusCapability row={p.row || p} feed={feed} /></td>
-                    <td className="alw-kind" title={p.category}>
+                    <td className="alw-kind" data-label="Structure" title={p.category}>
                       {p.category}
                     </td>
-                    <td title={p.region}>{p.region}</td>
-                    <td className="alw-members">{p.memberCount}</td>
-                    <td className="alw-obligation" title={p.obligation}>
+                    <td data-label="Region" title={p.region}>{p.region}</td>
+                    <td className="alw-members" data-label="Roster">{p.memberCount}</td>
+                    <td className="alw-obligation" data-label="Obligation" title={p.obligation}>
                       {obligationClass(p)}
                     </td>
-                    <td className="alw-date" title={p.latest}>
+                    <td className="alw-date" data-label="Latest record" title={p.latest}>
                       {p.latestDate}
                     </td>
                     <td className="alw-go">

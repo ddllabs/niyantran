@@ -7853,7 +7853,288 @@ a.ai-web-entry:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* ==== F533: end ==== */
 
 /* ==== F535: begin ==== */
-/* Desks, module tables and records phone rules. */
+/* Desks, module tables and records phone rules (docs/specs/2026-12-02-mobile-closeout.md, F535). Phones are 768 px and
+   below; nothing here changes the layout above that. Type comes from the --fs-* scale (nothing under 11 px), hit areas
+   are --btn-height, side padding is --gutter-phone, colours are app tokens. */
+
+/* DSN-4: a module table is a list of row cards on phones. The table markup stays (rows still tap to open the record and
+   the header buttons still sort): each row is a card with a 14 px title (up to three lines), up to three 12 px
+   label/value lines (a cell's data-label) and the capability chip at 11 px. */
+@media (max-width: 768px) {
+  .table-wrap { padding: 0 0 8px; overflow-x: hidden; }
+  .table-wrap .feed-table.feed-table { display: block; width: 100%; min-width: 0; font-size: var(--fs-meta); }
+  .table-wrap .feed-table.feed-table thead { display: block; position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .table-wrap .feed-table.feed-table thead tr { display: flex; align-items: center; gap: 2px; overflow-x: auto; padding: 0 var(--gutter-phone); scrollbar-width: none; }
+  .table-wrap .feed-table.feed-table thead tr::before { content: "Sort by"; flex: none; padding-right: 6px; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .table-wrap .feed-table.feed-table thead th,
+  .table-wrap .feed-table.feed-table thead th:first-child { position: relative; left: auto; z-index: auto; flex: none; width: auto; max-width: none; height: var(--btn-height); padding: 0 10px; border: 0; box-shadow: none; background: transparent; }
+  .table-wrap .feed-table.feed-table thead th button { min-width: var(--btn-height); min-height: var(--btn-height); font-size: var(--fs-meta); font-weight: var(--fw-semibold); letter-spacing: 0; color: var(--muted); text-align: left; }
+  .table-wrap .feed-table.feed-table thead th[aria-sort] button { color: var(--accent); }
+  .table-wrap .feed-table.feed-table tbody { display: block; }
+  .table-wrap .feed-table.feed-table tbody tr { display: flex; flex-direction: column; gap: 6px; min-height: var(--btn-height); padding: 12px var(--gutter-phone); border-bottom: 1px solid var(--line); background: var(--panel); }
+  .table-wrap .feed-table.feed-table tbody tr.on { background: var(--accent-soft); }
+  .table-wrap .feed-table.feed-table tbody td,
+  .table-wrap .feed-table.feed-table tbody td:first-child { display: block; position: static; left: auto; z-index: auto; width: auto; max-width: none; height: auto; min-height: 0; padding: 0; border: 0; box-shadow: none; background: transparent; white-space: normal; overflow: visible; text-overflow: clip; font-size: var(--fs-meta); font-weight: var(--fw-regular); line-height: var(--lh-meta); text-align: left; color: var(--text); }
+  .table-wrap .feed-table.feed-table tbody td.num { width: auto; font-variant-numeric: tabular-nums; }
+  .table-wrap .feed-table.feed-table tbody td[data-label] { display: grid; grid-template-columns: minmax(5.5em, 38%) minmax(0, 1fr); column-gap: 10px; align-items: baseline; overflow-wrap: anywhere; }
+  .table-wrap .feed-table.feed-table tbody td[data-label]::before { content: attr(data-label); color: var(--muted); font-weight: var(--fw-medium); overflow-wrap: normal; }
+  .table-wrap .feed-table.feed-table tbody td.is-empty,
+  .table-wrap .feed-table.feed-table tbody td[data-rank]:not([data-rank="1"]):not([data-rank="2"]):not([data-rank="3"]) { display: none; }
+  .table-wrap .feed-table.feed-table tbody td:first-child { order: -1; font-size: var(--fs-body); line-height: var(--lh-body); font-weight: var(--fw-semibold); color: var(--fg); }
+  .table-wrap .feed-table.feed-table tbody td:first-child .name-cell { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; width: 100%; max-width: 100%; line-height: var(--lh-body); }
+  .table-wrap .feed-table.feed-table tbody td:first-child .name-cell .status-dot { margin-top: 7px; }
+  .table-wrap .feed-table.feed-table tbody td:first-child .name-cell > a,
+  .table-wrap .feed-table.feed-table tbody td:first-child .name-cell > .name-link { flex: 1 1 calc(100% - 15px); min-width: 0; font-size: var(--fs-body); line-height: var(--lh-body); font-weight: var(--fw-semibold); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+  .table-wrap .feed-table.feed-table tbody td:first-child .name-cell .corpus-capability { margin-inline-start: 15px; }
+  .table-wrap .feed-table.feed-table tbody td .soft-pill { font-size: var(--fs-caption); }
+  .tbl-filter-btn { width: var(--btn-height); height: var(--btn-height); }
+  .ghost-btn.tiny { min-width: var(--btn-height); height: var(--btn-height); padding: 0 14px; font-size: var(--fs-meta); }
+  .desk-pager { gap: 8px; padding: 8px var(--gutter-phone) calc(8px + var(--sab, 0px)); }
+  .desktabs > button, .desktabs .drop > button { height: var(--btn-height); min-height: var(--btn-height); font-size: var(--fs-meta); }
+  .desk-strip { padding-inline: var(--gutter-phone); font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--muted); }
+  .desk-note { padding-inline: var(--gutter-phone); font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--muted); }
+  .desk-quality { color: var(--warn); }
+}
+
+/* DSN-3 (Energy): the "As of" note under a figure, once an inline style. */
+.geo-asof-note { display: block; opacity: 0.7; }
+
+/* DSN-3: the global register widgets (Alliances, Sanctions, Nuclear, Energy, Global Aid, Chokepoints, Asset registers)
+   keep their own palette but take the app's fonts, an 11 px floor on phones and stacked row cards instead of a fixed
+   seven-column table that cut every cell to a few characters. */
+@media (max-width: 768px) {
+  .alw-live-meta,
+  .alw-live-sec,
+  .alw-live-pick span,
+  .alw-live-pick a,
+  .alw-live-list label,
+  .alw-live-foot,
+  .alw-feedtitle b,
+  .alw-feedtitle span,
+  .alw-feedstat span,
+  .alw-resultbar,
+  .alw-table th,
+  .alw-table .alw-kind,
+  .alw-table .alw-obligation,
+  .alw-table .alw-date,
+  .alw-ledger-head b,
+  .alw-ledger-head span,
+  .alw-ledger-item label,
+  .alw-ledger-item span,
+  .right-rail .alw,
+  .alw-headcopy p,
+  .alw-status,
+  .alw-sechead span,
+  .alw-kpi label,
+  .alw-kpi span,
+  .alw-official-top label,
+  .alw-source,
+  .alw-fact label,
+  .alw-member-method span,
+  .alw-member-guide,
+  .alw-member-head,
+  .alw-member-standing,
+  .alw-member-alignment,
+  .alw-member-detail label,
+  .alw-member-expand,
+  .alw-member-empty,
+  .alw-instrument label,
+  .alw-overlap-head,
+  .alw-overlap-roster,
+  .alw-overlap-note,
+  .alw-time label,
+  .alw-brief label,
+  .alw-ai,
+  .alw-method,
+  .snw-now-row span,
+  .gaw-sub,
+  .nww-global-strip label,
+  .nww-global-strip span,
+  .nww-feednote,
+  .nww-table th,
+  .nww-facility small,
+  .nww-cell small,
+  .nww-record small,
+  .nww-status,
+  .nww-map-marker span,
+  .nww-map-label,
+  .nww-map-controls .nww-home,
+  .nww-map-key,
+  .nww-map-attrib,
+  .nww-sechead,
+  .nww-sechead span,
+  .nww-kpi label,
+  .nww-fact label,
+  .nww-kpi span,
+  .nww-source-top,
+  .nww-brief label,
+  .nww-bar,
+  .nww-list-row label,
+  .nww-reserve label,
+  .nww-reserve span,
+  .nww-method summary,
+  .nww-method p,
+  .nww-method-note,
+  .cpd .geo-asof,
+  .cpd .geo-btn,
+  .cpd .geo-kpi-k,
+  .cpd .geo-panel-h,
+  .cpd .geo-map-legend,
+  .cpd .geo-tip,
+  .cpd .geo-bar-v,
+  .cpd .geo-ai h4,
+  .cpd .geo-ai-q button,
+  .cpd .geo-card-st,
+  .cpd .geo-card-int,
+  .cpd .geo-fields dt,
+  .cpd .geo-src,
+  .cpd .geo-kv dt,
+  .cpd .gld-src-note,
+  .gld .geo-btn,
+  .gld .geo-risk,
+  .gld .geo-asof,
+  .gld .geo-kpi-k,
+  .gld .geo-panel-h,
+  .gld .geo-e-sub,
+  .gld .geo-e-meta,
+  .gld .geo-e-meta dt,
+  .gld .geo-e-latest,
+  .gld .geo-bar-v,
+  .gld .geo-ai h4,
+  .gld .geo-ai-q button,
+  .gld .geo-kv dt,
+  .gld .geo-src
+  { font-size: var(--fs-caption); }
+  .alw-live-list strong,
+  .alw-live-list span,
+  .alw-feedstat strong,
+  .alw-search,
+  .alw-select,
+  .alw-table td
+  { font-family: var(--font-ui); }
+  .alw-live-head strong,
+  .alw-live-meta,
+  .alw-live-sec,
+  .alw-live-pick span,
+  .alw-live-pick a,
+  .alw-live-list label,
+  .alw-live-foot,
+  .alw-empty-page,
+  .alw-feedtitle b,
+  .alw-feedtitle span,
+  .alw-feedstat span,
+  .alw-resultbar,
+  .alw-table th,
+  .alw-table .alw-kind,
+  .alw-table .alw-obligation,
+  .alw-table .alw-date,
+  .alw-empty,
+  .alw-ledger-head b,
+  .alw-ledger-head span,
+  .alw-ledger-item label,
+  .alw-ledger-item span,
+  .alw-headcopy p,
+  .alw-status,
+  .alw-sechead b,
+  .alw-sechead span,
+  .alw-kpi label,
+  .alw-kpi span,
+  .alw-official-top label,
+  .alw-source,
+  .alw-fact label,
+  .alw-member-method span,
+  .alw-member-guide,
+  .alw-member-head,
+  .alw-member-standing,
+  .alw-member-alignment,
+  .alw-member-detail label,
+  .alw-member-expand,
+  .alw-member-empty,
+  .alw-instrument label,
+  .alw-overlap-head,
+  .alw-overlap-count,
+  .alw-overlap-share,
+  .alw-overlap-roster,
+  .alw-overlap-note,
+  .alw-time label,
+  .alw-brief label,
+  .alw-ai,
+  .alw-method,
+  .snw-now-row span,
+  .gaw-sub,
+  .cpd .geo-risk,
+  .cpd .geo-asof,
+  .cpd .geo-kpi-v,
+  .cpd .geo-kpi-k,
+  .cpd .geo-panel-h,
+  .cpd .geo-map-legend,
+  .cpd .geo-tip,
+  .cpd .geo-bar-v,
+  .cpd .geo-ai h4,
+  .cpd .geo-card-st,
+  .cpd .geo-card-int,
+  .cpd .geo-fields dt,
+  .cpd .geo-src,
+  .cpd .geo-kv dt,
+  .cpd .geo-kv dd,
+  .gld .geo-risk,
+  .gld .geo-asof,
+  .gld .geo-kpi-v,
+  .gld .geo-kpi-k,
+  .gld .geo-panel-h,
+  .gld .geo-mono,
+  .gld .geo-e-sub,
+  .gld .geo-e-meta dt,
+  .gld .geo-bar-v,
+  .gld .geo-ai h4,
+  .gld .geo-kv dt,
+  .gld .geo-kv dd,
+  .gld .geo-src
+  { font-family: var(--font-mono); }
+  .alw-table, .alw-table tbody, .nww-table, .nww-table tbody { display: block; width: 100%; }
+  .alw-table colgroup, .alw-table thead, .nww-table colgroup, .nww-table thead { display: none; }
+  .alw-tablewrap, .nww-tablewrap { height: auto; max-height: none; overflow-x: hidden; }
+  .alw-table tbody tr, .nww-table tbody tr { display: flex; flex-direction: column; gap: 6px; min-height: var(--btn-height); padding: 12px var(--gutter-phone); border-bottom: 1px solid #e3e7ea; }
+  .alw-table td, .nww-table td { display: block; height: auto; padding: 0; border: 0; white-space: normal; overflow: visible; text-overflow: clip; font-family: var(--font-ui); font-size: var(--fs-meta); font-weight: var(--fw-regular); line-height: var(--lh-meta); text-align: left; color: #394752; }
+  .alw-table td[data-label], .nww-table td[data-label] { display: grid; grid-template-columns: minmax(5.5em, 38%) minmax(0, 1fr); column-gap: 10px; align-items: baseline; overflow-wrap: anywhere; }
+  .alw-table td[data-label]::before, .nww-table td[data-label]::before { content: attr(data-label); color: #536371; font-weight: var(--fw-medium); overflow-wrap: normal; }
+  .alw-table td.alw-members, .alw-table td.alw-obligation, .alw-table td.alw-kind, .alw-table td.alw-date { text-align: left; font-family: var(--font-ui); text-transform: none; letter-spacing: 0; font-weight: var(--fw-regular); font-size: var(--fs-meta); }
+  .alw-table td.alw-go { display: none; }
+  .geo-asof-note { font-size: var(--fs-caption); }
+  .alw-table td:first-child { order: -1; padding: 0; font-size: var(--fs-body); line-height: var(--lh-body); font-weight: var(--fw-semibold); color: #0f4f96; }
+  .alw-table tbody td:first-child::before { content: none; }
+  .nww-table td { font-size: var(--fs-meta); }
+  .nww-facility strong { font-size: var(--fs-body); white-space: normal; }
+  .nww-cell strong, .nww-record strong { font-size: var(--fs-meta); white-space: normal; }
+  .nww-record span { white-space: normal; }
+  .alw-table tbody tr.alw-row-selected, .nww-table tbody tr.nww-row-selected { background: #edf2f5; box-shadow: inset 3px 0 0 #df4b2b; }
+  .alw-table tr.alw-row-selected td, .alw-table tr.alw-row-selected td:first-child, .alw-table tbody tr:hover td, .nww-table tbody tr:hover td { background: transparent; box-shadow: none; }
+  .geo-asof-note { color: var(--muted); opacity: 1; }
+  .alw-live { position: static; float: none; width: auto; max-width: none; max-height: none; margin: 0 0 12px; }
+  .alw-live-x { min-width: var(--btn-height); min-height: var(--btn-height); font-size: var(--fs-lead); }
+}
+
+/* DSN-24 and F516 (Home part): the signed-in Home on phones. Labels at 11 px and up, 44 px hit areas, a tap-to-pause
+   control for the moving quote strip (it paused only on hover), the shared gutter. */
+.nh-strip-pause { display: none; }
+.nh-strip-track.is-paused { animation-play-state: paused; }
+@media (max-width: 768px) {
+  .nh-topics-label, .nh-topic-cat, .nh-q b, .nh-story-kicker, .nh-tag, .nh-news-cat, .nh-news-card-copy .s,
+  .nh-agent, .nh-rail-cat, .nh-rail-meta, .nh-latest .t, .nh-pulse .pt, .nh-latest .s, .nh-box .bh small,
+  .nh-q .nh-q-asof { font-size: var(--fs-caption); }
+  .nh-agent { font-family: var(--font-mono); color: var(--muted); }
+  .nh-box .bh small { color: var(--muted); }
+  .nh-q .nh-q-asof { margin-left: 0; }
+  .nh-grid, .workspace.ai-open .nh-grid { padding-left: var(--gutter-phone); padding-right: var(--gutter-phone); }
+  .nh-watchlist button { min-height: var(--btn-height); font-size: var(--fs-body); }
+  .nh-link { display: inline-flex; align-items: center; min-height: var(--btn-height); min-width: var(--btn-height); padding: 0 4px; font-size: var(--fs-meta); }
+  .nh-box .bh { align-items: center; }
+  .nh-strip { position: relative; }
+  /* A touch leaves :hover on the last thing tapped, which kept the strip stopped; only the button stops it here. */
+  .nh-strip:hover .nh-strip-track:not(.is-paused) { animation-play-state: running; }
+  .nh-strip-pause { display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 0; right: 0; z-index: 2; width: var(--btn-height); height: 100%; min-height: var(--btn-height); padding: 0; border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: var(--fs-lead); cursor: pointer; }
+  .nh-strip-pause:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+}
 /* ==== F535: end ==== */
 
 /* ==== F536: begin ==== */
