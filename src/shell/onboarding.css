@@ -12,6 +12,61 @@
   background: var(--bg);
   color: var(--fg);
 }
+/* F519 (NAV-1): Close is shown on phones only, and only rendered when the chooser can be cancelled. The chooser
+   itself takes focus when it opens; its controls keep their focus ring. */
+.persona-close {
+  display: none;
+}
+.persona-chooser:focus {
+  outline: none;
+}
+@media (max-width: 768px) {
+  /* Above the phone header (500), the bottom nav (900) and the drawer (940): see the stack in mobileNav.css. The
+     height counts its padding, and the end clears the home indicator, so the last buttons are not under anything. */
+  .persona-chooser {
+    z-index: 960;
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: calc(16px + var(--sat, 0px));
+    padding-right: calc(12px + var(--sar, 0px));
+    padding-bottom: calc(24px + var(--sab, 0px));
+    padding-left: calc(12px + var(--sal, 0px));
+    overscroll-behavior: contain;
+  }
+  .persona-chooser-card {
+    position: relative;
+  }
+  .persona-close {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--fg);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .persona-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Room for Close beside the step badges, which wrap on narrow screens. */
+  .persona-chooser-card:has(.persona-close) .persona-step-indicator {
+    flex-wrap: wrap;
+    padding-right: 48px;
+  }
+  .persona-wizard-actions > button {
+    min-height: 44px;
+  }
+}
 .persona-chooser-card {
   width: min(980px, 100%);
   background: var(--panel);
