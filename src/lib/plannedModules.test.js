@@ -16,13 +16,18 @@ describe('planned modules', () => {
     const fetch = vi.fn(async () => ({ ok: false, status: 500, text: async () => '', headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) }));
     vi.stubGlobal('fetch', fetch);
     const { serveFeatureFeed } = await import('../../server/featureFeed.mjs');
+    // F518: the stub replaces the process-wide fetch, so a request that another test file's leftover
+    // background work (or the import above) makes meanwhile also lands on it. Count only the calls
+    // made while serving each planned module, and name them if there are any.
     for (const id of PLANNED_MODULES) {
       const [tier, feature] = id.split(/:(.*)/s);
+      const before = fetch.mock.calls.length;
       const out = await serveFeatureFeed(new URLSearchParams({ tier, feature }));
+      const made = fetch.mock.calls.slice(before).map(([url]) => String(url));
+      expect(made, `${id} fetched ${made.join(', ')}`).toEqual([]);
       expect(out.rows, id).toEqual([]);
       expect(out.source.adapter, id).toBe('planned');
     }
-    expect(fetch).not.toHaveBeenCalled();
     // The first import of featureFeed.mjs compiles the whole loader, which can pass the default 5 s
     // when the full suite runs in one busy process.
   }, 30_000);
@@ -95,10 +100,12 @@ describe('planned modules', () => {
     const fetch = vi.fn(async () => { throw new Error('no request expected'); });
     vi.stubGlobal('fetch', fetch);
     const { serveFeatureFeed } = await import('../../server/featureFeed.mjs');
+    const before = fetch.mock.calls.length;
     const out = await serveFeatureFeed(new URLSearchParams({ tier: 'state', feature: 'District Performance Tracker (Composite)' }));
+    const made = fetch.mock.calls.slice(before).map(([url]) => String(url));
+    expect(made, `fetched ${made.join(', ')}`).toEqual([]);
     expect(out.rows).toEqual([]);
     expect(out.source.adapter).toBe('planned');
-    expect(fetch).not.toHaveBeenCalled();
   }, 30_000);
 
   // F202 (module-quality audit 2026-10-15): the page answered "Module planned" (its scrape adapter
