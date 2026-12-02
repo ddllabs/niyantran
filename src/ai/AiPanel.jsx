@@ -947,6 +947,13 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
                   {(state.chats || []).length}{' '}
                   {(state.chats || []).length === 1 ? (hi ? 'चैट' : 'chat') : hi ? 'चैट' : 'chats'}
                 </span>
+                {/* F521 (NAV-8): on phones the list covers the chat, so it has its own visible Close (Back, Escape and
+                    the scrim close it too). */}
+                {phone ? (
+                  <button type="button" className="ai-v2-history-close" aria-label={hi ? 'बंद करें' : 'Close history'} title={hi ? 'बंद करें' : 'Close'} onClick={() => setHistoryOpen(false)}>
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
               <ul className="ai-v2-history-list">
                 {(state.chats || []).length ? (
