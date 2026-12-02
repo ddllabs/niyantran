@@ -9,6 +9,8 @@ import {
 import { writeStored } from './resizeModel.js';
 import { attachOutsideClose } from '../ai/citationOverlayModel.js';
 import { handOffAiDrop, isAiDrag } from '../lib/aiDrop.js';
+import usePhoneLayout from '../ai/usePhoneLayout.js';
+import { useBackClose } from './backStack.js';
 
 /**
  * The side panel (docs/specs/2026-10-03-side-panel.md): one component for the right of the
@@ -246,6 +248,43 @@ export function closeSourceSheet(viewer) {
   viewer?.querySelector?.('.ai-work-back')?.click();
 }
 
+/**
+ * F521 (NAV-2): on a phone the open Desk or Record view is a full-screen sheet above the page, its header and its
+ * bottom nav (mobileNav.css). Stacked under the desk, as at tablet widths, a record picked in an 88-row table opened
+ * about 5,700 px down the page, out of sight. AI keeps its own phone layout; the collapsed bar stays under the desk.
+ */
+export function sheetShown({ phone, hasRail, open, collapsed, active }) {
+  return Boolean(phone && hasRail && open && !collapsed && active && active !== 'ai');
+}
+
+/**
+ * F521: while the phone sheet is open, focus is on its Close, everything outside it (each sibling of the sheet and of
+ * its ancestors up to the body) is inert, and the page under it does not scroll. Returns the release, which undoes
+ * only what it set; with `refocus` it returns focus to what had it when the sheet opened (the tapped row).
+ */
+export function holdSheet(sheet) {
+  const doc = sheet?.ownerDocument;
+  if (!doc) return () => {};
+  const opener = doc.activeElement;
+  const changed = [];
+  for (let node = sheet; node && node !== doc.body && node.parentElement; node = node.parentElement) {
+    for (const sib of node.parentElement.children) {
+      if (sib === node || sib.inert) continue;
+      sib.inert = true;
+      changed.push(sib);
+    }
+  }
+  const root = doc.documentElement?.style;
+  const overflow = root?.overflow;
+  if (root) root.overflow = 'hidden';
+  (sheet.querySelector?.('.side-panel-collapse') || sheet).focus?.({ preventScroll: true });
+  return ({ refocus } = {}) => {
+    for (const sib of changed) sib.inert = false;
+    if (root) root.overflow = overflow;
+    if (refocus && opener?.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+  };
+}
+
 export default function SidePanel({ panel, hasRail, feed, selected, onSelect, lang, loading, vizFilter, tab, featureName, phoneBarSlot }) {
   const { state, act, seed, consumeSeed, width, setWidth, expanded, userExpanded, setUserExpanded, setCitation, citation, citationExpanded } = panel;
   const [viewerSlot, setViewerSlot] = useState(null);
@@ -259,6 +298,18 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
   }, [citationExpanded, citation, setUserExpanded]);
   const hi = lang === 'hi';
   const asideRef = useRef(null);
+  const phone = usePhoneLayout();
+  const sheet = sheetShown({ phone, hasRail, open: state.open, collapsed: state.collapsed, active: state.active });
+  // F521: Android Back closes the phone sheet (F512); X, Escape and Back all collapse it, keeping the selection.
+  useBackClose(sheet, () => act({ type: 'collapse' }));
+  const toAi = useRef(false);
+  toAi.current = state.open && state.active === 'ai';
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const release = holdSheet(asideRef.current);
+    // Focus goes back to the row unless the sheet gave way to the chat.
+    return () => release({ refocus: !toAi.current });
+  }, [sheet]);
   useEffect(() => {
     if (!state.open || state.active !== 'ai') return undefined;
     return attachOutsideClose(document, {
@@ -346,7 +397,9 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
   return (
     <aside
       ref={asideRef}
-      className={`side-panel${state.active === 'ai' ? ' is-ai' : ''}${collapsed ? ' is-collapsed' : ''}`}
+      className={`side-panel${state.active === 'ai' ? ' is-ai' : ''}${collapsed ? ' is-collapsed' : ''}${sheet ? ' is-sheet' : ''}`}
+      role={sheet ? 'dialog' : undefined}
+      aria-modal={sheet ? 'true' : undefined}
       aria-label={hi ? 'साइड पैनल' : 'Side panel'}
       hidden={!state.open && !collapsed}
       {...panelDragProps({ onAi: state.open && state.active === 'ai', act })}
@@ -412,9 +465,15 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
               <span aria-hidden="true">{expanded ? '⇲' : '⇱'}</span>
             </button>
             {hasRail ? (
-              <button type="button" className="side-panel-collapse" onClick={() => act({ type: 'collapse' })} aria-label={hi ? 'पैनल छोटा करें' : 'Collapse the panel'} title={hi ? 'छोटा करें' : 'Collapse'}>
-                <span aria-hidden="true">⇥</span>
-              </button>
+              sheet ? (
+                <button type="button" className="side-panel-collapse" onClick={() => act({ type: 'collapse' })} aria-label={hi ? 'बंद करें' : 'Close'} title={hi ? 'बंद करें' : 'Close'}>
+                  <span aria-hidden="true">×</span>
+                </button>
+              ) : (
+                <button type="button" className="side-panel-collapse" onClick={() => act({ type: 'collapse' })} aria-label={hi ? 'पैनल छोटा करें' : 'Collapse the panel'} title={hi ? 'छोटा करें' : 'Collapse'}>
+                  <span aria-hidden="true">⇥</span>
+                </button>
+              )
             ) : (
               <button type="button" className="side-panel-collapse" onClick={closeAi} aria-label={hi ? 'बंद करें' : 'Close'} title={hi ? 'बंद करें' : 'Close'}>
                 <span aria-hidden="true">×</span>

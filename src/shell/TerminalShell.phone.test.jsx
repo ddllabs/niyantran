@@ -28,6 +28,7 @@ const { default: MobileBottomNav } = await import('./MobileBottomNav.jsx');
 const { default: MobileAccountSheet } = await import('./MobileAccountSheet.jsx');
 const { default: DeskRail } = await import('./DeskRail.jsx');
 const { default: ProfileCredits } = await import('./credits/BalancePill.jsx');
+const { resetPageBackStackForTests } = await import('./backStack.js');
 
 let b;
 let doc;
@@ -49,7 +50,8 @@ const root = (tree) => tree.props.className;
 const pageOpen = (tree) => [...elements(tree)].find((e) => e.props && 'onNavigateDesk' in e.props)?.props.open;
 
 beforeEach(() => { harness.reset(); panel.aiOpen = false; panel.act = vi.fn(); });
-afterEach(() => { harness.unmount(); vi.unstubAllGlobals(); });
+// The shell's overlays use the page's Back stack (made on the stub window): dispose it, so no timer or listener outlives the test.
+afterEach(() => { harness.unmount(); resetPageBackStackForTests(); vi.unstubAllGlobals(); });
 
 describe('BP-2: the chat is open only where it can be seen', () => {
   it('on a desk, an open chat marks the shell and the phone bars', () => {

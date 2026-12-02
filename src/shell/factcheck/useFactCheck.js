@@ -79,7 +79,8 @@ export function useFactCheck({ open, target, start, getPosition, seek, mediaRef 
       const ready = controller.prepareStart ? controller.prepareStart() : null;
       if (ready) void ready.then(go); else go();
     },
-    stop: () => { void controller.stop(); },
+    // F512: the promise is handed back so the page's Back guard knows when the stop is over (nothing else changes).
+    stop: () => controller.stop(),
     retry: () => controller.retry(),
     endOrphan: () => { void controller.endOrphan(); },
     dismiss: () => controller.dismiss(),

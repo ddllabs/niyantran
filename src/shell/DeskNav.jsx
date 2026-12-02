@@ -23,16 +23,37 @@ export function leavesToOwnTab(anchor, to) {
   return Boolean(tab && to && tab.contains(to));
 }
 
+const PHONE_QUERY = '(max-width: 768px)';
+
+/**
+ * Where the menu opens under its tab. Desktop assumes the 240 px minimum width and a 12 px margin. On a phone
+ * (F520, NAV-11) the menu is up to 294 px wide, so its measured width is used and the margin is 8 px: the
+ * menu follows its tab but never runs off either edge.
+ */
+export function menuPlacement({ anchorLeft, anchorBottom, menuWidth, viewportWidth, phone }) {
+  const margin = phone ? 8 : 12;
+  const width = phone && menuWidth > 0 ? menuWidth : 240;
+  const left = Math.min(anchorLeft, viewportWidth - width - margin);
+  return { top: anchorBottom + 2, left: Math.max(margin, left) };
+}
+
 function Menu({ items, active, onPick, anchor, onKeep, onLeave }) {
   const [pos, setPos] = useState({ top: 0, left: 0 });
+  const menuRef = useRef(null);
   useLayoutEffect(() => {
     if (!anchor) return undefined;
     // F203: the menu follows its tab when the row scrolls sideways or the window resizes.
     const place = () => {
       const r = anchor.getBoundingClientRect();
-      const width = 240;
-      const left = Math.min(r.left, window.innerWidth - width - 12);
-      setPos({ top: r.bottom + 2, left: Math.max(12, left) });
+      const phone = Boolean(window.matchMedia?.(PHONE_QUERY).matches);
+      setPos(menuPlacement({
+        anchorLeft: r.left,
+        anchorBottom: r.bottom,
+        menuWidth: menuRef.current?.offsetWidth || 0,
+        // A phone has no scrollbar; a narrow desktop window does, and the menu must clear it.
+        viewportWidth: phone ? document.documentElement.clientWidth || window.innerWidth : window.innerWidth,
+        phone,
+      }));
     };
     place();
     const row = anchor.closest('.desktabs');
@@ -46,6 +67,7 @@ function Menu({ items, active, onPick, anchor, onKeep, onLeave }) {
   if (!anchor) return null;
   return createPortal(
     <ul
+      ref={menuRef}
       className="drop-menu portal"
       role="menu"
       style={{ top: pos.top, left: pos.left }}

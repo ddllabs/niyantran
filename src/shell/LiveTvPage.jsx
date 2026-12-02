@@ -28,6 +28,8 @@ import { useYoutubePlayer } from './liveTv/useYoutubePlayer.js';
 import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
 import { HlsControls, RELOAD_ARM_MS, RELOAD_ARMED_TEXT, fullscreenKind, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
+import { StopFactCheckDialog, useStopFactCheckGuard } from './liveTv/StopFactCheckGuard.jsx';
+import { phoneNow } from './backStack.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
 import './liveTv.css';
@@ -50,6 +52,9 @@ const switchableOf = (c, trusted) => !trusted && (!c.embedUrl || Boolean(c.hinte
 // A tile says LIVE for a channel other than the one watched only while the list is young, and only if this page
 // would play a live video when the channel is opened.
 const willPlayLive = (c, listFresh) => listFresh && (listLiveOf(c) || (REAL_VIDEO_ID.test(c.liveVideoId || '') && switchableOf(c, false)));
+
+// F512: the session states in which Back asks before leaving (see useStopFactCheckGuard below).
+const GUARDED_STATUS = new Set(['sharing', 'starting', 'running']);
 
 // F500 T2: the width at which the page is a phone (liveTv.css uses the same query). Two choices are made in script
 // from it: where the paste field lives, and which lower tab opens first. Everything else is CSS.
@@ -767,6 +772,15 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // second press on the same claim count).
   const [seeWhy, setSeeWhy] = useState(null);
 
+  // F512: on phones, Back during a running fact-check asks "Stop fact-check?" instead of ending it (StopFactCheckGuard).
+  // Stop is the panel's own Stop handler; nothing else of fact-check changes.
+  const stopGuard = useStopFactCheckGuard({
+    // While a session is being started (sharing, starting) or runs: leaving the page would end it (the controller's
+    // close stops it), and the Stop handler handles all three. 'ending' is already stopping, so Back just leaves.
+    armed: open && factCheck.view?.flag?.available === true && GUARDED_STATUS.has(factCheck.view?.session?.status) && phoneNow(),
+    onStop: factCheck.actions.stop,
+  });
+
   // After every hook: React needs the same hooks on every render.
   if (!open) return null;
 
@@ -832,7 +846,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
       {/* Page body (liveTv.css): .ltv-main is the one scroll container. Below 1081px everything stacks: the channel
           bar, the video, the panel, then the lower tabs. From 1081px the channel bar is a full-width row and the video
           column (stage, now-playing row, lower tabs) and the panel column sit under it. */}
-      <div className="ltv-main">
+      <div className="ltv-main" inert={stopGuard.asking ? true : undefined}>
       {/* One wrapper, invisible (display: contents) except from 1081px with the panel, where it is the page grid:
           the bar across both columns, the video column left, the panel right (liveTv.css). */}
       <div className={`ltv-grid${panelLayout ? ' has-panel' : ''}`}>
@@ -1027,6 +1041,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
       </div>
       </div>
       </div>
+      {stopGuard.asking ? <StopFactCheckDialog onStop={stopGuard.stop} onKeepGoing={stopGuard.keepGoing} /> : null}
     </section>
   );
 }

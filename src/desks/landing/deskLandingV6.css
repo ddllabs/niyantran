@@ -729,3 +729,9 @@
 .desk-v6 .sector-back .sector-modules{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;pointer-events:auto;scrollbar-width:thin;scrollbar-color:var(--blue) transparent;scrollbar-gutter:stable;padding:3px 4px;overscroll-behavior-y:contain;background:linear-gradient(var(--paper) 30%,transparent) center top,linear-gradient(transparent,var(--paper) 70%) center bottom,linear-gradient(#2b466f20,transparent) center top,linear-gradient(transparent,#2b466f20) center bottom;background-size:100% 24px,100% 24px,100% 12px,100% 12px;background-repeat:no-repeat;background-attachment:local,local,scroll,scroll}
 .desk-v6 .sector-modules .module-item{flex-shrink:0}
 .desk-v6 .sector-modules:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* F520 (NAV-13): 44 px targets for the sector filter chips and the sector's Back button on phones. */
+@media(max-width:768px){
+  .desk-v6.desk-v6 .segmented button{min-height:44px;min-width:44px}
+  .desk-v6.desk-v6 .sector-footer .sector-back-action{min-width:44px}
+}

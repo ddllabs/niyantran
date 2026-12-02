@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { channelSubline, channelStatusKey } from './channelView.js';
 import { matchChannels, regionChips, primaryLanguage } from './channelSearch.js';
 import { trapTab } from './focusTrap.js';
+import { phoneNow, useBackClose } from '../backStack.js';
 
 export const EMPTY_SEARCH = 'No channel matches that. Paste its YouTube link at the top to watch and fact-check it anyway.';
 export const EMPTY_MY_LIST = 'Follow a channel and it shows up here for one-tap access.';
@@ -146,6 +147,10 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
   // The phone sheet covers the page: the page behind it is told so, and it closes if the window grows past phones.
   const sheetOpen = Boolean(sheet);
   useEffect(() => { onModalChange?.(sheetOpen); }, [sheetOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // F512: Android Back closes the sheet; from a list inside it (All, a segment), Back returns to the sheet's first view.
+  const sheetOnPhone = sheetOpen && phoneNow('(max-width: 600px)');
+  useBackClose(sheetOnPhone, closeSheet);
+  useBackClose(sheetOnPhone && sheet.view !== 'home', () => setSheet({ view: 'home' }));
   useEffect(() => {
     if (sheetOpen || !restoreFocus.current) return;
     const target = restoreFocus.current;

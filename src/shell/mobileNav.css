@@ -1,4 +1,15 @@
 /* ── Mobile Bottom Navigation Bar (<768px) ── */
+/* F519: the phone z-index stack (up to 768px). Keep new overlays in this order and update the list.
+     5-6    Live TV pinned stage and channel bar (liveTv.css)
+     500    phone header (.nter-mobile-header, below)
+     600    fact-check choose sheet, between the header and the nav (factcheck/factCheck.css)
+     900    bottom nav (.mobile-bottom-nav, below)
+     910/920  account sheet scrim / sheet, ending at the nav (below)
+     930    record panel sheet (.side-panel.is-sheet, below), full screen over both bars (F521)
+     939/940  desk drawer scrim / drawer, ending at the nav (below)
+     950    Live TV channel picker sheet, full screen over both bars (liveTv/channelBar.css)
+     960    persona chooser, full screen over everything (onboarding.css)
+   The picker sheet and the fact-check sheet are never open together. */
 .mobile-bottom-nav {
   display: none;
 }
@@ -49,6 +60,23 @@
   .mob-nav-item.active {
     color: var(--accent, #123db5);
     font-weight: 600;
+  }
+
+  /* F519 (NAV-9): the active item also carries a bar on the nav's top edge, so it is not shown by colour alone. */
+  .mob-nav-item {
+    position: relative;
+  }
+
+  .mob-nav-item.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 28px;
+    height: 3px;
+    margin-left: -14px;
+    border-radius: 0 0 3px 3px;
+    background: currentColor;
   }
 
   .mob-nav-fab-wrap {
@@ -273,6 +301,48 @@
   }
 }
 
+
+/* F521 (NAV-2): the open Desk or Record view is a full-screen sheet on phones (SidePanel.jsx adds .is-sheet and makes
+   the page behind it inert). Stacked under the desk it opened about 5,700 px down an 88-row table. The workspace is its
+   own stacking context (index.css, z-index: 0), which would keep the sheet under the header and the bottom nav, so it
+   gives that up while the sheet is open. */
+@media (max-width: 768px) {
+  .workspace:has(> .side-panel.is-sheet) {
+    z-index: auto;
+  }
+
+  .side-panel.is-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 930;
+    width: auto;
+    max-width: none;
+    /* 100vh is the fallback for browsers without dvh; 100dvh comes last, so it wins where supported. */
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding-top: var(--sat, 0px);
+    padding-bottom: var(--sab, 0px);
+    box-sizing: border-box;
+    border: 0;
+    box-shadow: none;
+    overscroll-behavior: contain;
+  }
+
+  .side-panel.is-sheet .rail-body {
+    overscroll-behavior: contain;
+  }
+
+  .side-panel.is-sheet .side-panel-tabs [role="tab"] {
+    min-height: 44px;
+  }
+
+  .side-panel.is-sheet .side-panel-actions .side-panel-collapse {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
+}
 
 /* F479: the drawer's Live TV entry, phones only (it is in the markup at every width). */
 .desk-rail .desk-rail-livetv {

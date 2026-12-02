@@ -29,6 +29,7 @@ import MessageRow from './MessageRow.jsx';
 import SuggestionPills from './SuggestionPills.jsx';
 import WorkSurface from './WorkSurface.jsx';
 import usePhoneLayout from './usePhoneLayout.js';
+import { useBackClose } from '../shell/backStack.js';
 import useCoarsePointer from './useCoarsePointer.js';
 import { composerEnterSends } from './composerKeys.js';
 import { PORTAL_ATTR } from './outsidePress.js';
@@ -912,6 +913,12 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     reportRef.current?.(citationOpen, closeCitationAndChat(() => closeViewerRef.current(), () => onCloseRef.current?.()));
   }, [citationOpen]);
 
+  // F512: on phones Android Back closes the topmost of the model sheet, the chat history and an open citation
+  // (shell/backStack.js); on a desktop nothing is pushed.
+  useBackClose(phone && citationOpen, () => closeViewerRef.current());
+  useBackClose(phone && historyOpen, () => setHistoryOpen(false));
+  useBackClose(phone && modelOpen, () => setModelOpen(false));
+
   // The research controls row (chat-attach-fixes): what it says, and whether Reload is offered.
   const connectionLost = stream?.status === 'unknown';
   const running = Boolean(research.storedRunning || (stream?.status === 'running' && !streaming));
@@ -940,6 +947,13 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
                   {(state.chats || []).length}{' '}
                   {(state.chats || []).length === 1 ? (hi ? 'चैट' : 'chat') : hi ? 'चैट' : 'chats'}
                 </span>
+                {/* F521 (NAV-8): on phones the list covers the chat, so it has its own visible Close (Back, Escape and
+                    the scrim close it too). */}
+                {phone ? (
+                  <button type="button" className="ai-v2-history-close" aria-label={hi ? 'बंद करें' : 'Close history'} title={hi ? 'बंद करें' : 'Close'} onClick={() => setHistoryOpen(false)}>
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
               <ul className="ai-v2-history-list">
                 {(state.chats || []).length ? (

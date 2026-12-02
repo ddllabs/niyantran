@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { Icon, TAB_ICON } from './Icons.jsx';
+import { phoneNow, useBackClose } from './backStack.js';
 import './deskRail.css';
 
 /** Three lines that become a cross when the rail is open (F195 follow-up, owner 2026-10-15). */
@@ -64,6 +65,8 @@ export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = fa
   const nav = useRef(null);
   const opener = useRef(null);
   const hi = lang === 'hi';
+  // F512: on phones the drawer holds a history entry, so Android Back closes it (focus goes back to the menu button).
+  useBackClose(open && phoneNow(), () => { onOpenChange(false); opener.current?.focus?.({ preventScroll: true }); });
 
   useEffect(() => {
     if (!open) return undefined;

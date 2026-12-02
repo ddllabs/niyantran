@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PERSONAS,
   PERSONA_FOLLOWUPS,
@@ -99,7 +99,37 @@ const PRACTICE_AREAS = {
 };
 PRACTICE_AREAS.academic = PRACTICE_AREAS.researcher;
 
+/**
+ * F519 (NAV-1): while the chooser is open focus is inside it, and Escape cancels it when it can be cancelled (a user
+ * who already has a persona; first-time onboarding passes no onEscape). Returns the cleanup: focus goes back to
+ * whatever had it when the chooser opened, if that is still on the page.
+ */
+export function holdChooserFocus(root, { onEscape } = {}) {
+  const doc = root?.ownerDocument;
+  if (!doc) return () => {};
+  const opener = doc.activeElement;
+  root.focus?.({ preventScroll: true });
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || !onEscape) return;
+    e.preventDefault();
+    onEscape();
+  };
+  doc.addEventListener('keydown', onKey);
+  return () => {
+    doc.removeEventListener('keydown', onKey);
+    if (opener && opener !== root && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+  };
+}
+
 export default function PersonaChooser({ onDone, onCancel }) {
+  const rootRef = useRef(null);
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  const cancellable = Boolean(onCancel);
+  useEffect(
+    () => holdChooserFocus(rootRef.current, { onEscape: cancellable ? () => cancelRef.current?.() : undefined }),
+    [cancellable],
+  );
   const [step, setStep] = useState(1); // 1: Persona, 2: Jurisdiction, 3: Practice Area
   const [picked, setPicked] = useState(null);
   const [answers, setAnswers] = useState({});
@@ -144,8 +174,13 @@ export default function PersonaChooser({ onDone, onCancel }) {
   }
 
   return (
-    <div className="persona-chooser" role="dialog" aria-labelledby="persona-chooser-title">
+    <div className="persona-chooser" role="dialog" aria-modal="true" aria-labelledby="persona-chooser-title" ref={rootRef} tabIndex={-1}>
       <div className="persona-chooser-card">
+        {onCancel ? (
+          <button type="button" className="persona-close" aria-label="Close persona chooser" onClick={onCancel}>
+            <span aria-hidden="true">×</span>
+          </button>
+        ) : null}
         {/* Step progress pills */}
         <div className="persona-step-indicator" role="navigation" aria-label="Onboarding Steps">
           <span className={`step-badge ${step >= 1 ? 'active' : ''}`}>1. Persona</span>

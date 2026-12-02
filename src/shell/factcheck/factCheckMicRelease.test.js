@@ -63,6 +63,9 @@ function world({ gum, startFails = false, sourceThrows = false } = {}) {
     supported: () => false, mediaTest: () => true, microphoneSupported: () => true, getMediaElement: () => null,
     credits: { available: () => 1000, refresh: async () => {}, subscribe: () => () => {} },
     client, wakeEnv, onChange: (v) => views.push(v),
+    // The real tracker posts with node's fetch, which throws on the relative URL, and retries on a real 2 s timer that
+    // fires during a later test file and posts to that file's fetch stub. Analytics is not what this file tests.
+    track: () => {},
   });
   const begin = async () => { await controller.load(); controller.choose(); };
   const startOneMinute = () => controller.start({ videoId: 'abcdefghijk', channelId: 'c', videoKind: 'live' }, 1, 500);

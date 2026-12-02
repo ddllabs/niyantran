@@ -721,6 +721,56 @@
   z-index: 1210;
 }
 
+/* F521 (NAV-8): the portalled list is the phone's only (PortalLayer is used in the phone bar), so these need no media
+   query. Rows, Delete and the delete confirmation's buttons are 44 px targets, and the head has a 44 by 44 px Close
+   after the count. */
+.ai-v2-history-portal .ai-v2-history-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px -8px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ai-muted);
+  cursor: pointer;
+}
+
+.ai-v2-history-portal .ai-v2-history-close:hover,
+.ai-v2-history-portal .ai-v2-history-close:active {
+  background: var(--ai-blue-soft);
+  color: var(--ai-text);
+}
+
+.ai-v2-history-portal .ai-v2-history-close:focus-visible {
+  outline: 2px solid var(--accent, #123db5);
+  outline-offset: -2px;
+}
+
+.ai-v2-history-portal .ai-v2-history-pop-head .ai-v2-history-count {
+  margin-left: auto;
+}
+
+.ai-v2-history-portal .ai-v2-history-item {
+  min-height: 44px;
+  align-content: center;
+}
+
+.ai-v2-history-portal .ai-v2-history-del {
+  width: 44px;
+  min-height: 44px;
+  align-self: stretch;
+  font-size: 20px;
+}
+
+.ai-v2-history-portal .ai-v2-history-confirm button {
+  min-height: 44px;
+  padding: 0 16px;
+}
+
 /* --------------------------------------------------------------------------
    F510 (CHAT-8): tap areas of at least 44 by 44 px on phones, the same width as the phone layout
    (PHONE_QUERY, usePhoneLayout.js). The composer's attach, Focus, web search, dictation and model
