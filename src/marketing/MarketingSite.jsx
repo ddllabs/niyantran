@@ -44,12 +44,14 @@ const AUTH_PATHS = ['/forgot-password', '/reset-password'];
 // F534 (LNK-17): /pricing, /login and /signup rendered the marketing home (the pages live at hash routes).
 // The path is replaced by its hash route at start-up, keeping any query string.
 const PATH_TO_HASH = { '/pricing': '#/pricing', '/login': '#/login', '/signup': '#/signup' };
-export function hashRouteForPath(pathname, search = '') {
+export function hashRouteForPath(pathname, search = '', hash = '') {
+  // An address that already has a hash (an auth redirect's #access_token=...) is left alone, so nothing it holds is lost.
+  if (hash && hash !== '#') return null;
   const target = PATH_TO_HASH[String(pathname || '').replace(/\/+$/, '')];
   return target ? `/${search || ''}${target}` : null;
 }
 if (typeof location !== 'undefined' && typeof history !== 'undefined' && history.replaceState) {
-  const next = hashRouteForPath(location.pathname, location.search);
+  const next = hashRouteForPath(location.pathname, location.search, location.hash);
   if (next) history.replaceState(null, '', next);
 }
 

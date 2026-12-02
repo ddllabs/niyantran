@@ -1,4 +1,4 @@
-// F503 (LTV-2): turning a phone crosses the 600px query while a session runs. The panel's running controls and tabs
+// F503 (LTV-2): turning a phone crosses the 768px phone query (600px before F527 (1)) while a session runs. The panel's running controls and tabs
 // must be the same DOM nodes on both sides (reordered, not remounted), and a focused Stop button or tab keeps focus.
 // Assertions compare nodes as booleans: printing a fake node (it carries React's fibers) on a failure would never end.
 // Real react-dom over a small fake DOM (the suite runs in node). The fake DOM applies the browser's focus fix-up: a
@@ -122,7 +122,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('F503 turning a phone while a session runs (the 600px query flips)', () => {
+describe('F503 turning a phone while a session runs (the 768px query flips)', () => {
   for (const [from, to] of [[true, false], [false, true]]) {
     const name = (p) => (p ? 'phone' : 'wider');
     it(`${name(from)} to ${name(to)}: Stop is the same node and keeps focus`, async () => {

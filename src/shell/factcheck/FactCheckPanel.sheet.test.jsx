@@ -1,4 +1,4 @@
-// F500 T3: on a phone (up to 600px wide) the start screen ("Choose a length") is a bottom sheet under the pinned video,
+// F500 T3: on a phone (up to 768px wide; 600px before F527 (1)) the start screen ("Choose a length") is a bottom sheet under the pinned video,
 // and a dialog only there. The markup is the same element tree as on a wider window, with the same words; only the
 // sheet's class and its dialog attributes are added. Where the query does not match nothing changes (the F491 pins).
 import { readFileSync } from 'node:fs';
@@ -101,7 +101,7 @@ const rule = (sel) => {
 };
 
 describe('the sheet styles (factCheck.css, F500 T3 block)', () => {
-  it('apply only up to 600px wide', () => {
+  it('apply only up to 768px wide', () => {
     expect(block).toMatch(/@media \(max-width: 768px\) \{/);
     expect(block.match(/\.fc-choose--sheet/g)?.length).toBeGreaterThan(3);
     expect(css.slice(0, css.indexOf('/* ===== F500 T3:'))).not.toContain('fc-choose--sheet');

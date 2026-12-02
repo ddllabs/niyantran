@@ -112,7 +112,8 @@ function ensurePersonaFromSession() {
   if (!user) return false;
   const type = userTypeOf(user.personaId || user.type).id;
   applyPersonaForUser({ ...user, type, personaId: type });
-  sessionStorage.setItem('niyantranLand', userTypeOf(type).startTab);
+  // A desk saved before sign-in (a desk link, a globe label) wins over the persona's start desk, as in LoginPage.jsx.
+  if (!sessionStorage.getItem('niyantranLand')) sessionStorage.setItem('niyantranLand', userTypeOf(type).startTab);
   return Boolean(readPersonaId());
 }
 
@@ -138,20 +139,24 @@ export default function App() {
   useEffect(() => startSiteHead(), []);
   // F534 (LNK-10): the desk address this tab was opened on, kept only for a visitor who turns out to be signed out.
   const openedOnDesk = useRef(typeof location !== 'undefined' ? deskDeepLink(location.hash) : null);
+  // Known to be signed out: no saved session at start-up, or the identity check answered with none. The start-up cap
+  // ending the loading screen is not an answer (close-out review): a signed-in session that arrives after it must
+  // keep its desk, not be sent to the sign-in form.
+  const [signedOutKnown, setSignedOutKnown] = useState(() => !isSignedIn() && !isBootingSession());
   useEffect(() => {
     if (!openedOnDesk.current) return;
     if (authed) {
       if (isSignedIn()) openedOnDesk.current = null;
       return;
     }
-    if (booting) return; // a saved session is still being checked
+    if (!signedOutKnown) return; // a saved session is still being checked
     openedOnDesk.current = null;
     // Keep the destination for after sign-in and show the sign-in page, replacing the entry so Back does not
     // come straight back to an address that would redirect again.
     stashDeskDeepLink(sessionStorage, location.hash);
     history.replaceState(null, '', `${location.pathname}${location.search}#/login`);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-  }, [authed, booting]);
+  }, [authed, signedOutKnown]);
   useEffect(() => {
     let mounted = true;
     // supabase-js can announce the identity more than once at start-up; only the latest publish
@@ -187,6 +192,7 @@ export default function App() {
         generation += 1;
         setBooting(false);
         setAuthed(false);
+        setSignedOutKnown(true);
       }
     });
     return () => {

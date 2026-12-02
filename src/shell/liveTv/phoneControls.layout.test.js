@@ -35,7 +35,7 @@ describe('the T2 block', () => {
     expect(block.length).toBeGreaterThan(200);
     expect(page.indexOf(END)).toBeGreaterThan(page.indexOf(START));
   });
-  it('shows the phone-only elements nowhere outside the 600px query', () => {
+  it('shows the phone-only elements nowhere outside the 768px query', () => {
     for (const sel of ['.ltv-ytbar', '.ltv-hlsbar-reload', '.ltv-follow-star']) {
       expect(rule(base, sel), sel).toMatch(/display:\s*none/);
       expect(rule(phone, sel), sel).not.toMatch(/display:\s*none/);
@@ -97,7 +97,7 @@ describe('the T2 block', () => {
 
 describe('the selector row (channelBar.css)', () => {
   const small = media(bar, '(max-width: 768px)');
-  it('shows the two icon buttons only up to 600px, 44px square', () => {
+  it('shows the two icon buttons only up to 768px, 44px square', () => {
     expect(rule(bar, '.ltv-channelbar .ltv-sheet-open')).toMatch(/display:\s*none/);
     expect(rule(bar, '.ltv-channelbar .ltv-paste-open')).toMatch(/display:\s*none/);
     for (const sel of ['.ltv-channelbar .ltv-sheet-open', '.ltv-channelbar .ltv-paste-open']) {

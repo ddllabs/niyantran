@@ -130,6 +130,15 @@ function istDateTime(value) {
   return `${parts.day} ${MONTHS[Number(parts.month) - 1]} ${parts.year} · ${parts.hour}:${parts.minute} IST`;
 }
 
+/**
+ * F533 (DSN-8): a timeline entry as read. An instant (an ISO time) shows in India time, a plain calendar date in the app
+ * format, and anything else ("2025", "Session 2019") as written: guessing a day or a time for those would invent one.
+ */
+export function timelineWhen(value) {
+  const v = String(value ?? '').trim();
+  return istDateTime(v) || (/^\d{4}-\d{2}-\d{2}$/.test(v) && formatDate(v)) || v;
+}
+
 /** A calendar date ("2026-10-14", "14.10.2026", an ISO time), not a word such as "present" or a vintage. */
 const isDate = (v) => /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})/.test(String(v ?? '')) && Boolean(formatDate(v));
 
@@ -518,8 +527,7 @@ function RecordDetailBody({
               <div key={e.k} className="rd-tl-item">
                 <span className="rd-tl-dot" />
                 <div className="rd-tl-body">
-                  {/* F533 (DSN-8): the app's date format, not the raw value (an ISO timestamp read 2026-07-15T03:45:00Z). */}
-                  <div className="rd-tl-when">{formatDateTime(e.v) || e.v}</div>
+                  <div className="rd-tl-when">{timelineWhen(e.v)}</div>
                   <div className="rd-tl-what">{prettyKey(e.k)}</div>
                 </div>
               </div>

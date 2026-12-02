@@ -280,3 +280,64 @@ describe('/live-tv address', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', '/?a=1#/livetv');
   });
 });
+
+// F534 (LNK-10) review: a signed-out visitor on a desk link goes to sign-in with the destination kept, but only on a
+// real signed-out answer. The 6 s start-up cap is not an answer: a signed-in user whose session arrives later must
+// stay on the desk, not be left on the sign-in form.
+describe('a desk link opened by a visitor who may be signed out', () => {
+  let historyStub;
+  beforeEach(() => {
+    vi.stubGlobal('location', { pathname: '/', hash: '#/national/Bills', search: '' });
+    historyStub = { replaceState: vi.fn((_s, _t, url) => { location.hash = url.slice(url.indexOf('#')); }) };
+    vi.stubGlobal('history', historyStub);
+    vi.stubGlobal('HashChangeEvent', class extends Event {});
+  });
+
+  it('keeps a signed-in user on the desk when the session arrives after the start-up cap', async () => {
+    persist();
+    auth.publish = async () => setSessionUser({ id: 'uid-1', email: 'person@example.org', type: 'student' });
+    await mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(6100); });
+    expect(location.hash).toBe('#/national/Bills');
+    await announce('uid-1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await settle();
+    expect(location.hash).toBe('#/national/Bills');
+    expect(historyStub.replaceState).not.toHaveBeenCalled();
+    expect(shown()).toBe('TERMINAL');
+  });
+
+  it('sends a visitor the session check finds signed out to sign-in, keeping the desk', async () => {
+    persist();
+    await mount();
+    await announce(null);
+    expect(location.hash).toBe('#/login');
+    expect(sessionStorage.getItem('niyantranLand')).toBe('national');
+  });
+
+  it('sends a visitor with no saved session to sign-in at once', async () => {
+    await mount();
+    expect(location.hash).toBe('#/login');
+    expect(sessionStorage.getItem('niyantranLand')).toBe('national');
+  });
+});
+
+// Close-out review: a Google sign-in returns with no stored persona, so the persona is set from the profile; that also
+// wrote the persona's start desk over the desk a signed-out visitor had been sent to sign-in from (LNK-10). Email
+// sign-in already kept it (LoginPage.jsx); the Google return now does too.
+describe('the persona start desk after a Google return', () => {
+  it('keeps a desk saved before sign-in', async () => {
+    const personas = await import('./lib/personas.js');
+    personas.readPersonaId.mockReturnValue(null);
+    try {
+      persist();
+      sessionStorage.setItem('niyantranLand', 'sports'); // not the student persona's start desk (national)
+      auth.publish = async () => setSessionUser({ id: 'uid-1', email: 'person@example.org', type: 'student' });
+      await mount();
+      await announce('uid-1', 'SIGNED_IN');
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      await settle();
+      expect(sessionStorage.getItem('niyantranLand')).toBe('sports');
+    } finally { personas.readPersonaId.mockReturnValue('analyst'); }
+  });
+});

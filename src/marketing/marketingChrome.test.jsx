@@ -75,4 +75,11 @@ describe('LNK-17 path to hash route', () => {
     expect(mod.hashRouteForPath('/login', '?ref=x')).toBe('/?ref=x#/login');
     for (const path of ['/', '/terms', '/privacy', '/forgot-password', '/reset-password', '/admin']) expect(mod.hashRouteForPath(path, ''), path).toBeNull();
   });
+  // Close-out review: an address that already carries a hash (an auth redirect's #access_token=..., or #error=...)
+  // is left as it is, so the rewrite never drops what the hash holds.
+  it('leaves an address with a hash alone', () => {
+    expect(mod.hashRouteForPath('/login', '', '#access_token=abc&type=signup')).toBeNull();
+    expect(mod.hashRouteForPath('/signup', '?x=1', '#error=denied')).toBeNull();
+    expect(mod.hashRouteForPath('/login', '', '')).toBe('/#/login');
+  });
 });
