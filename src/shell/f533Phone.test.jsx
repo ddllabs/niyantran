@@ -32,7 +32,9 @@ function baseDecl(css, selector, prop) {
 describe('F527 (3): the collapsed record panel sits above the bottom nav on phones', () => {
   const nav = sheet('./mobileNav.css');
   it('the workspace ends at the nav while the panel is collapsed, and the tabs are 44 px targets', () => {
-    expect(phoneDecl(nav, '.workspace.panel-collapsed', 'padding-bottom')).toBe('var(--nter-mob-nav-h)');
+    // Integration: the terminal itself now ends at the nav (terminalNavGap.test.js), so the workspace needs no padding of its own.
+    expect(phoneDecl(nav, '.terminal', 'box-sizing')).toBe('border-box');
+    expect(phoneDecl(nav, '.workspace.panel-collapsed', 'padding-bottom')).toBeUndefined();
     expect(phoneDecl(nav, '.side-panel.is-collapsed .side-panel-handle button', 'min-height')).toBe('var(--btn-height)');
   });
 });

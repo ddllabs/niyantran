@@ -110,9 +110,12 @@
     background: var(--purple, #6826b8);
   }
 
-  /* Padding at bottom of main workspace to prevent content being covered by bottom nav */
+  /* Padding at bottom of main workspace to prevent content being covered by bottom nav. Close-out integration
+     (2026-12-02): counted inside the height; as a content-box the padding added to height: 100% (895 px on an
+     839 px screen), so the bottom 56 px of every page sat under the nav and could not be scrolled into view. */
   .terminal {
     padding-bottom: calc(56px + var(--sab, 0px));
+    box-sizing: border-box;
   }
 }
 
@@ -549,14 +552,9 @@
     z-index: auto;
   }
 
-  /* F527 (3): the collapsed record panel's tab bar sat behind the bottom nav: the terminal's bottom padding does not
-     shorten its grid (content-box, overflow hidden), so the workspace ran under the nav. With the bar shown, the
-     workspace ends at the nav's top edge; the bar's tabs are 44 px targets. */
-  .workspace.panel-collapsed {
-    padding-bottom: var(--nter-mob-nav-h);
-    box-sizing: border-box;
-  }
-
+  /* F527 (3): the collapsed record panel's tab bar sat behind the bottom nav because the terminal's bottom padding
+     did not shorten its grid. The terminal rule above now counts it inside its height, so the workspace (and the
+     bar) end at the nav's top edge; the bar's tabs are 44 px targets. */
   .side-panel.is-collapsed .side-panel-handle {
     padding: 0 8px;
   }
@@ -570,6 +568,17 @@
      Close (record panels, the brief loader and the detail view) is hidden there; Back and Escape still close. */
   .side-panel.is-sheet :is(.rp-close, .rd-close) {
     display: none;
+  }
+}
+@media (max-width: 768px) {
+  /* Integration: the desk rail toggle stayed 36 px beside the 44 px module tabs (F535's report). */
+  .with-desk-rail > .desktabs > .desk-rail-toggle {
+    height: var(--btn-height);
+  }
+
+  /* Integration: the first-run tour's Skip, Back and Next were 33 px over Files and Live TV (F536's report). */
+  .niy-tour-actions button {
+    min-height: var(--btn-height);
   }
 }
 /* ==== F533: end ==== */

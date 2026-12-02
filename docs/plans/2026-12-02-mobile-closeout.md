@@ -53,11 +53,11 @@ and changes an existing rule only where its own rule replaces it.
 |---|---|---|
 | F533 shell and chat | `src/shell/TerminalShell.jsx`, `SidePanel.jsx`, `MobileHeader.jsx`, `MobileBottomNav.jsx`, `MobileAccountSheet.jsx`, `DeskRail.jsx`, `deskRail.css`, `PlanChangeDialog.jsx`, `DeskCatalogueSearch.jsx`, `deskCatalogueSearch.css`, `src/shell/record/*.jsx`, `src/shell/onboarding.css`, `src/ai/**`, F533 anchors | Opus |
 | F534 marketing, sign-in, legal | `src/marketing/**` (except the shared anchors of other groups), `src/App.jsx` (signed-out deep link only), F534 anchors | Sonnet |
-| F535 desks, tables, records | `src/desks/**`, `src/shell/record/RecordPanel.jsx` styles via F535 anchors only, `src/shell/corpusCapability.css`, F535 anchors in `src/index.css` | Sonnet |
+| F535 desks, tables, records | `src/desks/**`, `src/shell/DeskStateShell.jsx`, `src/shell/corpusCapability.css`, F535 anchors in `src/index.css` (the record sheet moved to F533 at dispatch) | Sonnet |
 | F536 credits, billing, Files, Live TV | `src/shell/credits/**` (except `BalancePill.jsx`), `src/shell/PlanBilling.jsx`, `src/fileManager/**`, `src/shell/LiveTvPage.jsx`, `src/shell/liveTv.css`, `src/shell/liveTv/**`, `src/shell/factcheck/FactCheckPanel.jsx` (wording only), F536 anchors | Sonnet |
 
-The record sheet is shared between F533 (behaviour, F525) and F535 (content styles): F533 owns `src/shell/record/*.jsx`,
-F535 owns its anchored CSS block. A task agent leaves its work uncommitted and returns an evidence report; it does not
+The record sheet (`src/shell/record/**`, behaviour and styles, with DSN-8 and LNK-18) went to F533 at dispatch, because
+F525, F527 and DSN-8 all touch it. A task agent leaves its work uncommitted and returns an evidence report; it does not
 delegate. Out-of-scope defects are reported, not fixed.
 
 ## Verification commands
@@ -71,3 +71,26 @@ npm run check:bundle   # reported; F502 is open
 
 Browser checks: the audit scripts re-run at 360, 390 and 412 px against a local build (stubbed session) and, after the
 developer's go to push, the Vercel preview with the test account (read-only).
+
+## Results (2026-12-02)
+
+Step 3 ran as four agents in worktrees from `8b1d65d8`; each left an uncommitted diff with failing-first evidence and a
+browser check on a local build with a stubbed session. The supervisor re-ran each group's new tests, checked every diff
+stayed in its write scope, committed each on its task branch and merged the four into `task/mobile-closeout` with no
+conflict.
+
+- **F533** all 11 items (30 new assertions failing first). Not reproduced at base: F525 (1) and (3), fixed anyway.
+- **F534** all 16 items (39 failing first). DSN-1 hides the globe labels at 850 px and below, not 420. Contrast and the
+  Google button reset apply at every width. Carousel dots have a 36 by 44 px hit area (eight 44 px dots do not fit 360).
+- **F535** all 9 items (33 failing first). Tables become cards at 768 px, not 600. Register widgets keep their own light
+  palette, also in the dark theme (open as F538).
+- **F536** 8 of 9 items. LNK-11 is not a defect: on a phone the first Back closes the chat sheet and the second returns
+  to Credits, as the Back stack contract says; on a computer one Back returns. Recorded as intended.
+
+Supervisor fixes at integration, each with a guard shown failing first: the record timeline's raw ISO timestamp
+(`RecordDetail.jsx`, `RecordDetail.test.jsx`); the phone `.terminal` counted its bottom padding outside its height (895 px
+on an 839 px screen), so the last 56 px of every page sat under the bottom nav (`mobileNav.css`,
+`terminalNavGap.test.js`; F533's separate collapsed-panel padding removed as redundant); the desk rail toggle (36 px) and
+the first-run tour buttons (33 px) to 44 px (`integrationPhoneTargets.test.js`); the F537 ratchet on declared sizes under
+11 px (`src/styles/smallTextRatchet.test.js`, baseline 367 in 24 files). `docs/design.md` and the Live TV spec state the
+768 px threshold and the phone design system.

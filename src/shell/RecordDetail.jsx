@@ -518,7 +518,8 @@ function RecordDetailBody({
               <div key={e.k} className="rd-tl-item">
                 <span className="rd-tl-dot" />
                 <div className="rd-tl-body">
-                  <div className="rd-tl-when">{e.v}</div>
+                  {/* F533 (DSN-8): the app's date format, not the raw value (an ISO timestamp read 2026-07-15T03:45:00Z). */}
+                  <div className="rd-tl-when">{formatDateTime(e.v) || e.v}</div>
                   <div className="rd-tl-what">{prettyKey(e.k)}</div>
                 </div>
               </div>

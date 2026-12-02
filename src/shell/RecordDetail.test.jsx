@@ -137,3 +137,16 @@ describe('RecordDetail', () => {
     expect(html).not.toContain('Writing the AI brief…');
   });
 });
+
+// F533 (DSN-8, integration): the record timeline printed the raw value, so an ISO timestamp read
+// "2026-07-15T03:45:00Z". It is shown as the app's date (and IST time where there is one).
+describe('the record timeline', () => {
+  it('shows dates in the app format, not raw ISO timestamps', () => {
+    const row = { id: 'r9', title: 'Ceasefire talks resume', source_url: 'https://example.org/x', published_at: '2026-07-15T03:45:00Z' };
+    const html = renderToStaticMarkup(createElement(RecordDetail, { row, feed: { feature: 'Conflicts', tier: 'global' }, onClear: () => {} }));
+    const when = [...html.matchAll(/class="rd-tl-when">([^<]*)</g)].map((m) => m[1]);
+    expect(when.length).toBeGreaterThan(0);
+    expect(when.join(' ')).not.toMatch(/\dT\d\d:\d\d/);
+    expect(when.join(' ')).toMatch(/15 Jul 2026/);
+  });
+});

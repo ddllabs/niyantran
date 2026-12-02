@@ -121,11 +121,12 @@ to backend contracts and does not establish a competing backend architecture.
 ### Mobile & Responsive System Design (CR-05 / CR-08 / CR-09 / CR-12 / CR-13)
 
 - **Mobile Viewport Targets:** 320×568 (iPhone SE 1st gen / narrow devices), 375×667 (iPhone SE 2nd/3rd gen), 390×844 (iPhone 12/13/14), 412×915 (Android flagship standard).
+- **Phone design system (F537, developer 2026-12-02):** the rules below were written for Live TV and now apply app-wide on phones (768px and below): every control has a hit area of at least 44 by 44px (`--touch-target-min`), no text is under 11px, running text is 14px. Sizes come from the tokens on `:root` in `src/index.css`: `--fs-caption` 11, `--fs-meta` 12, `--fs-body` 14, `--fs-lead` 16, `--fs-title` 20, `--fs-display` 28; weights 400 to 700 (`--fw-*`); fonts `--font-ui` and `--font-mono` (JetBrains Mono first); one brand blue `--brand-blue` (`#123db5`), with `--accent` as the theme-aware interactive colour; buttons as the `.ui-btn` variants (primary, secondary, text, icon, chip, danger); phone side padding `--gutter-phone` 16px. Module tables are row cards on phones. `src/styles/smallTextRatchet.test.js` stops new declared sizes under 11px.
 - **Responsive Invariants:**
   - Zero horizontal overflow (`overflow-x: hidden` / flex wrapping across all cards and grids).
   - Desk Landing: Grid collapse to single column at `<=480px`, counter grid collapses to 2 columns with reduced padding at `<=360px`, chart container scales responsively.
   - Front-Page Carousel: Slide reflows into single column at `<=768px`, navigation tabs wrap cleanly without horizontal scroll at `<=360px`.
-  - Live TV on phones (up to 600px wide): Live TV is a page, not a modal. The phone layout is specified in `docs/specs/2026-12-02-live-tv-phone-layout.md` and shipped by task F500. It is in progress, not yet released.
+  - Live TV on phones (up to 768px wide, the shell's phone width; 600px before the 2026-12-02 close-out, F527 (1)): Live TV is a page, not a modal. The phone layout is specified in `docs/specs/2026-12-02-live-tv-phone-layout.md` and shipped by task F500. The CSS and the script share `PHONE_QUERY` from `src/shell/backStack.js`.
     - Video pinned: the phone page has a bounded height with one scroller. The 16:9 video stays under the top bar, and only the panel below it scrolls.
     - Channel selector: "My list", "Hindi" and "English" with their counts on the left. On the right, two icon buttons: Channels (opens the full-screen channel list) and Paste a link. The paste field is closed by default. The channel strip sits below the selector and scrolls away while idle.
     - Now playing: a compact row with the tile, the name on one line, a badge, one detail line, and a Follow star button that shows `aria-pressed` when following.
@@ -137,7 +138,7 @@ to backend contracts and does not establish a competing backend architecture.
     - While checking: the pinned video, a status row, the tabs (Claims, Transcript, Summary), the tally tiles, the claim cards and the disclaimer, all in the one scroller.
     - Sizes: every control has a tap area of at least 44 by 44px, and icon-only buttons have tooltips and accessible names. No text is under 11px, and body text is 14px. There is no horizontal page scroll at 320, 360, 390 or 430px wide.
     - Colour and theme: the layout uses the app's existing design tokens in light and dark themes. Verdicts keep their glyph and label, so colour is never the only signal. `prefers-reduced-motion` is respected.
-    - Above 600px the current layout stays, including landscape phones, until a later decision.
+    - Above 768px the current layout stays, including landscape phones, until a later decision (F516).
   - NTER.news Rail: Cards reflow to 1 column at `<=480px`, header wraps flex items cleanly, brand metadata remains accessible.
 - **The Back stack on phones (F512):** Android Back closes the topmost sheet or overlay instead of leaving the page.
   - One helper, `src/shell/backStack.js`. A phone overlay calls `useBackClose(open && <its phone condition>, close)`. While `open` is true it holds one history entry at the same address (the hash never changes) with an `nterBack` marker in `history.state`; the state it sits on is kept, so `nterDeskBack` still works.
