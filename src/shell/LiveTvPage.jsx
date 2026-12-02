@@ -53,6 +53,9 @@ const switchableOf = (c, trusted) => !trusted && (!c.embedUrl || Boolean(c.hinte
 // would play a live video when the channel is opened.
 const willPlayLive = (c, listFresh) => listFresh && (listLiveOf(c) || (REAL_VIDEO_ID.test(c.liveVideoId || '') && switchableOf(c, false)));
 
+// F512: the session states in which Back asks before leaving (see useStopFactCheckGuard below).
+const GUARDED_STATUS = new Set(['sharing', 'starting', 'running']);
+
 // F500 T2: the width at which the page is a phone (liveTv.css uses the same query). Two choices are made in script
 // from it: where the paste field lives, and which lower tab opens first. Everything else is CSS.
 const PHONE_QUERY = '(max-width: 600px)';
@@ -772,7 +775,9 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // F512: on phones, Back during a running fact-check asks "Stop fact-check?" instead of ending it (StopFactCheckGuard).
   // Stop is the panel's own Stop handler; nothing else of fact-check changes.
   const stopGuard = useStopFactCheckGuard({
-    armed: open && factCheck.view?.flag?.available === true && factCheck.view?.session?.status === 'running' && phoneNow(),
+    // While a session is being started (sharing, starting) or runs: leaving the page would end it (the controller's
+    // close stops it), and the Stop handler handles all three. 'ending' is already stopping, so Back just leaves.
+    armed: open && factCheck.view?.flag?.available === true && GUARDED_STATUS.has(factCheck.view?.session?.status) && phoneNow(),
     onStop: factCheck.actions.stop,
   });
 

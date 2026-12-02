@@ -1,5 +1,6 @@
 // F512: a model of a browser's session history for node tests (vitest runs without a DOM here): entries and an index,
-// traversals that run when the test says (as the browser runs them after the script returns), popstate and hashchange,
+// traversals that run when the test says (as the browser runs them after the script returns), popstate and hashchange
+// (a fragment navigation fires both, popstate first),
 // listeners on window in the order they were added, capture or not (as headless Chrome ran them, measured for F512), and
 // stopImmediatePropagation. addRouter() adds a plain popstate listener that stands for the app's routers (App.jsx,
 // TerminalShell) and counts what they hear; the app adds them after the Back stack starts listening (App.jsx).
@@ -42,7 +43,10 @@ export function fakeHistoryWindow(url = 'https://x.test/app#/livetv') {
         if (hashMoved) w.dispatch('hashchange');
       }
     },
-    navigate(next) { list.splice(index + 1); list.push({ url: next, state: null }); index = list.length - 1; w.dispatch('hashchange'); },
+    // A fragment navigation (location.hash = ...): a new entry, then popstate and hashchange, as Chrome fires them.
+    navigate(next) { list.splice(index + 1); list.push({ url: next, state: null }); index = list.length - 1; w.dispatch('popstate'); w.dispatch('hashchange'); },
+    /** A reload: the same entries and position (history.state survives), a new document with no listeners. */
+    reload() { listeners.splice(0); traversals = []; },
     get index() { return index; },
     get entries() { return list; },
   };

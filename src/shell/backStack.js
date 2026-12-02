@@ -44,9 +44,19 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
   const observe = () => { lastHref = href(); lastMarker = markerOf(win.history.state); };
   const posOf = (m) => (m && m.id === id ? m.n : -1); // a marker of another page load sits below everything of ours
   const isLive = (m) => Boolean(m && m.id === id && entries.some((e) => e.n === m.n));
+  // A marker that no open overlay owns (closed, or from an earlier page load): an entry to step over.
+  const isStale = (m) => Boolean(m) && !isLive(m);
+
+  // Our own traversal: opens wait for it (they would otherwise push where it lands and be taken by it).
+  function travel(n) {
+    inflight += 1;
+    setTimer(() => { if (inflight > 0) settle(); }, SETTLE_MS);
+    win.history.go(n);
+  }
 
   function push(handle) {
     const base = win.history.state;
+    handle.below = markerOf(base); // the entry it sits on: released entries go back together only when adjacent
     handle.n = ++seq;
     win.history.pushState({ ...(base && typeof base === 'object' ? base : {}), [KEY]: { id, n: handle.n } }, '', href());
     entries.push(handle);
@@ -55,10 +65,14 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
 
   function settle() {
     if (inflight > 0) inflight -= 1;
+    // Landed on another stale entry (two in a row): step again before anything is pushed.
+    if (inflight === 0 && isStale(markerOf(win.history.state))) { travel(-1); return; }
     if (inflight === 0) { const next = queued; queued = []; next.forEach((h) => { if (h.live) push(h); }); }
   }
 
-  // Entries closed by their own UI leave history from the top down, so a closed one under an open one waits.
+  // Entries closed by their own UI leave history from the top down, so a closed one under an open one waits. Only the
+  // top run of closed entries that were pushed one directly on another goes back in one step; an entry with anything
+  // between (a navigation pushed after it) stays behind as a stale entry, stepped over when Back reaches it.
   function flush() {
     flushPlanned = false;
     let k = entries.length;
@@ -66,14 +80,16 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
     const gone = entries.slice(k);
     if (!gone.length) return;
     entries = entries.slice(0, k);
+    const top = gone[gone.length - 1];
     const current = markerOf(win.history.state);
-    if (current && current.id === id && current.n === gone[gone.length - 1].n && href() === lastHref) {
-      inflight += 1;
-      setTimer(() => { if (inflight > 0) settle(); }, SETTLE_MS);
-      win.history.go(-gone.length);
-    } else {
-      observe(); // something navigated on top: the entries stay as stale ones
+    if (!(current && current.id === id && current.n === top.n && href() === lastHref)) { observe(); return; }
+    let steps = 1;
+    for (let i = gone.length - 1; i > 0; i -= 1) {
+      const below = gone[i].below;
+      if (!(below && below.id === id && below.n === gone[i - 1].n)) break;
+      steps += 1;
     }
+    travel(-steps);
   }
   const planFlush = () => { if (!flushPlanned) { flushPlanned = true; schedule(flush); } };
 
@@ -84,7 +100,8 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
       // Another address: the routers' business. A marker of ours that is no longer open, reached from another address,
       // was reached by Back from a page opened on top of it (its lower neighbour has its own address): step over it.
       observe();
-      if (now && !isLive(now)) win.history.back();
+      if (inflight > 0) { settle(); return; }
+      if (isStale(now)) travel(-1);
       return;
     }
     if (sameMarker(now, lastMarker)) return; // not a move between entries (a dispatched popstate): not ours
@@ -94,7 +111,11 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
     const pos = posOf(now);
     const left = entries.filter((e) => e.n > pos);
     entries = entries.filter((e) => e.n <= pos);
-    for (let i = left.length - 1; i >= 0; i -= 1) { left[i].popped = true; if (left[i].live) left[i].onBack(); }
+    let closed = 0;
+    for (let i = left.length - 1; i >= 0; i -= 1) { left[i].popped = true; if (left[i].live) { closed += 1; left[i].onBack(); } }
+    // Nothing closed and the entry reached is one no overlay owns (Forward onto a closed overlay's entry, a marker of an
+    // earlier page load): step over it, so no press is spent on an entry that does nothing.
+    if (!closed && isStale(now)) { travel(-1); return; }
     planFlush(); // a closed entry that was under the ones just left is now on top
   }
 
@@ -103,6 +124,8 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
     listening = true;
     observe();
     win.addEventListener('popstate', onPop);
+    // Reloaded on an overlay's entry: that marker belongs to an earlier page load and nothing is open; step over it.
+    if (isStale(lastMarker)) travel(-1);
   }
 
   return {
@@ -110,6 +133,8 @@ export function createBackStack(win, { schedule = (fn) => queueMicrotask(fn), se
     listen,
     open(onBack) {
       listen();
+      // An overlay closed in the same commit gives its entry back first, so this one is not pushed above it.
+      if (flushPlanned) flush();
       const handle = { n: 0, onBack, live: true, popped: false };
       if (inflight > 0) queued.push(handle); else push(handle);
       return handle;
