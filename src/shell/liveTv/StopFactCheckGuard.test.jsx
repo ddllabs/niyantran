@@ -61,7 +61,11 @@ describe('the running-session guard', () => {
     t.win.history.back(); t.tick();
     render(true).keepGoing();
     expect(render(true).asking).toBe(false);
+    t.tick(); // the question's entry goes, then the guard's comes back
+    render(true);
+    t.tick();
     expect(t.win.index).toBe(1);
+    expect(t.win.history.state?.nterBack).toBeTruthy();
     t.win.history.back(); t.tick();
     expect(render(true).asking).toBe(true);
     expect(onStop).not.toHaveBeenCalled();
@@ -78,6 +82,45 @@ describe('the running-session guard', () => {
   it('pushes nothing when not armed (desktop, or no running session)', () => {
     render(false);
     expect(t.win.entries).toHaveLength(1);
+  });
+});
+
+describe('the guard, review fix round', () => {
+  let t;
+  const render = (props) => harness.render(Page, { stack: t.stack, leave: () => {}, ...props });
+  beforeEach(() => { harness.reset(); harness.refFactory = null; t = historySetup(createBackStack); });
+
+  it('5. a Stop that fails (the session keeps running) arms the guard again once the stop settles', async () => {
+    let fail;
+    const onStop = vi.fn(() => new Promise((_, reject) => { fail = reject; }));
+    render({ armed: true, onStop });
+    t.win.history.back(); t.tick();
+    render({ armed: true, onStop }).stop();
+    render({ armed: true, onStop }); // the question closes: its entry is given back
+    t.tick();
+    render({ armed: true, onStop });
+    t.tick();
+    expect(t.win.history.state?.nterBack).toBeFalsy(); // nothing pushed while the stop is under way
+    fail(new Error('stop failed'));
+    await Promise.resolve(); await Promise.resolve();
+    render({ armed: true, onStop });
+    t.tick();
+    expect(t.win.history.state?.nterBack).toBeTruthy(); // armed again
+    t.win.history.back(); t.tick();
+    expect(render({ armed: true, onStop }).asking).toBe(true);
+  });
+
+  it('7. a second Back while the question is open means Keep going: it does not leave', () => {
+    const onStop = vi.fn();
+    render({ armed: true, onStop });
+    t.win.history.back(); t.tick();
+    expect(render({ armed: true, onStop }).asking).toBe(true);
+    t.win.history.back(); t.tick();
+    expect(t.win.unloaded).toBe(false);
+    expect(render({ armed: true, onStop }).asking).toBe(false);
+    t.tick();
+    expect(t.win.history.state?.nterBack).toBeTruthy(); // the guard holds its entry again
+    expect(onStop).not.toHaveBeenCalled();
   });
 });
 

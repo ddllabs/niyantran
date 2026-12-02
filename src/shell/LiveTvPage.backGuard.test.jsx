@@ -74,8 +74,18 @@ describe('Back during a running fact-check on a phone', () => {
     dialog(render()).props.onKeepGoing();
     const out = render();
     expect(dialog(out)).toBeUndefined();
+    await flush(); t.tick(); await flush(); // the question's entry goes, then the guard's comes back
     expect(t.win.index).toBe(1);
+    expect(t.win.history.state?.nterBack).toBeTruthy();
     expect(h.stop).not.toHaveBeenCalled();
+  });
+
+  it.each(['sharing', 'starting'])('6. also asks while a session is being started (%s)', async (status) => {
+    h.fcView = session(status);
+    await open();
+    t.win.history.back(); t.tick();
+    expect(t.win.unloaded).toBe(false);
+    expect(dialog(render())).toBeTruthy();
   });
 
   it('pushes nothing on a desktop, or with no running session', async () => {

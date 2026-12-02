@@ -7,7 +7,6 @@ import { harness } from './hookHarness.js';
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 const { createBackStack, useBackClose } = await import('./backStack.js');
 const { historySetup: setup, fakeHistoryWindow, addRouter } = await import('./fakeHistory.js');
-import { readFileSync } from 'node:fs';
 
 describe('the Back stack', () => {
   let t;
@@ -127,7 +126,89 @@ describe('the Back stack', () => {
   it('a Back that leaves for another address is the routers business', () => {
     t.win.navigate('https://x.test/app#/home');
     t.win.history.back(); t.tick();
-    expect(t.win.routerPops).toBe(1);
+    expect(t.win.routerPops).toBe(2); // the navigation's own popstate, then the Back
+  });
+});
+
+describe('the review cases (F512 fix round)', () => {
+  let t;
+  beforeEach(() => { t = setup(createBackStack); });
+
+  it('1. releases that are not adjacent in history: only the top one is given back, the lower one is stepped over later', () => {
+    // a running fact-check's guard G at Live TV; Ask AI writes the desk address D and closes Live TV; the chat M opens at D
+    const g = t.stack.open(() => {});
+    t.win.navigate('https://x.test/app#/desk/home');
+    const m = t.stack.open(() => {}); // the chat's effect ran before Live TV's cleanup released G
+    t.stack.release(g);
+    t.tick();
+    t.stack.release(m); // the chat's X
+    t.tick();
+    expect(t.win.location.href).toBe('https://x.test/app#/desk/home'); // not back on Live TV
+    t.win.history.back(); t.tick(); // the next Back goes to Live TV's own entry, over the stale guard entry
+    expect(t.win.location.href).toBe('https://x.test/app#/livetv');
+    expect(t.win.index).toBe(0);
+  });
+
+  it('2. an open that races a step-over waits for it, so the reopened overlay is not closed', () => {
+    const t2 = setup(createBackStack, 'https://x.test/app#/desk/home');
+    const m1 = t2.stack.open(() => {});
+    t2.win.navigate('https://x.test/app#/livetv');
+    t2.stack.release(m1); // Live TV took the chat away: M1 stays behind as a stale entry
+    t2.tick();
+    const reopened = vi.fn();
+    // the routers close Live TV on this Back and the chat opens again at once, in the same task
+    t2.win.addEventListener('popstate', () => { if (t2.win.location.href.endsWith('#/desk/home') && t2.stack.depth() === 0) t2.stack.open(reopened); });
+    t2.win.history.back(); t2.tick();
+    expect(reopened).not.toHaveBeenCalled();
+    expect(t2.stack.depth()).toBe(1);
+    expect(t2.win.history.state?.nterBack).toBeTruthy(); // the chat's entry is the current one
+  });
+
+  it('3a. after a reload with an overlay open, the stale entry is stepped over: the next Back is not a dead press', () => {
+    t.stack.open(() => {});
+    t.win.reload();
+    const fresh = createBackStack(t.win, { schedule: (fn) => fn(), setTimer: () => {} });
+    fresh.listen();
+    addRouter(t.win);
+    t.win.settle();
+    expect(t.win.index).toBe(0);
+    t.win.history.back(); t.win.settle();
+    expect(t.win.unloaded).toBe(true); // Back leaves, as on any page with nothing open
+  });
+
+  it('3b. Forward onto a closed overlay\'s entry, then Back: not a dead press', () => {
+    t.stack.open(() => {});
+    t.win.history.back(); t.tick();
+    t.win.history.forward(); t.tick();
+    expect(t.win.index).toBe(0); // stepped over again
+    t.win.history.back(); t.tick();
+    expect(t.win.unloaded).toBe(true);
+  });
+
+  it('3c. two stale entries in a row cost one Back, not one dead press each', () => {
+    const a = t.stack.open(() => {});
+    const b = t.stack.open(() => {});
+    t.win.navigate('https://x.test/app#/credits');
+    t.stack.release(a); t.stack.release(b);
+    t.tick();
+    t.win.history.back(); t.tick();
+    expect(t.win.location.href).toBe('https://x.test/app#/livetv');
+    expect(t.win.index).toBe(0);
+  });
+});
+
+describe('a close and an open in one commit', () => {
+  it('the closed overlay\'s entry goes first, then the new one is pushed: one entry, no closed one left under it', () => {
+    const t = setup(createBackStack);
+    const x = t.stack.open(() => {});
+    t.stack.release(x);
+    const y = vi.fn();
+    t.stack.open(y);
+    t.tick();
+    expect(t.win.index).toBe(1);
+    t.win.history.back(); t.tick();
+    expect(y).toHaveBeenCalledTimes(1);
+    expect(t.win.index).toBe(0);
   });
 });
 
@@ -140,12 +221,7 @@ describe('listener order', () => {
     win.history.back(); win.settle();
     expect(win.routerPops).toBe(1);
   });
-  it('App.jsx creates the page stack when it is first evaluated, before any effect adds a router', () => {
-    const src = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-    const call = src.search(/^pageBackStack\(\);$/m);
-    expect(call).toBeGreaterThan(0);
-    expect(call).toBeLessThan(src.indexOf('export default function App'));
-  });
+  // That App.jsx creates the page stack when it is first evaluated is src/App.backStack.test.jsx (behavioural).
 });
 
 describe('useBackClose', () => {

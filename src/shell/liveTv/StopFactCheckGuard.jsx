@@ -8,22 +8,35 @@ import { useBackClose } from '../backStack.js';
 import { trapTab } from './focusTrap.js';
 
 /**
- * `armed`: a session is running and this is a phone. `onStop`: the existing stop handler. `leave`: what Back would
+ * `armed`: a session is live or starting and this is a phone. `onStop`: the existing stop handler (its promise, when it
+ * returns one, says when the stop is over). `leave`: what Back would
  * have done (history.back by default). Returns whether the question is open and its two answers.
  */
 export function useStopFactCheckGuard({ armed, onStop, leave = () => window.history.back(), stack = undefined }) {
   const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // A new session (or the end of this one) clears both.
   useEffect(() => { if (!armed) { setAsking(false); setLeaving(false); } }, [armed]);
+  // The question holds its own entry: a second Back while it is open means Keep going, never leaving unanswered.
+  useBackClose(armed && asking, () => setAsking(false), stack);
+  // The guard's entry while nothing is asked; Back takes it and asks. (After the question's hook, so on Keep going the
+  // question's entry is given back before the guard's is pushed again.)
   useBackClose(armed && !asking && !leaving, () => setAsking(true), stack);
   return {
     asking: armed && asking,
     stop() {
       setLeaving(true); // no new entry while the session winds down and the page is left
       setAsking(false);
-      onStop?.();
+      const done = onStop?.();
       leave();
+      // If the stop settles and the session is still running (it failed), the guard arms again; a session that ended
+      // has disarmed it already. A handler that returns nothing keeps the guard off until the session ends.
+      if (done && typeof done.then === 'function') {
+        const again = () => { if (live.current) setLeaving(false); };
+        done.then(again, again);
+      }
     },
     keepGoing() { setAsking(false); },
   };
