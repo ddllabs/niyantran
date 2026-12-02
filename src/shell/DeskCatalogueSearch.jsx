@@ -7,6 +7,7 @@ import { deskHash } from '../lib/deskRoute.js';
 import { aiDragProps, openAiResearch } from '../lib/aiDrop.js';
 import DictationButton from '../components/DictationButton.jsx';
 import CommandSearch from './CommandSearch.jsx';
+import { phoneNow, useBackClose } from './backStack.js';
 import { loadDeskCatalogueSummary } from './deskCatalogueSummary.js';
 import './deskCatalogueSearch.css';
 
@@ -105,6 +106,8 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
   const lockedKey = lockedIds.join('\0');
   const restricted = Boolean(detail && lockedIds.includes(detail.tab));
   const hi = lang === 'hi';
+  // F512: on phones the search (opened from the account sheet) holds a history entry; Android Back closes it.
+  useBackClose(open && phoneNow(), () => setOpen(false));
 
   useEffect(() => {
     setOpen(false); setDetail(null); setQuery(''); setCoverage(null);

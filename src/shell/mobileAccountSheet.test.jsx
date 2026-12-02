@@ -168,7 +168,7 @@ describe('holdSheetFocus', () => {
   it('the component holds focus with the Account button it is handed', () => {
     const ref = { current: { focus() {} } };
     MobileAccountSheet({ user, lang: 'en', returnFocusRef: ref, ...handlers() });
-    expect(fake.effects).toHaveLength(2);
+    expect(fake.effects).toHaveLength(3); // F512: the Back entry, the focus hold, Escape
   });
 });
 

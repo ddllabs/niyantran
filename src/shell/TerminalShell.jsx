@@ -59,6 +59,7 @@ import { backFromRestrictedDesk, rememberDeskNavigation } from './deskRouteHisto
 import MobileBottomNav from './MobileBottomNav.jsx';
 import MobileHeader from './MobileHeader.jsx';
 import MobileAccountSheet from './MobileAccountSheet.jsx';
+import { useBackClose } from './backStack.js';
 import './mobileNav.css';
 
 // The page code and the channel list are fetched together, before the page can ask: at load when the address is
@@ -449,6 +450,11 @@ export default function TerminalShell({ onLogout }) {
   // Review fix 1: the sheet is the phone's (it holds focus and makes the page inert); on a desktop the avatar's
   // popover is the account menu, so the sheet is not rendered there at all.
   const phoneLayout = typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY)?.matches);
+  // F512 (NAV-5): on phones the chat and the persona chooser are overlays with a history entry each, so Android Back
+  // closes them (the chat through the panel's own dismiss) and the desk underneath stays as it was (backStack.js keeps
+  // that Back from the routers, onPop above included).
+  useBackClose(phoneLayout && chatShown, () => panel.act({ type: 'dismiss-ai' }));
+  useBackClose(phoneLayout && personaOpen, () => setPersonaOpen(false));
 
   function doLogout() {
     clearWorkspace();
