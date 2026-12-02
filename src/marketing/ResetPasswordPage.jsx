@@ -230,7 +230,7 @@ export default function ResetPasswordPage({ onLogin, onForgotPassword }) {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#012ea1',
+                  color: 'var(--brand-blue)',
                   fontSize: '13px',
                   cursor: 'pointer',
                   textDecoration: 'underline',

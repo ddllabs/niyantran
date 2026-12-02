@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../lib/marketingIntroVideo.js', () => ({ emptyIntroVideo: () => ({ enabled: false }), fetchIntroVideo: async () => ({}), videoPlayback: () => ({ kind: 'none' }) }));
+// F534 (LNK-8): the play card is drawn only when a walkthrough is configured, so these tests configure one.
+vi.mock('../lib/marketingIntroVideo.js', () => ({
+  emptyIntroVideo: () => ({ enabled: true, videoUrl: '/walkthrough.mp4' }),
+  fetchIntroVideo: async () => ({}),
+  videoPlayback: (meta) => (meta?.videoUrl ? { kind: 'file', src: meta.videoUrl } : { kind: 'none' }),
+}));
 vi.mock('./SegmentCarousel.jsx', () => ({ default: () => <section id="coverage" /> }));
 vi.mock('./NterLatestRail.jsx', () => ({ default: () => null }));
 vi.mock('./BillAiDropDemo.jsx', () => ({ default: () => null }));

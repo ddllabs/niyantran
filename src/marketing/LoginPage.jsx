@@ -244,7 +244,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
                     gap: '6px',
                     minHeight: '44px',
                     boxSizing: 'border-box',
-                    background: mailProvider.name === 'Gmail' ? '#ea4335' : '#012ea1',
+                    background: mailProvider.name === 'Gmail' ? '#ea4335' : 'var(--brand-blue)',
                     color: '#ffffff',
                     padding: '8px 14px',
                     borderRadius: '6px',

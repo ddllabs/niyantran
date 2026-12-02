@@ -189,7 +189,7 @@
 }
 
 .mkt-slide-index {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
   color: var(--accent);
@@ -211,7 +211,8 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: var(--live);
+  /* F534 (DSN-20): --live on --low was 1.79:1; the label mixes toward the text colour (5.2:1 in the light theme). */
+  color: color-mix(in srgb, var(--live) 45%, var(--fg));
   background: var(--low);
   border: 1px solid var(--low);
   padding: 2px 8px;

@@ -107,6 +107,10 @@ export default function SegmentCarousel({ onLogin }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
+  // F534 (F516 carousel part): hover and focus pause the auto-advance, which a touch screen never gives (and a
+  // touch emulates a hover that never ends, so only a mouse pointer counts as one); this is the visible control
+  // (WCAG 2.2.2), shown on touch and phone widths.
+  const [userPaused, setUserPaused] = useState(false);
   const autoPlayRef = useRef(null);
 
   // Fetch authoritative segments & live counts from backend
@@ -133,14 +137,14 @@ export default function SegmentCarousel({ onLogin }) {
 
   // Autoplay progression (every 6 seconds unless hovered or focused)
   useEffect(() => {
-    if (isPaused || focusWithin) return;
+    if (isPaused || focusWithin || userPaused) return;
     autoPlayRef.current = setInterval(() => {
       setActiveIndex((curr) => (curr + 1) % segments.length);
     }, 6000);
     return () => {
       if (autoPlayRef.current) clearInterval(autoPlayRef.current);
     };
-  }, [isPaused, focusWithin, segments.length]);
+  }, [isPaused, focusWithin, userPaused, segments.length]);
 
   const activeSegment = useMemo(() => {
     return segments[activeIndex] || segments[0];
@@ -190,8 +194,8 @@ export default function SegmentCarousel({ onLogin }) {
       id="coverage"
       className="mkt-carousel-section"
       aria-label="Analytical Desks Carousel"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setIsPaused(true); }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') setIsPaused(false); }}
       onFocus={() => setFocusWithin(true)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusWithin(false); }}
       onKeyDown={handleKeyDown}
@@ -312,6 +316,18 @@ export default function SegmentCarousel({ onLogin }) {
               title="Next Segment"
             >
               &#8594;
+            </button>
+
+            <button
+              type="button"
+              className="mkt-carousel-pause"
+              aria-pressed={userPaused}
+              onClick={() => setUserPaused((v) => !v)}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="currentColor">
+                {userPaused ? <path d="M3 1.5v9l7.5-4.5z" /> : <path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" />}
+              </svg>
+              {userPaused ? 'Resume slides' : 'Pause slides'}
             </button>
           </div>
         </div>

@@ -32,13 +32,20 @@ export function attachGlobe(el, { onSelect, importGlobe = () => import('./nterGl
   return () => el.removeEventListener('data-select', onSelect);
 }
 
-export default function DataGlobe({ onLogin }) {
+/**
+ * `stillBelow` (px): at or under that viewport width the globe starts paused, so the sign-up page shows a still,
+ * label-free Earth on a phone instead of orbit labels crossing the heading (F534, DSN-1).
+ */
+export const startsStill = (stillBelow) => Boolean(stillBelow) && typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function' && window.matchMedia(`(max-width: ${stillBelow}px)`).matches;
+
+export default function DataGlobe({ onLogin, stillBelow }) {
   const globeRef = useRef(null);
   const loginRef = useRef(onLogin);
   loginRef.current = onLogin;
   // The globe moves on its own for longer than five seconds, so it keeps a pause control (WCAG 2.2.2),
   // as the old globe did; hover, focus, reduced motion and a hidden tab also pause it.
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(() => startsStill(stillBelow));
   useEffect(() => {
     const el = globeRef.current;
     if (!el) return undefined;

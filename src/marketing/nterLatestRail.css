@@ -38,9 +38,10 @@
   gap: 0.45rem;
   padding: 0.25rem 0.65rem;
   border-radius: 9999px;
-  background: var(--crit);
-  border: 1px solid var(--crit);
-  color: #b3121f;
+  /* F534 (DSN-20): red text on the solid --crit fill was 1.4:1; a light tint of it, and dark red text (8:1). */
+  background: color-mix(in srgb, var(--crit) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--crit) 40%, transparent);
+  color: #8f0f1a;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -379,3 +380,5 @@
   }
 }
 
+
+.theme-dark .nter-live-badge { color: #ffb4bd; background: color-mix(in srgb, var(--crit) 40%, var(--panel)); }
