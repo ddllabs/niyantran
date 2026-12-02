@@ -455,6 +455,17 @@ export default function TerminalShell({ onLogout }) {
   // that Back from the routers, onPop above included).
   useBackClose(phoneLayout && chatShown, () => panel.act({ type: 'dismiss-ai' }));
   useBackClose(phoneLayout && personaOpen, () => setPersonaOpen(false));
+  // F526: on phones the chat is a full-screen page, so leaving it for another page (Live TV or the credits page, which
+  // only hide it, or the file manager) closes it; otherwise it came back over the next workspace page (Files). Only the
+  // moment that page opens counts, so Ask AI from there still opens the chat. Desktop keeps its side panel open.
+  const pageCoversChat = pageOverWorkspace || Boolean(filesOpen);
+  const pageCoveredChat = useRef(pageCoversChat);
+  const { act: panelAct, aiOpen: panelAiOpen } = panel;
+  useEffect(() => {
+    const entered = pageCoversChat && !pageCoveredChat.current;
+    pageCoveredChat.current = pageCoversChat;
+    if (entered && phoneLayout && panelAiOpen) panelAct({ type: 'dismiss-ai' });
+  }, [pageCoversChat, phoneLayout, panelAiOpen, panelAct]);
 
   function doLogout() {
     clearWorkspace();
