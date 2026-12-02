@@ -120,3 +120,16 @@ describe('DSN-1 globe starts still on a phone', () => {
     expect(startsStill(850)).toBe(false);
   });
 });
+
+// Close-out CSS review: links inside running text (sign-up's Terms and Privacy, the policy pages) had an absolutely
+// positioned ::after reaching 14 px above and below. When "Terms of Service" wrapped, Privacy Policy's area covered
+// the first line of Terms, so a tap on "Terms of" opened the privacy policy. Inline links in sentences are excepted
+// from the 44 px target size (WCAG 2.5.8), so they keep their own text box and nothing overlaps.
+describe('links inside sentences', () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  it('have no enlarged touch area that can cover a neighbouring link', () => {
+    for (const sel of ['.mkt-signup-legal a::after', '.pp-sec p a::after', '.pp-sec li a::after', '.pp-note a::after']) {
+      expect(plain.includes(sel), sel).toBe(false);
+    }
+  });
+});

@@ -35,7 +35,7 @@
 .desk-v6 h1 span{color:var(--muted)}
 .desk-v6 .hero-copy>p{max-width:440px;font-size:12px;line-height:1.65;color:var(--muted)}
 .desk-v6 .hero-bottom{display:flex;align-items:center;gap:16px;margin-top:18px}
-.desk-v6 .primary{border-radius:7px;background:#012ea1;color:#fff;height:35px;padding:0 14px;font-size:11px;box-shadow:0 3px 7px #012ea126;transition:background .2s,transform .2s}
+.desk-v6 .primary{border-radius:7px;background:var(--brand-blue);color:#fff;height:35px;padding:0 14px;font-size:11px;box-shadow:0 3px 7px rgba(18, 61, 181, 0.15);transition:background .2s,transform .2s}
 .desk-v6 .primary:hover{background:#00247e;transform:translateY(-2px)}
 .desk-v6 .primary svg{width:15px}
 .desk-v6 .hero-meta{font-size:10px;color:var(--muted)}
@@ -80,7 +80,7 @@
 .desk-v6 .card-title-row{display:flex;align-items:flex-start;gap:6px}
 .desk-v6 .card-title-row h3{font-size:12px;font-weight:600;line-height:1.35;letter-spacing:-.15px;min-height:32px;flex:1}
 .desk-v6 .card-title-row svg{width:14px;height:14px;margin-top:2px;color:#8a99ac;transition:transform .25s}
-.desk-v6 .sector-card:hover .card-title-row svg{transform:translate(2px,-2px);color:#012ea1}
+.desk-v6 .sector-card:hover .card-title-row svg{transform:translate(2px,-2px);color:var(--brand-blue)}
 .desk-v6 .card-desc{font-size:8px;line-height:1.4;color:#8b96a4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .desk-v6 .card-bottom{border-top:1px solid #eff1f5;margin-top:11px;padding-top:9px;display:flex;justify-content:space-between;align-items:center;gap:4px}
 .desk-v6 .card-total{font-size:11px;font-weight:650;white-space:nowrap}
@@ -521,7 +521,7 @@
 .desk-v6[data-desk=national] .hero-photo img{object-fit:cover;object-position:100% 50%}
 .desk-v6[data-desk=national] .hero-photo:after{background:linear-gradient(90deg,#f8f5f0 0%,#f8f5f055 5%,transparent 15%,transparent 92%,#f8f5f0 100%),linear-gradient(180deg,#f8f5f0 0%,transparent 5%,transparent 84%,#f8f5f0 100%)}}
 /* Integration: source states may have longer labels than the static reference. */
-.desk-v6{min-width:0;width:100%;font-size:13px;background:var(--paper);color:var(--ink);--paper:#f8f5f0;--ink:#131313;--blue:#012ea1;--border:#e4ddd4;--ease:cubic-bezier(.2,.75,.25,1)}
+.desk-v6{min-width:0;width:100%;font-size:13px;background:var(--paper);color:var(--ink);--paper:#f8f5f0;--ink:#131313;--blue:var(--brand-blue);--border:#e4ddd4;--ease:cubic-bezier(.2,.75,.25,1)}
 .desk-v6 .v6-main{width:100%}
 .desk-v6 .card-total{white-space:nowrap}
 .desk-v6 .card-total small{margin-left:3px}
@@ -645,8 +645,8 @@
 /* Owner 2026-10-13: a picture card only selects its sector, and the chosen card is unmistakable. (A
    blue glow on the explorer was tried and removed the same day at the owner's request.) */
 .desk-v6 .sector-card{cursor:pointer;font:inherit;color:inherit}
-.desk-v6 .sector-card[aria-pressed=true]{border-color:var(--accent,#012ea1);box-shadow:0 0 0 2px var(--accent,#012ea1),0 10px 24px #2b466f1f}
-.desk-v6 .sector-card[aria-pressed=true] .card-number{background:var(--accent,#012ea1);color:#fff;text-shadow:none;padding:2px 7px;border-radius:999px;left:9px;top:8px}
+.desk-v6 .sector-card[aria-pressed=true]{border-color:var(--accent,var(--brand-blue));box-shadow:0 0 0 2px var(--accent,var(--brand-blue)),0 10px 24px #2b466f1f}
+.desk-v6 .sector-card[aria-pressed=true] .card-number{background:var(--accent,var(--brand-blue));color:#fff;text-shadow:none;padding:2px 7px;border-radius:999px;left:9px;top:8px}
 .desk-v6 .explorer{scroll-margin-top:16px}
 
 /* Shared sector discovery: both faces size the same grid cell, with no nested scrolling. */
@@ -740,7 +740,7 @@
 .desk-v6 .sector-modules .module-item.module-planned{cursor:default;border-style:dashed;border-color:var(--border)}
 .desk-v6 .sector-modules .module-item.module-planned:hover{background:transparent;box-shadow:none;transform:none;border-color:var(--border)}
 .desk-v6 .sector-modules .module-item.module-planned:hover .module-copy b{color:inherit}
-.desk-v6 .module-planned-tag{flex:none;align-self:center;font-size:11px;font-weight:600;line-height:1.4;color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 8px}
+.desk-v6 .module-planned-tag{flex:none;align-self:center;font-size:var(--fs-caption);font-weight:var(--fw-semibold);line-height:1.4;color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 8px}
 
 /* F535 (DSN-7): desk front pages on phones. Type from the shared scale, 44 px hit areas, text above the photo, and
    colours that read on the paper background. The doubled class lifts these over the older per-width cascades. */

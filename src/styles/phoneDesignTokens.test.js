@@ -41,6 +41,10 @@ describe('one brand blue', () => {
     expect(marketing).toMatch(/--nd-blue:\s*var\(--brand-blue\);/);
     expect(deskV6).toMatch(/--blue:var\(--brand-blue\)/);
   });
+  // Close-out CSS review: the desk front pages still drew their primary button in #012ea1 (raw, and a later --blue).
+  it('leaves no raw old marketing blue on the desk front pages', () => {
+    expect(deskV6).not.toMatch(/#012ea1/i);
+  });
 });
 
 describe('the shared button classes', () => {

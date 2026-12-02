@@ -5153,15 +5153,8 @@ html.mkt-doc #root {
   .mkt-prev-row { min-height: var(--btn-height); }
   .mkt-prev-search input { min-height: var(--btn-height); }
   .mkt-soc a { width: var(--btn-height); height: var(--btn-height); }
-  /* A link inside a sentence keeps its place in the text; its touch area reaches 44 px above and below. */
-  .pp-sec p a,
-  .pp-sec li a,
-  .pp-note a,
-  .mkt-signup-legal a { position: relative; }
-  .pp-sec p a::after,
-  .pp-sec li a::after,
-  .pp-note a::after,
-  .mkt-signup-legal a::after { content: ""; position: absolute; inset: -14px -4px; }
+  /* Links inside sentences keep their own text box: WCAG 2.5.8 excepts inline links from the 44 px target size, and an
+     enlarged area covered the neighbouring link when one wrapped (close-out review). */
   /* The globe's pause control keeps its 32 px look; the touch area is 44 px. */
   .data-globe-pause::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
 }

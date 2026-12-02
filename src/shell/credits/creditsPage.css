@@ -342,7 +342,7 @@
    share the row. Links and answer rows have a 44px hit area; side padding is the phone gutter. */
 .cp-menu-short { display: none; }
 @media (max-width: 768px) {
-  .cp-page { padding-left: var(--gutter-phone); padding-right: var(--gutter-phone); }
+  .cp-page { padding-left: var(--gutter-phone); padding-right: var(--gutter-phone); padding-bottom: 20px; } /* the terminal ends at the nav (close-out review) */
   .cp-menu-full { display: none; }
   .cp-menu-short { display: inline; }
   .cp-menu-list > li { flex: 1 1 auto; }

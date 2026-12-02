@@ -1150,6 +1150,14 @@
 }
 /* ===== end F500 T1 ===== */
 
+/* Close-out review (F527 (1) follow-up): a phone held sideways is wider than 600 px and now gets the phone layout, but
+   its page is only about 260 px tall and the pinned stage taller than that, so nothing under the video could be seen.
+   In landscape the stage scrolls away with the page, as it did there before; landscape layout itself is F516. */
+@media (max-width: 768px) and (orientation: landscape) {
+  .ltv-player-stage { position: static; }
+  .ltv-main { scroll-padding-top: 0; }
+}
+
 /* ===== F500 T2: phone selector row, now playing, player controls and contextual chips. Task T2 edits only between these two comments. ===== */
 /* Phone only (up to 768px; from 769px nothing here applies): the YouTube row under the video, the stream bar's Reload
    feed button and the Follow star are drawn in the markup at every width and shown only by the query below. The page's

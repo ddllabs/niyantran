@@ -571,6 +571,14 @@
   }
 }
 @media (max-width: 768px) {
+  /* Close-out CSS review: the module-tab row was 36 px with overflow hidden, so the 44 px tabs and toggle were clipped
+     and the active tab's underline vanished. The row is as tall as the buttons; the doubled class outranks the desk
+     rail layout's own rows (deskRail.css), whichever stylesheet loads last. */
+  .terminal,
+  .terminal.terminal.with-module-navigation.with-desk-rail {
+    grid-template-rows: auto var(--btn-height) minmax(0, 1fr);
+  }
+
   /* Integration: the desk rail toggle stayed 36 px beside the 44 px module tabs (F535's report). */
   .with-desk-rail > .desktabs > .desk-rail-toggle {
     height: var(--btn-height);
