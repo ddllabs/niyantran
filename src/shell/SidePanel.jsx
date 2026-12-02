@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 const AiPanel = lazy(() => import('../ai/AiPanel.jsx'));
 import LazyView from './LazyView.jsx';
 import PanelOverlay from './PanelOverlay.jsx';
@@ -252,9 +252,11 @@ export function closeSourceSheet(viewer) {
  * F521 (NAV-2): on a phone the open Desk or Record view is a full-screen sheet above the page, its header and its
  * bottom nav (mobileNav.css). Stacked under the desk, as at tablet widths, a record picked in an 88-row table opened
  * about 5,700 px down the page, out of sight. AI keeps its own phone layout; the collapsed bar stays under the desk.
+ * F525 (1): not while a page covers the workspace (`covered`: Live TV or the credits page hide it). The sheet would be
+ * hidden with the workspace but still hold the page inert with scrolling off.
  */
-export function sheetShown({ phone, hasRail, open, collapsed, active }) {
-  return Boolean(phone && hasRail && open && !collapsed && active && active !== 'ai');
+export function sheetShown({ phone, hasRail, open, collapsed, active, covered = false }) {
+  return Boolean(phone && hasRail && open && !collapsed && active && active !== 'ai' && !covered);
 }
 
 /**
@@ -285,7 +287,7 @@ export function holdSheet(sheet) {
   };
 }
 
-export default function SidePanel({ panel, hasRail, feed, selected, onSelect, lang, loading, vizFilter, tab, featureName, phoneBarSlot }) {
+export default function SidePanel({ panel, hasRail, feed, selected, onSelect, lang, loading, vizFilter, tab, featureName, phoneBarSlot, covered = false, onSheetChange }) {
   const { state, act, seed, consumeSeed, width, setWidth, expanded, userExpanded, setUserExpanded, setCitation, citation, citationExpanded } = panel;
   const [viewerSlot, setViewerSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
@@ -299,7 +301,14 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
   const hi = lang === 'hi';
   const asideRef = useRef(null);
   const phone = usePhoneLayout();
-  const sheet = sheetShown({ phone, hasRail, open: state.open, collapsed: state.collapsed, active: state.active });
+  const sheet = sheetShown({ phone, hasRail, open: state.open, collapsed: state.collapsed, active: state.active, covered });
+  // F525 (2): the shell marks the workspace while the sheet is open (it gives up its stacking context then), instead of
+  // a .workspace:has() rule that Chrome before 105 and Safari before 15.4 ignore. Before paint, so Close is never under
+  // the bars for a frame.
+  useLayoutEffect(() => {
+    onSheetChange?.(sheet);
+  }, [sheet, onSheetChange]);
+  useLayoutEffect(() => () => onSheetChange?.(false), [onSheetChange]);
   // F521: Android Back closes the phone sheet (F512); X, Escape and Back all collapse it, keeping the selection.
   useBackClose(sheet, () => act({ type: 'collapse' }));
   const toAi = useRef(false);
@@ -453,17 +462,20 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
           {/* The active tab's own actions (amendment 2): AI portals its toolbar here. */}
           <div className="side-panel-tab-actions" ref={setActionsSlot} hidden={state.active !== 'ai'} />
           <div className="side-panel-actions">
-            <button
-              type="button"
-              className={`side-panel-expand${expanded ? ' on' : ''}`}
-              onClick={() => setUserExpanded(!userExpanded)}
-              disabled={citationExpanded}
-              aria-pressed={expanded}
-              aria-label={expanded ? (hi ? 'पैनल सामान्य करें' : 'Restore the panel') : hi ? 'पैनल बड़ा करें' : 'Expand the panel'}
-              title={expanded ? (hi ? 'सामान्य करें' : 'Restore') : hi ? 'बड़ा करें' : 'Expand'}
-            >
-              <span aria-hidden="true">{expanded ? '⇲' : '⇱'}</span>
-            </button>
+            {/* F525 (3): the phone sheet already fills the screen, so it has nothing to expand into. */}
+            {sheet ? null : (
+              <button
+                type="button"
+                className={`side-panel-expand${expanded ? ' on' : ''}`}
+                onClick={() => setUserExpanded(!userExpanded)}
+                disabled={citationExpanded}
+                aria-pressed={expanded}
+                aria-label={expanded ? (hi ? 'पैनल सामान्य करें' : 'Restore the panel') : hi ? 'पैनल बड़ा करें' : 'Expand the panel'}
+                title={expanded ? (hi ? 'सामान्य करें' : 'Restore') : hi ? 'बड़ा करें' : 'Expand'}
+              >
+                <span aria-hidden="true">{expanded ? '⇲' : '⇱'}</span>
+              </button>
+            )}
             {hasRail ? (
               sheet ? (
                 <button type="button" className="side-panel-collapse" onClick={() => act({ type: 'collapse' })} aria-label={hi ? 'बंद करें' : 'Close'} title={hi ? 'बंद करें' : 'Close'}>

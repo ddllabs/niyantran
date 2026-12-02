@@ -182,12 +182,15 @@ export default function PersonaChooser({ onDone, onCancel }) {
           </button>
         ) : null}
         {/* Step progress pills */}
+        {/* DSN-25: on phones a step other than the current one shows its number only (onboarding.css), so the three
+            steps fit one line beside Close at 360 px; the current step is marked for screen readers too. */}
         <div className="persona-step-indicator" role="navigation" aria-label="Onboarding Steps">
-          <span className={`step-badge ${step >= 1 ? 'active' : ''}`}>1. Persona</span>
-          <span className="step-arrow">→</span>
-          <span className={`step-badge ${step >= 2 ? 'active' : ''}`}>2. Jurisdiction</span>
-          <span className="step-arrow">→</span>
-          <span className={`step-badge ${step >= 3 ? 'active' : ''}`}>3. Practice Area</span>
+          {['Persona', 'Jurisdiction', 'Practice Area'].map((name, i) => [
+            i ? <span key={`arrow-${i}`} className="step-arrow">→</span> : null,
+            <span key={name} className={`step-badge ${step >= i + 1 ? 'active' : ''}${step === i + 1 ? ' current' : ''}`} aria-current={step === i + 1 ? 'step' : undefined}>
+              <span className="step-num">{i + 1}.</span><span className="step-name"> {name}</span>
+            </span>,
+          ])}
         </div>
 
         <p className="persona-kicker">Saved to your account · change it any time from your profile</p>

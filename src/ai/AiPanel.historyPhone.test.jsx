@@ -59,6 +59,20 @@ describe('NAV-8: the phone chat history', () => {
     expect(h.research.actions.deleteChat).not.toHaveBeenCalled();
   });
 
+  // DSN-5: the list and its scrim are portalled to body; a page change that hides the chat (F526) left them on screen.
+  it('closes, with the More menu, when the panel hides, and stays closed when it is shown again', () => {
+    const renderHidden = () => { h.i = 0; return nodes(AiPanel({ lang: 'en', embedded: true, actionsSlot: {}, phoneBarSlot: {}, onClose() {}, open: false })); };
+    openHistory();
+    render().find((n) => n.type === 'button' && n.props['aria-label'] === 'More').props.onClick();
+    expect(history(render())).toBeDefined();
+    // The harness has no re-render on a state set during render, so the hidden panel is rendered twice, as React would.
+    renderHidden();
+    const hidden = renderHidden();
+    expect(history(hidden)).toBeUndefined();
+    expect(hidden.find((n) => n.props?.role === 'menu')).toBeUndefined();
+    expect(history(render())).toBeUndefined();
+  });
+
   it('on a desktop the list is unchanged: no Close button in its head', () => {
     h.phone = false;
     render().find((n) => n.type === 'button' && n.props['aria-label'] === 'Chat history').props.onClick();
