@@ -24,7 +24,7 @@
 .ltv-paste-submit { white-space: nowrap; }
 .ltv-paste-error { flex: 1 0 100%; margin: 0; font-size: 12px; color: var(--ltv-bad); }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .ltv-paste { flex: 1 0 100%; }
   .ltv-paste .ltv-paste-toggle { display: inline-flex; align-items: center; min-height: 44px; }
   .ltv-paste-body { display: none; flex: 1 0 100%; }

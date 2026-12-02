@@ -39,7 +39,7 @@ const rule = (scope, selector) => {
 };
 const px = (decls, prop) => Number(decls.match(new RegExp(`(?:^|[;\\s])${prop}:\\s*(\\d+(?:\\.\\d+)?)px`))?.[1]);
 
-const phoneMedia = medias(code).find((m) => m.query === '(max-width: 600px)');
+const phoneMedia = medias(code).find((m) => m.query === '(max-width: 768px)');
 const phone = phoneMedia?.body ?? '';
 
 describe('F500 T4 the stylesheet block', () => {
@@ -48,11 +48,11 @@ describe('F500 T4 the stylesheet block', () => {
     expect(css).toContain(END);
     expect(block.length).toBeGreaterThan(START.length + 500);
   });
-  it('applies to phones only: every rule sits inside a media query of 600px or less', () => {
+  it('applies to phones only: every rule sits inside a media query of 768px or less', () => {
     const outside = medias(code).reduce((rest, m) => rest.replace(`@media ${m.query} {${m.body}}`, ''), code).trim();
     expect(outside).toBe('');
-    for (const m of medias(code)) expect(m.query).toMatch(/^\(max-width: (600|359)px\)$/);
-    expect(phoneMedia, 'the 600px block').toBeDefined();
+    for (const m of medias(code)) expect(m.query).toMatch(/^\(max-width: (768|359)px\)$/);
+    expect(phoneMedia, 'the 768px block').toBeDefined();
   });
   it('gives every button of the panel, the tabs and the tap-sized links a 44px tap area', () => {
     expect(px(rule(phone, '.fc-panel .fc-btn'), 'min-height')).toBeGreaterThanOrEqual(44);

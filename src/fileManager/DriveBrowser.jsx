@@ -36,7 +36,6 @@ import {
   Search,
   Building2,
   Filter,
-  Upload,
   FolderInput,
 } from 'lucide-react';
 import {
@@ -141,7 +140,6 @@ export default function DriveBrowser({
   const lastOpenAt = useRef(0);
 
   const effectiveViewMode = phone ? 'grid' : viewMode;
-  const hasSelection = selectedFolderIds.length + selectedFileIds.length > 0;
 
   const totalItemsCount = folders.length + files.length;
   const isAllSelected =
@@ -1102,18 +1100,6 @@ export default function DriveBrowser({
           );
         })}
       </div>
-
-      {onUploadClick && phone && !hasSelection && (
-        <button
-          type="button"
-          className="fm-mob-fab"
-          onClick={onUploadClick}
-          aria-label="Upload files"
-          title="Upload new files"
-        >
-          <Upload size={22} />
-        </button>
-      )}
     </div>
   );
 }

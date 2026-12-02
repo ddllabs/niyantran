@@ -239,7 +239,7 @@ export default function PlanBilling({ ent, user, initialPlan = null, credits: su
 
         <p className="plan-up-note">
           Prices in Indian rupees; no GST is charged. Plans cover one month; top-up credits are valid for 12 months. See the{' '}
-          <a href="/refunds">Refund &amp; Cancellation Policy</a>.
+          <a href="/refunds" target="_blank" rel="noopener">Refund &amp; Cancellation Policy</a>.
         </p>
       </section>
     </div>

@@ -164,3 +164,20 @@
 .theme-dark .cu-feature-dictation { color: #5eead4; }
 .theme-dark .cu-feature-factcheck { color: #fbbf24; }
 .theme-dark .cu-feature-free { color: #5eead4; }
+
+/* F536 (DSN-15): the credits controls on phones. Hit areas 44px (--btn-height), text 11px or more (--fs-*). The chart
+   is drawn at its measured width (UsageChart), so its tick labels are real pixels and can take the caption size. */
+@media (max-width: 768px) {
+  .cu-tick { font-size: var(--fs-caption); }
+  .cu-mark { width: 20px; height: 20px; font-size: var(--fs-caption); }
+  .cu-table thead th { font-size: var(--fs-caption); }
+  .cu-btn { min-height: var(--btn-height); font-size: var(--fs-meta); }
+  .cu-seg-ctl { padding: 2px; }
+  .cu-seg-ctl button, .cu-seg-small button { min-height: var(--btn-height); padding: 0 var(--btn-pad-x); font-size: var(--fs-meta); }
+  .cu-select select { height: var(--btn-height); font-size: var(--fs-body); }
+  .cu-switch { min-height: var(--btn-height); font-size: var(--fs-meta); }
+  .cu-disclose { display: inline-flex; align-items: center; min-height: var(--btn-height); margin-top: 0; font-size: var(--fs-meta); }
+  .cu-leg-row { min-height: var(--btn-height); }
+  .cu-expand { width: var(--btn-height); height: var(--btn-height); margin-right: 0; font-size: var(--fs-meta); }
+  .cu-chat-open { box-sizing: border-box; display: flex; align-items: center; min-height: var(--btn-height); }
+}

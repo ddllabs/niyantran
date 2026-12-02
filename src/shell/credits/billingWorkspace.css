@@ -182,3 +182,12 @@
 .billing-renewal-grace, .billing-renewal-due-soon { background: var(--warn-bg); }
 .billing-renewal-notice button { min-height: 44px; }
 .billing-renewal-notice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* F536 (DSN-15, LNK-12): billing on phones. 44px hit areas and 11px text; the table keeps its own sideways scroll. */
+@media (max-width: 768px) {
+  .billing-text-button { display: inline-flex; align-items: center; min-height: var(--btn-height); padding: 0 8px; font-size: var(--fs-meta); }
+  .billing-secondary, .billing-modern .plan-up-pay { min-height: var(--btn-height); }
+  .billing-transaction-details summary, .billing-disclosure summary, .billing-credit-sources summary, .plan-context-details summary { display: flex; align-items: center; min-width: var(--btn-height); min-height: var(--btn-height); }
+  .billing-transaction-details dd, .billing-table small, .billing-modern .plan-up-plan em, .plan-context-tag { font-size: var(--fs-caption); }
+  .billing-policy-note a { display: inline-flex; align-items: center; min-height: var(--btn-height); }
+}

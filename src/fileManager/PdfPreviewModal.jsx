@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { getDownloadUrl, formatBytes } from './fileManagerService.js';
+import { phoneNow, useBackClose } from '../shell/backStack.js';
 import { resolvePreviewKind } from '../types/fileManager.ts';
 
 /**
@@ -105,6 +106,9 @@ export default function PdfPreviewModal({
       isMounted = false;
     };
   }, [isOpen, file, previewKind]);
+
+  // LNK-6 (F536): on a phone Back closes the preview instead of leaving the page (docs/design.md, the Back stack).
+  useBackClose(Boolean(isOpen && file) && phoneNow(), onClose);
 
   if (!isOpen || !file) return null;
 

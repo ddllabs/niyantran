@@ -29,7 +29,7 @@ import { useHlsPlayer, useHlsAutoRetry } from './liveTv/useHlsPlayer.js';
 import { HlsControls, RELOAD_ARM_MS, RELOAD_ARMED_TEXT, fullscreenKind, toggleFullscreen as toggleElementFullscreen } from './liveTv/HlsControls.jsx';
 import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { StopFactCheckDialog, useStopFactCheckGuard } from './liveTv/StopFactCheckGuard.jsx';
-import { phoneNow } from './backStack.js';
+import { phoneNow, PHONE_QUERY } from './backStack.js';
 import { remainingSecondsOf } from './liveTv/position.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
 import './liveTv.css';
@@ -58,7 +58,6 @@ const GUARDED_STATUS = new Set(['sharing', 'starting', 'running']);
 
 // F500 T2: the width at which the page is a phone (liveTv.css uses the same query). Two choices are made in script
 // from it: where the paste field lives, and which lower tab opens first. Everything else is CSS.
-const PHONE_QUERY = '(max-width: 600px)';
 function usePhone() {
   const read = () => {
     try { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches === true; } catch { return false; }
@@ -165,7 +164,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   // F500 T2: the stage's height (video plus, for a YouTube player, its slim row) is written on the page as
   // --ltv-stage-h, for the rules that must start below it. A ResizeObserver keeps it current (written once where
-  // there is none). Only the phone rules read it, so it is measured on phones only (fix round A): from 601px nothing
+  // there is none). Only the phone rules read it, so it is measured on phones only (fix round A): from 769px nothing
   // is observed and the value is removed.
   useEffect(() => {
     const pageEl = stageEl?.closest?.('.ltv-page');
@@ -965,7 +964,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
           {showIframe ? (
             // F500 T2, phones: a YouTube player draws its own bar along its bottom and its icons along its top, so
             // nothing of ours goes over it: Unmute, Reload feed, Fullscreen and the fact-check status sit in a slim row
-            // under the video (hidden from 601px, where the page's own buttons under the video do the same).
+            // under the video (hidden from 769px, where the page's own buttons under the video do the same).
             <div className="ltv-ytbar" role="group" aria-label="Player controls">
               <button type="button" className={`ltv-ytbar-btn ltv-ytbar-mute${isMuted ? ' is-muted' : ''}`} title={isMuted ? 'Unmute Player' : 'Mute Player'} onClick={() => applyMute(!isMuted)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">

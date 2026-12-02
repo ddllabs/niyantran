@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchInvoiceHtml } from '../../lib/billing.js';
+import { phoneNow, useBackClose } from '../backStack.js';
 
 export default function InvoicePreview({ invoiceId,onClose }) {
   const dialogRef=useRef(null);
@@ -22,6 +23,8 @@ export default function InvoicePreview({ invoiceId,onClose }) {
     fetchInvoiceHtml(invoiceId).then(value=>{if(live)setHtml(value);}).catch(()=>{if(live)setError('Invoice could not be loaded. Close and try again.');});
     return()=>{live=false;};
   },[invoiceId]);
+  // LNK-6 (F536): on a phone Back closes the preview instead of leaving the page (docs/design.md, the Back stack).
+  useBackClose(phoneNow(),onClose);
   return <dialog ref={dialogRef} className="billing-invoice-dialog" aria-label="Invoice preview"
     onPointerDown={event=>{pressedOutside.current=event.button === 0 && outside(event);}}
     onPointerCancel={()=>{pressedOutside.current=false;}}

@@ -1,5 +1,5 @@
 // F500 fix round A: on phones the Follow star is drawn at the top right of the now-playing row, before the chips that
-// wrap under the title, so it comes first in the keyboard order too. From 601px the row is exactly as it was: Follow
+// wrap under the title, so it comes first in the keyboard order too. From 769px the row is exactly as it was: Follow
 // after Return to Live Feed (a recording). renderNowPlaying is a plain function, so it is called directly.
 import { describe, expect, it } from 'vitest';
 import { renderNowPlaying } from './NowPlaying.jsx';
@@ -33,7 +33,7 @@ describe('Follow in the keyboard order', () => {
     expect(names[0]).toBe('Add to My list');
     expect(names).toContain('Return to Live Broadcast stream');
   });
-  it('stays after Return to Live Feed from 601px, as before', () => {
+  it('stays after Return to Live Feed from 769px, as before', () => {
     const names = order(controls(renderNowPlaying(props({ phone: false }))));
     expect(names.indexOf('Return to Live Broadcast stream')).toBe(0);
     expect(names.indexOf('Add to My list')).toBe(1);

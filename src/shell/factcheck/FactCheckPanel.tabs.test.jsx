@@ -391,7 +391,7 @@ describe('F417 the claim card', () => {
 
 describe('F417 the stylesheet', () => {
   const css = readFileSync(new URL('./factCheck.css', import.meta.url), 'utf8');
-  const phone = css.slice(css.indexOf('@media (max-width: 600px) {'));
+  const phone = css.slice(css.indexOf('@media (max-width: 768px) {'));
   it('has no transcript-strip rules left', () => {
     expect(css).not.toMatch(/fc-tstrip/);
   });

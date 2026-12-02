@@ -9,7 +9,7 @@ const TAB_IDS = new Set(TABS.map((t) => t.id));
 
 // F500 T2: `playerKind` is what the stage shows: 'iframe' (a YouTube player), 'hls' (the stream with its own bar) or
 // 'card' (no video). On phones the page's Pause, Mute, Fullscreen and Reload Feed buttons are replaced by the YouTube
-// row under the video or by the stream bar; they stay in the markup (CSS hides them under 601px, class
+// row under the video or by the stream bar; they stay in the markup (CSS hides them up to 768px, class
 // ltv-act--replaced) so the desktop row is exactly what it was.
 const STAR = (
   <svg className="ltv-follow-star" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
