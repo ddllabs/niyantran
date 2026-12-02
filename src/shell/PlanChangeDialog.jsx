@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { PUBLIC_PLANS, purchaseKind } from '../lib/publicPlans.js';
 import PlanChoices from './PlanChoices.jsx';
+import { phoneNow, useBackClose } from './backStack.js';
 
 export default function PlanChangeDialog({ ent, onClose, onReview }) {
   const dialogRef = useRef(null);
@@ -11,6 +12,10 @@ export default function PlanChangeDialog({ ent, onClose, onReview }) {
   const choice = PUBLIC_PLANS.find(p => p.id === selected);
   const kind = choice?.id === 'free' && current.id !== 'free' ? 'downgrade' : choice ? purchaseKind(ent, choice.id) : null;
   const end = active && ent.periodEnd ? new Date(ent.periodEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+
+  // LNK-5: on phones the picker holds a history entry (backStack.js), so Android Back closes it and leaves the page under
+  // it where it was; it used to take the page back a step and leave the picker open.
+  useBackClose(phoneNow(), onClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;

@@ -6,6 +6,7 @@
  * toggle, or picking a desk. The shell also closes it on any change of page.
  */
 import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { Icon, TAB_ICON } from './Icons.jsx';
 import { phoneNow, useBackClose } from './backStack.js';
 import './deskRail.css';
@@ -47,12 +48,29 @@ export function RailList({ tab, lang, tabs, lockedIds, onPick }) {
   );
 }
 
-/** F479: phones have no top-bar LIVE TV button, so the drawer carries it after the desks (CSS-hidden above 768 px). */
+/**
+ * F479: phones have no top-bar LIVE TV button, so the drawer carries it after the desks (CSS-hidden above 768 px).
+ * DSN-13: its dot sits in the same 44 px tile as a desk's icon, so its name lines up with the desks' names.
+ */
 export function RailLiveTv({ lang, open = false, onPick, onWarm }) {
   return (
     <button type="button" className="desk-rail-livetv" aria-current={open ? 'page' : undefined} onClick={() => onPick()} onPointerDown={onWarm} onFocus={onWarm}>
-      <span className="live-dot" aria-hidden="true" />
+      <span className="desk-rail-icon" aria-hidden="true"><span className="live-dot" /></span>
       <span className="desk-rail-name">{lang === 'hi' ? 'लाइव टीवी' : 'Live TV'}</span>
+    </button>
+  );
+}
+
+/**
+ * DSN-13: the phone drawer lies over the header's menu button, so it has its own Close at the top, a 44 px row on the
+ * desks' grid (CSS-hidden above 768 px, where the rail is a column with its own toggle).
+ */
+export function RailClose({ lang, onClose }) {
+  const label = lang === 'hi' ? 'मेनू बंद करें' : 'Close menu';
+  return (
+    <button type="button" className="desk-rail-close" aria-label={label} onClick={() => onClose()}>
+      <span className="desk-rail-icon" aria-hidden="true"><X size={20} /></span>
+      <span className="desk-rail-name" aria-hidden="true">{lang === 'hi' ? 'बंद करें' : 'Close'}</span>
     </button>
   );
 }
@@ -107,6 +125,7 @@ export default function DeskRail({ tab, lang, tabs, lockedIds, onDesk, open = fa
   return (
     <>
       <nav ref={nav} className={`desk-rail${open ? ' open' : ''}`} id="desk-rail" aria-label={hi ? 'डेस्क' : 'Desks'}>
+        {open ? <RailClose lang={lang} onClose={() => { onOpenChange(false); opener.current?.focus?.({ preventScroll: true }); }} /> : null}
         <RailList tab={tab} lang={lang} tabs={tabs} lockedIds={lockedIds} onPick={(id) => { onOpenChange(false); onDesk(id); }} />
         {onLiveTv ? <RailLiveTv lang={lang} open={liveTvOpen} onWarm={onWarmLiveTv} onPick={() => { onOpenChange(false); onLiveTv(); }} /> : null}
       </nav>

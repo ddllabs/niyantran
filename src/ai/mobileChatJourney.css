@@ -811,3 +811,42 @@
     padding: 6px 8px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   DSN-11 (F533): the phone chat's question chips, message box and History delete. The chips were 32 px and one long
+   row cut at the screen edge; they wrap now, each a chip of the shared button set (36 px, a 44 px hit area), their text
+   wrapping inside. The message box is 44 px. Delete's x was #9ca3af (2.54:1); it is the app's muted text colour.
+   -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest {
+    flex-wrap: wrap;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest button {
+    position: relative;
+    max-width: 100%;
+    min-height: var(--chip-height);
+    padding: 6px 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    font-size: var(--fs-meta);
+    line-height: var(--lh-meta);
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest button::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-composer textarea {
+    min-height: var(--btn-height);
+  }
+}
+
+.ai-v2-history-portal .ai-v2-history-del:not(:hover) {
+  color: var(--muted);
+}

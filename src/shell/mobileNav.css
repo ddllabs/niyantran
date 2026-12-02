@@ -350,20 +350,23 @@
 }
 
 @media (max-width: 768px) {
+  /* DSN-13 (F533): one grid with the desks. The dot sits in the desks' 44 px icon tile (DeskRail.jsx) and the row has
+     no padding of its own, so the tile and the name start where a desk's do; the line above it runs straight. */
   .desk-rail .desk-rail-livetv {
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
     min-height: 44px;
-    margin-top: 10px;
-    padding: 0 12px;
+    height: auto;
+    margin-top: 8px;
+    padding: 8px 0 0;
     border-top: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 0;
   }
 
   .desk-rail .desk-rail-livetv .live-dot {
-    margin: 0 15px 0 3px;
+    margin: 0;
   }
 }
 
@@ -538,4 +541,35 @@
 
 /* ==== F533: begin ==== */
 /* Shell phone rules (docs/plans/2026-12-02-mobile-closeout.md). */
+@media (max-width: 768px) {
+  /* F525 (2): the shell marks the workspace while the record sheet is open (SidePanel reports it), so the sheet leaves
+     the workspace's stacking context without :has() (Chrome before 105, Safari before 15.4). The :has() rule above
+     stays; it does the same where it is supported. */
+  .workspace.has-record-sheet {
+    z-index: auto;
+  }
+
+  /* F527 (3): the collapsed record panel's tab bar sat behind the bottom nav: the terminal's bottom padding does not
+     shorten its grid (content-box, overflow hidden), so the workspace ran under the nav. With the bar shown, the
+     workspace ends at the nav's top edge; the bar's tabs are 44 px targets. */
+  .workspace.panel-collapsed {
+    padding-bottom: var(--nter-mob-nav-h);
+    box-sizing: border-box;
+  }
+
+  .side-panel.is-collapsed .side-panel-handle {
+    padding: 0 8px;
+  }
+
+  .side-panel.is-collapsed .side-panel-handle button {
+    min-height: var(--btn-height);
+    font-size: var(--fs-caption);
+  }
+
+  /* DSN-8, F527 (4), LNK-18: one close control on the phone sheet, the tab bar's X (44 px). The record's own 30 px
+     Close (record panels, the brief loader and the detail view) is hidden there; Back and Escape still close. */
+  .side-panel.is-sheet :is(.rp-close, .rd-close) {
+    display: none;
+  }
+}
 /* ==== F533: end ==== */

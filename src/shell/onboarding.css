@@ -66,6 +66,37 @@
   .persona-wizard-actions > button {
     min-height: 44px;
   }
+  /* DSN-25 (F533): the steps wrapped to two lines at 390 px and the cards were 117 px with about 40% empty. A step
+     other than the current one shows its number only, so the three fit one line beside Close; the cards are as tall as
+     their text (a persona's list still opens when it is picked). The card's padding is the phone gutter. Scoped to the
+     chooser, so these outrank the base rules below and their copies in index.css, which loads later. */
+  .persona-chooser .persona-chooser-card {
+    padding: var(--gutter-phone);
+  }
+  .persona-chooser .persona-step-indicator {
+    gap: 6px;
+    font-size: var(--fs-meta);
+  }
+  .persona-chooser .step-badge:not(.current) .step-name {
+    display: none;
+  }
+  .persona-chooser .step-badge {
+    padding: 4px 10px;
+  }
+  .persona-chooser .persona-card {
+    min-height: 0;
+    gap: 4px;
+    padding: 12px 14px;
+  }
+  .persona-chooser .persona-card strong {
+    font-size: var(--fs-body);
+  }
+  .persona-chooser .persona-blurb {
+    font-size: var(--fs-meta);
+  }
+  .persona-chooser .persona-gets {
+    font-size: var(--fs-caption);
+  }
 }
 .persona-chooser-card {
   width: min(980px, 100%);

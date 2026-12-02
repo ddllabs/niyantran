@@ -188,7 +188,8 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
       <div className="catalogue-modes" role="group" aria-label="Search mode">
         <button type="button" aria-pressed={mode === 'catalogue'} onClick={() => setMode('catalogue')}>Modules</button>
         <button type="button" aria-pressed={mode === 'records'} onClick={() => setMode('records')}>Records</button>
-        <button type="button" className="catalogue-close" aria-label="Close search" onClick={() => setOpen(false)}>Esc</button>
+        {/* DSN-26: a touch screen has no Esc key, so there the button reads Close (deskCatalogueSearch.css picks the word). */}
+        <button type="button" className="catalogue-close" aria-label="Close search" onClick={() => setOpen(false)}><span className="catalogue-close-key" aria-hidden="true">Esc</span><span className="catalogue-close-word" aria-hidden="true">Close</span></button>
       </div>
       {mode === 'catalogue' ? <>
         <div className="catalogue-field"><Search size={18} aria-hidden="true" /><input ref={input} type="search" value={query} role="combobox" aria-label="Search all desks and modules" aria-autocomplete="list" aria-expanded="true" aria-controls={listId} aria-activedescendant={results[active] ? `${listId}-${active}` : undefined} placeholder="Search cricket, music, markets, bills…" autoComplete="off" onChange={event => { setQuery(event.target.value); setSelected(0); }} onKeyDown={keydown} />

@@ -7813,6 +7813,43 @@ a.ai-web-entry:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* ==== F533: begin ==== */
 /* Shell and chat phone rules (docs/plans/2026-12-02-mobile-closeout.md). */
+@media (max-width: 768px) {
+  /* DSN-8, F527 (4): the record sheet's small type. The AI brief's byline was 8.33 px (a <small> in a 10 px label) and
+     the section labels 10 to 10.5 px; all are the caption size now. "Why it matters" and "Watch for" read in the app's
+     text colours (the label was #77818c, under 4.5:1 on the brief's tint, and the text a constant grey). */
+  .side-panel.is-sheet :is(.rd-sec-label, .rd-sec-label small, .rd-prov-k, .rdf-key, .rd-ai-sub span, .row-detail-meta .tag,
+    .rp-tile-l, .rp-viz-head, .rp-card-hd) {
+    font-size: var(--fs-caption);
+  }
+
+  .side-panel.is-sheet .rd-ai .rd-sec-label {
+    color: var(--accent);
+  }
+
+  .side-panel.is-sheet .rp-brief .rd-sec-label small {
+    color: var(--muted);
+  }
+
+  .side-panel.is-sheet .rd-ai-sub {
+    color: var(--text);
+  }
+
+  .side-panel.is-sheet .rd-ai-sub span {
+    color: var(--muted);
+  }
+
+  /* LNK-18: a record's source links were 16 px tall; each is a 44 px target, and the row keeps its spacing between
+     them without stacking the targets on top of one another. */
+  .side-panel.is-sheet .rp-links {
+    gap: 0 14px;
+  }
+
+  .side-panel.is-sheet .rp-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--btn-height);
+  }
+}
 /* ==== F533: end ==== */
 
 /* ==== F535: begin ==== */
