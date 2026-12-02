@@ -29,6 +29,7 @@ import MessageRow from './MessageRow.jsx';
 import SuggestionPills from './SuggestionPills.jsx';
 import WorkSurface from './WorkSurface.jsx';
 import usePhoneLayout from './usePhoneLayout.js';
+import { useBackClose } from '../shell/backStack.js';
 import useCoarsePointer from './useCoarsePointer.js';
 import { composerEnterSends } from './composerKeys.js';
 import { PORTAL_ATTR } from './outsidePress.js';
@@ -911,6 +912,12 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   useLayoutEffect(() => {
     reportRef.current?.(citationOpen, closeCitationAndChat(() => closeViewerRef.current(), () => onCloseRef.current?.()));
   }, [citationOpen]);
+
+  // F512: on phones Android Back closes the topmost of the model sheet, the chat history and an open citation
+  // (shell/backStack.js); on a desktop nothing is pushed.
+  useBackClose(phone && citationOpen, () => closeViewerRef.current());
+  useBackClose(phone && historyOpen, () => setHistoryOpen(false));
+  useBackClose(phone && modelOpen, () => setModelOpen(false));
 
   // The research controls row (chat-attach-fixes): what it says, and whether Reload is offered.
   const connectionLost = stream?.status === 'unknown';

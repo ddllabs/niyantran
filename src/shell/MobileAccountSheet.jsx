@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useBackClose } from './backStack.js';
 
 /** What stays live while the sheet is open: the sheet, its scrim, and the bottom nav drawn above the scrim (F511). */
 export const SHEET_KEEP = '.mob-account-sheet, .mob-account-scrim, .mobile-bottom-nav';
@@ -71,6 +72,9 @@ export default function MobileAccountSheet({
   const sheetRef = useRef(null);
 
   useEffect(() => holdSheetFocus(sheetRef.current, { returnTo: () => returnFocusRef?.current }), [returnFocusRef]);
+
+  // F512: the sheet is rendered on phones only (TerminalShell), so it always holds a history entry: Android Back closes it.
+  useBackClose(true, () => onClose?.());
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };

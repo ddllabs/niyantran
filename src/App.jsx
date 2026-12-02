@@ -8,6 +8,7 @@ import { applyPersonaForUser, readPersonaId } from './lib/personas.js';
 import { publishVerifiedSessionUser, sessionUser, subscribeLocalIdentity, userTypeOf } from './lib/userStore.js';
 import { loadTerminal, reloadForStaleChunk } from './lib/loadTerminal.js';
 import ChunkBoundary from './shell/ChunkBoundary.jsx';
+import { pageBackStack } from './shell/backStack.js';
 import './shell/onboarding.css';
 
 // F145: the terminal, admin and persona chooser load on demand, so a signed-out visitor does not
@@ -87,6 +88,10 @@ function isBootingSession() {
 }
 
 // The shared Live TV address /live-tv opens the page at its hash route.
+// F512: the Back stack (phone sheets and overlays) listens for popstate before any router or the page-view counter adds
+// its listener, so a Back that only closes an overlay never reaches them (listeners on window run in the order added).
+pageBackStack();
+
 if (typeof history !== 'undefined' && typeof location !== 'undefined' && history.replaceState && pathKey() === '/live-tv') {
   history.replaceState(null, '', `/${location.search || ''}#/livetv`);
 }

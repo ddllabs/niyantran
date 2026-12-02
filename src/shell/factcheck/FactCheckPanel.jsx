@@ -4,6 +4,7 @@
 // Styles: factCheck.css is pulled in by liveTv.css (@import), because a lazy chunk may not carry a
 // stylesheet of its own (scripts/check-bundle.mjs) and terminalStyles.js is generated.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackClose } from '../backStack.js';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
   BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, MIC_ENDED_TEXT, MIC_FIXED_TEXT, MIC_LABEL_TEXT, MIC_NOT_SHAREABLE_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NEEDS_COMPUTER_EXTERNAL_TEXT, NOT_AVAILABLE_HERE_TEXT, NOT_OFFERED_HERE_TEXT, NO_SPEECH_TEXT, NO_SOUND_TEXT, NO_SOUND_YET_TEXT, MIC_GUIDANCE_TEXT, IOS_UNMUTE_TEXT, notHeardText, AUDIO_ENDED_TEXT, STREAM_ENDED_TEXT, STREAM_WAITING_TEXT, micSettingsText, microphoneErrorMessage, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
@@ -247,6 +248,8 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
   // if focus was lost with the sheet, it returns to the start button. The element tree is the same either way: only the
   // root's class and dialog attributes differ (the panel's useId order depends on the tree).
   const sheet = useSheet();
+  // F512: on a phone, Android Back closes the sheet as Cancel does.
+  useBackClose(sheet, onCancel);
   const box = useRef(null);
   // What had focus when the screen opened (read on the first render, before any effect moves focus): the start button,
   // or "Re-analyze this block". Focus goes back to it on close while it is still in the page, else to the start button.
