@@ -19,7 +19,9 @@ import { goAccount } from './accountRoute.js';
  * focus in the chat box, and Escape typed there keeps it there (F193 review). Returns the cleanup.
  */
 export function watchPopover({ doc, root, onClose, focusPill }) {
-  const inside = (node) => Boolean(node && ((root && root.contains(node)) || node.closest?.('.mobile-bottom-nav, .cp-profile-wrap, .profile-pop')));
+  // F528: on phones the same open state shows the Account sheet (MobileAccountSheet.jsx), outside `root`; a press in it
+  // closed the sheet before its button could take the click, so none of its actions ran.
+  const inside = (node) => Boolean(node && ((root && root.contains(node)) || node.closest?.('.mobile-bottom-nav, .mob-account-sheet, .cp-profile-wrap, .profile-pop')));
   const onDown = (e) => { if (!inside(e.target)) onClose(); };
   const onKey = (e) => {
     if (e.key !== 'Escape') return;

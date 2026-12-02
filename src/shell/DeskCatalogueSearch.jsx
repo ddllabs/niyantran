@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUpRight, LockKeyhole, Search } from 'lucide-react';
 import { searchDeskCatalogue } from '../desks/landing/deskCatalogue.js';
 import { ModuleDetail } from '../desks/landing/DeskLandingFrame.jsx';
@@ -94,6 +95,15 @@ export function CatalogueModuleCoverage({ entry, restricted, summary, titleId, o
   </div>;
 }
 
+/**
+ * F530 (LNK-1): where the module-details dialog is drawn. The search sits in the desktop top bar, which phones hide
+ * (display: none); a modal dialog inside it was open but 0 by 0, so it blocked every tap and showed nothing. It is drawn
+ * in the terminal root instead, which keeps the theme class, or in the body when there is no terminal root.
+ */
+export function coverageHost(trigger, doc = typeof document !== 'undefined' ? document : null) {
+  return trigger?.closest?.('.terminal') || doc?.body || null;
+}
+
 export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedIds = EMPTY, identity, lang = 'en', onOpen, searchRecords }) {
   const [open, setOpen] = useState(false), [mode, setMode] = useState('catalogue');
   const [query, setQuery] = useState(''), [selected, setSelected] = useState(0);
@@ -108,6 +118,8 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
   const hi = lang === 'hi';
   // F512: on phones the search (opened from the account sheet) holds a history entry; Android Back closes it.
   useBackClose(open && phoneNow(), () => setOpen(false));
+  // F530: the module-details dialog opened from a result holds its own entry; Back closes it (F524's V6Dialog gap here).
+  useBackClose(Boolean(detail) && phoneNow(), () => setDetail(null));
 
   useEffect(() => {
     setOpen(false); setDetail(null); setQuery(''); setCoverage(null);
@@ -159,6 +171,10 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
     }
     if (event.key === 'Enter' && results[active]) { event.preventDefault(); choose(results[active]); }
   };
+  const coverageView = detail ? <div className="desk-v6 catalogue-coverage"><V6Dialog titleId={`${id}-coverage`} onClose={() => setDetail(null)}>
+      <CatalogueModuleCoverage entry={detail} restricted={restricted} summary={coverage?.id === detail.id ? coverage.summary : undefined} titleId={`${id}-coverage`} onOpen={openDestination} retry={() => { setCoverage(null); setAttempt(value => value + 1); }} />
+    </V6Dialog></div> : null;
+  const coverageTarget = coverageView ? coverageHost(trigger.current) : null;
   return <div className="desk-catalogue-search" data-catalogue-desks={tabs?.length || 0}>
     <button ref={trigger} type="button" className="catalogue-open" aria-label={hi ? 'डेस्क, मॉड्यूल और रिकॉर्ड खोजें' : 'Search desks, modules and records'} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" onClick={() => { openSearch({ dialog: dialog.current, drag: drag.current, setOpen }); }}>
       <Search size={16} aria-hidden="true" /><span className="catalogue-label-long">{hi ? 'डेस्क, मॉड्यूल और रिकॉर्ड खोजें' : 'Search desks, modules and records'}</span><span className="catalogue-label-short" aria-hidden="true">{hi ? 'टर्मिनल में खोजें' : 'Search the terminal'}</span><kbd>⌘ K</kbd>
@@ -182,8 +198,6 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
         <div className="catalogue-footer">Every module, one search.<span>↵ Select a result to explore</span></div>
       </> : <div className="catalogue-records"><p>Search indexed record snapshots across your available desks. Some modules, including Sports and Entertainment, have no indexed records. Use Modules to find every destination.</p><CommandSearch query={query} onQuery={setQuery} scope="records" tabs={recordTabs} identity={identity} lang={lang} searchRecords={searchRecords} onOpen={hit => { setOpen(false); onOpen(hit); }} /></div>}
     </dialog>}
-    {detail && <div className="desk-v6 catalogue-coverage"><V6Dialog titleId={`${id}-coverage`} onClose={() => setDetail(null)}>
-      <CatalogueModuleCoverage entry={detail} restricted={restricted} summary={coverage?.id === detail.id ? coverage.summary : undefined} titleId={`${id}-coverage`} onOpen={openDestination} retry={() => { setCoverage(null); setAttempt(value => value + 1); }} />
-    </V6Dialog></div>}
+    {coverageView && (coverageTarget ? createPortal(coverageView, coverageTarget) : coverageView)}
   </div>;
 }

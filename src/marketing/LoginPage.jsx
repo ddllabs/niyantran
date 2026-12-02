@@ -192,16 +192,17 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
               onChange={(e) => setUserId(e.target.value)}
             />
           </label>
-          <label className="mkt-field">
+          {/* F532: the label holds only its text and names the input; Forgot password sits beside it, outside the label. */}
+          <div className="mkt-field">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Password</span>
+              <label htmlFor="mkt-login-pass"><span>Password</span></label>
               <button
                 type="button"
                 onClick={onForgotPassword || (() => { window.location.hash = '#forgot-password'; })}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#38bdf8',
+                  color: 'var(--mkt-blue)',
                   fontSize: '12px',
                   cursor: 'pointer',
                   // 44px tap area without moving the label row (F514)
@@ -215,6 +216,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
               </button>
             </div>
             <input
+              id="mkt-login-pass"
               name="pass"
               type="password"
               autoComplete="current-password"
@@ -222,7 +224,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
               value={pass}
               onChange={(e) => setPass(e.target.value)}
             />
-          </label>
+          </div>
           <button className="mkt-cta" type="submit" disabled={pending}>
             {pending ? 'Signing in…' : 'Sign in'}
           </button>

@@ -92,6 +92,17 @@ describe('email field (F514 OTHER-4)', () => {
     const label = find(render(), n => n.type === 'label' && find(n, c => c.type === 'input' && c.props.name === 'user'));
     expect(text(find(label, n => n.type === 'span'))).toBe('Email');
   });
+  // F532 (DSN-2): the Forgot password button sat inside the Password <label>, so the label named the button, the
+  // input had no label, and a tap on the word Password opened Forgot password.
+  it('labels the password field Password, with no other control inside its label', () => {
+    const tree = render();
+    const input = find(tree, n => n.type === 'input' && n.props.name === 'pass');
+    const byFor = input.props.id ? find(tree, n => n.type === 'label' && n.props.htmlFor === input.props.id) : null;
+    const label = byFor || find(tree, n => n.type === 'label' && find(n, c => c === input));
+    expect(label).toBeTruthy();
+    expect(find(label, n => n.type === 'button')).toBeFalsy();
+    expect(text(label).trim()).toBe('Password');
+  });
 });
 
 describe('unconfirmed-email link (F514 OTHER-14)', () => {

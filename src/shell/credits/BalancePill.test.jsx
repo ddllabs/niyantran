@@ -36,6 +36,17 @@ describe('the glance popover', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  // F528: on phones the open popover state also shows the Account sheet (MobileAccountSheet.jsx). A press on one of its
+  // buttons counted as outside, so the sheet closed on the press and its button never received the click.
+  it('does not close on a press inside the phone Account sheet', () => {
+    const doc = fakeTarget();
+    const onClose = vi.fn();
+    watchPopover({ doc, root: fakeNode([]), onClose, focusPill: vi.fn() });
+    const inSheet = { closest: (sel) => (sel.split(',').map((s) => s.trim()).includes('.mob-account-sheet') ? {} : null) };
+    fire(doc, 'mousedown', { target: inSheet });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('closes on Escape and hands focus back to the pill; other keys do nothing', () => {
     const inner = {};
     const doc = Object.assign(fakeTarget(), { activeElement: inner });

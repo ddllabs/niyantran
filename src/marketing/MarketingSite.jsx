@@ -39,6 +39,21 @@ function pageFromRoute() {
   return 'home';
 }
 
+const AUTH_PATHS = ['/forgot-password', '/reset-password'];
+
+/**
+ * Where a marketing link goes from `path`: `push` a new address (a legal page's clean path, or a hash route at the
+ * root when leaving a clean path), set `hash`, or `stay` on the page already shown.
+ */
+export function marketingNav(path, next) {
+  const legalHref = LEGAL[next];
+  if (legalHref) return path === legalHref ? { stay: true } : { push: legalHref };
+  const hash = next === 'home' ? '#/' : `#/${next}`;
+  // F531: the auth pages are also chosen by their clean path first, so a hash alone never leaves them.
+  if (isLegalPathname(path) || AUTH_PATHS.includes(path)) return { push: `/${hash}` };
+  return { hash };
+}
+
 export default function MarketingSite({ onAuthed }) {
   const [page, setPage] = useState(pageFromRoute);
   const [menu, setMenu] = useState(false);
@@ -91,25 +106,13 @@ export default function MarketingSite({ onAuthed }) {
   function go(next) {
     setMenu(false);
     const path = location.pathname.replace(/\/+$/, '') || '/';
-    const legalHref = LEGAL[next];
-    if (legalHref) {
-      if (path !== legalHref) {
-        history.pushState({}, '', legalHref);
-        window.dispatchEvent(new Event('popstate'));
-      } else {
-        setPage(next);
-        window.scrollTo(0, 0);
-      }
-      return;
-    }
-    const hash = next === 'home' ? '#/' : `#/${next}`;
-    if (isLegalPathname(path)) {
-      history.pushState({}, '', `/${hash}`);
+    const nav = marketingNav(path, next);
+    if (nav.push) {
+      history.pushState({}, '', nav.push);
       window.dispatchEvent(new Event('popstate'));
-      return;
-    }
-    if (location.hash !== hash) location.hash = hash;
-    else {
+    } else if (nav.hash && location.hash !== nav.hash) {
+      location.hash = nav.hash;
+    } else {
       setPage(next);
       window.scrollTo(0, 0);
     }
@@ -213,7 +216,7 @@ export default function MarketingSite({ onAuthed }) {
       {page === 'login' && <LoginPage onSuccess={onAuthed} onSignup={() => go('signup')} onForgotPassword={() => go('forgot-password')} />}
       {page === 'signup' && <SignupPage onSuccess={onAuthed} onLogin={() => go('login')} />}
       {page === 'forgot-password' && <ForgotPasswordPage onLogin={() => go('login')} />}
-      {page === 'reset-password' && <ResetPasswordPage onLogin={() => go('login')} />}
+      {page === 'reset-password' && <ResetPasswordPage onLogin={() => go('login')} onForgotPassword={() => go('forgot-password')} />}
 
       {!auth && <footer className="mkt-footer">
         <span className="mkt-red-shard" aria-hidden="true" />

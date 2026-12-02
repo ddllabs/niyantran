@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let overrides = {};
+let refOverrides = {};
 const setters = [];
 const refs = [];
 vi.mock('react', async (importOriginal) => {
@@ -20,7 +21,7 @@ vi.mock('react', async (importOriginal) => {
     useEffect: () => {},
     useId: () => 'id',
     useMemo: (fn) => fn(),
-    useRef: (v = null) => { const r = { current: v }; refs[refCall++] = r; return r; },
+    useRef: (v = null) => { const i = refCall++; const r = { current: i in refOverrides ? refOverrides[i] : v }; refs[i] = r; return r; },
     __reset: () => { call = 0; refCall = 0; },
   };
 });
@@ -160,5 +161,29 @@ describe('opening the search after a drag that never ended', () => {
     openSearch({ dialog: dialogWith(false), drag: { dispose: () => calls.push('dispose') }, setOpen: (v) => calls.push(v), schedule: () => calls.push('scheduled') });
     openSearch({ dialog: null, drag: null, setOpen: (v) => calls.push(v) });
     expect(calls).toEqual([true, true]);
+  });
+});
+
+// F530 (LNK-1): on phones the search lives in the top bar, which phones hide (display: none). The module-details
+// dialog it opened was drawn inside that bar: open and modal but 0 by 0, so it blocked every tap and showed nothing.
+// It is now drawn in the terminal root (which keeps the theme), outside the bar.
+describe('the module-details dialog is drawn outside the hidden top bar', () => {
+  function findPortal(node) {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) { for (const n of node) { const f = findPortal(n); if (f) return f; } return null; }
+    if (node.$$typeof === Symbol.for('react.portal')) return node;
+    return findPortal(node.props?.children);
+  }
+  it('portals the coverage dialog into the terminal root that contains the search', () => {
+    React.__reset();
+    const terminal = { nodeType: 1, nodeName: 'DIV' };
+    // useState order: open, mode, query, selected, detail, coverage, attempt; useRef order: trigger, dialog, input, drag.
+    overrides = { 4: { id: 'national:Bills', tab: 'national', feature: 'Bills', title: 'Bills' } };
+    refOverrides = { 0: { closest: (sel) => (sel === '.terminal' ? terminal : null) } };
+    try {
+      const portal = findPortal(DeskCatalogueSearch({ tabs: [], recordTabs: [], lockedIds: [], identity: 'u', onOpen: () => {} }));
+      expect(portal).not.toBeNull();
+      expect(portal.containerInfo).toBe(terminal);
+    } finally { overrides = {}; refOverrides = {}; }
   });
 });
