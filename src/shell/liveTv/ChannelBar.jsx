@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { channelSubline, channelStatusKey } from './channelView.js';
 import { matchChannels, regionChips, primaryLanguage } from './channelSearch.js';
 import { trapTab } from './focusTrap.js';
-import { phoneNow, useBackClose } from '../backStack.js';
+import { phoneNow, PHONE_QUERY, useBackClose } from '../backStack.js';
 
 export const EMPTY_SEARCH = 'No channel matches that. Paste its YouTube link at the top to watch and fact-check it anyway.';
 export const EMPTY_MY_LIST = 'Follow a channel and it shows up here for one-tap access.';
@@ -148,7 +148,7 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
   const sheetOpen = Boolean(sheet);
   useEffect(() => { onModalChange?.(sheetOpen); }, [sheetOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // F512: Android Back closes the sheet; from a list inside it (All, a segment), Back returns to the sheet's first view.
-  const sheetOnPhone = sheetOpen && phoneNow('(max-width: 600px)');
+  const sheetOnPhone = sheetOpen && phoneNow(PHONE_QUERY);
   useBackClose(sheetOnPhone, closeSheet);
   useBackClose(sheetOnPhone && sheet.view !== 'home', () => setSheet({ view: 'home' }));
   useEffect(() => {
@@ -161,7 +161,7 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
   useEffect(() => () => modalCallback.current?.(false), []);
   useEffect(() => {
     if (!sheetOpen || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const media = window.matchMedia('(max-width: 600px)');
+    const media = window.matchMedia(PHONE_QUERY);
     const onChange = (e) => { if (!e.matches) { setSheet(null); setQuery(''); back.current = null; } };
     media.addEventListener?.('change', onChange);
     return () => media.removeEventListener?.('change', onChange);
@@ -285,7 +285,7 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
           </div>
         </div>
         {/* Phones: the two icon buttons sit right after the segments (the row's order is its keyboard order), then the
-            paste field when it is open, then the strip. Hidden from 601px (channelBar.css). */}
+            paste field when it is open, then the strip. Hidden from 769px (channelBar.css). */}
         <button type="button" className="ltv-action-btn ltv-iconbtn ltv-sheet-open" aria-haspopup="dialog" aria-expanded={Boolean(sheet)} title="Channels" onClick={(e) => { back.current = e.currentTarget; setSheet({ view: 'home' }); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg>
           <span className="ltv-sr-only">Channels</span>

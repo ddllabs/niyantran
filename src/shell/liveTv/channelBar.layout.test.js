@@ -72,6 +72,6 @@ describe('the channel bar below 1081px', () => {
   });
   it('keeps the phone sheet\'s rules: the segment row is hidden up to 600px', () => {
     // Two classes: a lone .ltv-seg-row lost to .ltv-row { display: flex } (measured: the row showed on a 375px phone).
-    expect(rule(media('(max-width: 600px)'), '.ltv-channelbar .ltv-seg-row')).toMatch(/display:\s*none/);
+    expect(rule(media('(max-width: 768px)'), '.ltv-channelbar .ltv-seg-row')).toMatch(/display:\s*none/);
   });
 });

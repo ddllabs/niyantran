@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
 const { FactCheckPanel } = await import('./FactCheckPanel.jsx');
 
-const PHONE = '(max-width: 600px)';
+const PHONE = '(max-width: 768px)';
 let doc; let mq; let listeners; let root; let container;
 
 function makeDoc() {

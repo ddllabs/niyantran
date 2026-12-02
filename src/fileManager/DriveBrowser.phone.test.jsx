@@ -205,17 +205,22 @@ describe('F513 OTHER-1 — Move is in each item\'s menu (by touch)', () => {
   });
 });
 
-describe('F513 BP-5 — one condition for the phone layout, and Upload is there', () => {
-  it('shows the grid and the Upload button when the phone layout applies, whatever the list setting', () => {
+describe('F513 BP-5 — one condition for the phone layout; F536: one Upload entry point', () => {
+  it('shows the grid when the phone layout applies, whatever the list setting', () => {
     layout.phone = true;
     layout.tap = true;
     const tree = render({ viewMode: 'list' });
     expect(find(tree, 'fm-grid')).toHaveLength(1);
     expect(find(tree, 'fm-table')).toHaveLength(0);
-    const fab = find(tree, 'fm-mob-fab');
-    expect(fab).toHaveLength(1);
-    fab[0].props.onClick();
-    expect(handlers.onUploadClick).toHaveBeenCalledTimes(1);
+  });
+
+  // F536 (DSN-12): the round Upload button over the grid duplicated the toolbar's "Upload Here" (two upload controls on
+  // one screen, and one of them offered in Trash). The toolbar's button is the one entry point on phones.
+  it('draws no floating Upload button on a phone: the toolbar\'s Upload Here is the one entry point', () => {
+    layout.phone = true;
+    layout.tap = true;
+    expect(find(render({ viewMode: 'list' }), 'fm-mob-fab')).toHaveLength(0);
+    expect(find(render({ view: 'trash' }), 'fm-mob-fab')).toHaveLength(0);
   });
 
   it('keeps the table, and no floating Upload, where the phone layout does not apply', () => {
@@ -229,9 +234,4 @@ describe('F513 BP-5 — one condition for the phone layout, and Upload is there'
     expect(find(render({ viewMode: 'list' }), 'fm-table')).toHaveLength(1);
   });
 
-  it('hides the floating Upload while items are selected (the selection bar takes that place)', () => {
-    layout.phone = true;
-    layout.tap = true;
-    expect(find(render({ selectedFileIds: ['f1'] }), 'fm-mob-fab')).toHaveLength(0);
-  });
 });

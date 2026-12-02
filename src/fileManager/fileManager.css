@@ -2417,29 +2417,6 @@
   border: 1px solid var(--line, #e4ddd4);
 }
 
-/* Mobile Upload Floating Action Button */
-.fm-mob-fab {
-  position: fixed;
-  right: 20px;
-  bottom: calc(76px + var(--sab, 0px));
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--accent, #012ea1);
-  color: #ffffff;
-  border: 0;
-  box-shadow: 0 4px 16px rgba(1, 46, 161, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 90;
-  cursor: pointer;
-  transition: transform 0.2s, background-color 0.2s;
-}
-.fm-mob-fab:active {
-  transform: scale(0.94);
-}
-
 @media (max-width: 768px) {
   /* F450: the phone's bottom bar (mobileNav.css, 56 px, z-index 900) now stays on screen; the upload queue sits
      above it rather than under it. */
@@ -2529,4 +2506,24 @@
   overflow-wrap: anywhere;
   font-size: 13px;
   color: #1e3a8a;
+}
+
+/* ─── F536 (DSN-12, F527 (4)): Files on phones ────────────────────────────────────────────────────────────────────────
+   One Upload entry point (the toolbar's "Upload Here"; the round button over the grid is gone). 44 px hit areas and 11 px
+   text, from the shared tokens (src/index.css). The pills are chips: 36 px drawn, 44 px to hit (the ::after), as in .ui-btn--chip.
+   The checkbox's label is already the 44 px target (F513), with a 22 px box; a plain box (a narrow window with a mouse) is 22 px too. */
+@media (max-width: 768px) {
+  .fm-btn-back { height: auto; min-height: var(--btn-height); padding: 0 var(--btn-pad-x) 0 12px; font-size: var(--fs-meta); }
+  .fm-header-desc { white-space: normal; overflow: visible; text-overflow: clip; font-size: var(--fs-meta); line-height: 1.4; }
+  .fm-global-search { height: var(--btn-height); }
+  .fm-global-search-input { align-self: stretch; height: 100%; font-size: var(--fs-body); }
+  .fm-tab-btn { min-height: var(--btn-height); font-size: var(--fs-body); }
+  .fm-tab-tag { font-size: var(--fs-caption); }
+  .fm-tabs-quota .storage-plan-badge { font-size: var(--fs-caption); color: var(--fg); }
+  .fm-tabs-quota .storage-gauge, .fm-tabs-quota .storage-gauge-title, .fm-tabs-quota .storage-gauge-labels { font-size: var(--fs-caption); }
+  .fm-select { min-height: var(--btn-height); font-size: var(--fs-body); }
+  .fm-btn, .fm-btn-toolbar, .fm-btn-upload-here, .fm-btn-reset-filters { min-height: var(--btn-height); font-size: var(--fs-body); justify-content: center; }
+  button.fm-pill { position: relative; min-height: var(--chip-height); font-size: var(--fs-caption); }
+  button.fm-pill::after { content: ""; position: absolute; inset: -4px 0; }
+  .fm-grid-card input[type="checkbox"], .fm-table input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
 }

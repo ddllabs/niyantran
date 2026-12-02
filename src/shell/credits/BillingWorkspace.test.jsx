@@ -54,3 +54,12 @@ it('shows access-only grace once without presenting a new monthly allocation',()
  expect(html).not.toContain('Plan credits added this period');expect(html).not.toContain('Active until');
  expect(html.match(/aria-label="Manual renewal notice"/g)).toHaveLength(1);
 });
+
+// LNK-12 (F536): the refund policy is a page of the marketing site; from the terminal it opens in a new tab, so a phone's
+// Back and the open terminal are not lost.
+it('opens the refund and cancellation policy in a new tab',()=>{
+ const html=renderToStaticMarkup(<BillingWorkspace {...props}/>);
+ const link=html.match(/<a [^>]*href="\/refunds"[^>]*>/)?.[0];
+ expect(link).toBeTruthy();
+ expect(link).toContain('target="_blank"');expect(link).toMatch(/rel="[^"]*noopener/);
+});

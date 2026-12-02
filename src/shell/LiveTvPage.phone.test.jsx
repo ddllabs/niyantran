@@ -1,6 +1,6 @@
 // F500 T2: the phone layout's markup. The page renders the same elements at every width; what differs is which of
 // them CSS shows (liveTv/phoneControls.layout.test.js reads the stylesheet). Two things are decided in script, from
-// the 600px query: where the paste field lives, and which lower tab opens first. Real page, hook harness.
+// the 768px query: where the paste field lives, and which lower tab opens first. Real page, hook harness.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness, elements } from './hookHarness.js';
 
@@ -317,8 +317,8 @@ describe('--ltv-stage-h', () => {
     render();
     expect(props['--ltv-stage-h']).toBe('210px');
   });
-  // Fix round A: only the phone rules read it, so from 601px nothing is measured or written (no new work on desktop).
-  it('writes nothing and observes nothing from 601px', async () => {
+  // Fix round A: only the phone rules read it, so from 769px nothing is measured or written (no new work on desktop).
+  it('writes nothing and observes nothing from 769px', async () => {
     const out = await open([ytChannel()]);
     const { props, el } = fakeStage(303);
     stage(out).props.ref(el);

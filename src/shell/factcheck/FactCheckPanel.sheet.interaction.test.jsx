@@ -8,7 +8,7 @@ vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...ha
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
 const { Choose, PanelBody } = await import('./FactCheckPanel.jsx');
 
-const PHONE = '(max-width: 600px)';
+const PHONE = '(max-width: 768px)';
 const noop = () => {};
 
 // A fake element tree: body > [root > [topbar, main > [stage, panel > [head, body > [intro, sheet]]], nav], portal(inert)].

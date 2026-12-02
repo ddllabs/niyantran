@@ -80,7 +80,7 @@ const FullscreenIcon = ({ on }) => (on
  * onToggleMute  the page's mute handler (keeps the page's state and the video in step)
  * label         the channel's name, for the control group's name
  * onReload      the page's Reload feed handler; when given, a Reload feed button joins the bar (phones only: CSS hides it
- *               from 601px, where the page's own Reload Feed button under the video stays)
+ *               from 769px, where the page's own Reload Feed button under the video stays)
  * reloadArmed   F503: the page armed Reload feed (a session runs): the button says what a second tap does, and the bar
  *               stays shown until it is pressed again or disarms
  */

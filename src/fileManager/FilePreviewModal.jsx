@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { getDownloadUrl, formatBytes } from './fileManagerService.js';
+import { phoneNow, useBackClose } from '../shell/backStack.js';
 
 /**
  * Escapes raw HTML to prevent XSS in text and markdown previews.
@@ -332,6 +333,9 @@ export default function FilePreviewModal({
       setTimeout(() => setCopied(false), 2000);
     });
   }, [textContent]);
+
+  // LNK-6 (F536): on a phone Back closes the preview instead of leaving the page (docs/design.md, the Back stack).
+  useBackClose(Boolean(isOpen && file) && phoneNow(), onClose);
 
   if (!isOpen || !file) return null;
 

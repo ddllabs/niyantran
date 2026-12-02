@@ -68,7 +68,7 @@
   gap: 6px;
   background: rgba(34, 197, 94, 0.15);
   border: 1px solid rgba(34, 197, 94, 0.4);
-  color: #15803d;
+  color: #166534; /* F536: 5.8:1 on the badge's tint (the old #15803d was 4.1:1) */
   padding: 2px 8px;
   border-radius: 9999px;
   font-size: 11px;
@@ -388,13 +388,13 @@
 }
 
 .ltv-action-btn.primary {
-  background: #2563eb;
-  border-color: #3b82f6;
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .ltv-action-btn.primary:hover {
-  background: #1d4ed8;
+  background: var(--accent-hover);
 }
 
 .ltv-channelcard :focus-visible,
@@ -655,7 +655,7 @@
   width: 16px;
   height: 16px;
   border: 2px solid var(--line);
-  border-top-color: #3b82f6;
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: ltvSpin 0.8s linear infinite;
 }
@@ -780,7 +780,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #3b82f6;
+  background: var(--accent);
 }
 
 .ltv-video-playback-badge {
@@ -828,8 +828,8 @@
 }
 
 .ltv-video-card.is-selected {
-  border-color: #3b82f6;
-  background: rgba(59, 130, 246, 0.08);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .ltv-video-card-thumb-wrap {
@@ -995,8 +995,8 @@
 }
 
 /* F366 slice C: tablet and phone.
-   601 to 1080px: one column, the panel under the video at its natural height (the split is already stacked).
-   Up to 600px: a compact title row; the video stays at the top of the screen while the panel scrolls under it
+   769 to 1080px: one column, the panel under the video at its natural height (the split is already stacked).
+   Up to 768px: a compact title row; the video stays at the top of the screen while the panel scrolls under it
    (sticky; the stage keeps its own container for fullscreen, the iframe is not touched, DOM and focus order are
    unchanged); the now-playing buttons wrap evenly. Nothing may scroll sideways. */
 .ltv-main, .ltv-body, .ltv-split, .ltv-videocol, .ltv-panelcol, .ltv-nowplaying, .ltv-channelcard { min-width: 0; }
@@ -1017,7 +1017,7 @@
   .ltv-program-info { flex-basis: 200px; }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .ltv-linkbar--pending { min-height: 40px; }
   .ltv-channelcard { padding: 12px; border-radius: 12px; }
   .ltv-strip-arrows { display: none; } /* the strip scrolls by touch; the arrows crowd the tiles */
@@ -1091,7 +1091,7 @@
 .ltv-video-el:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 /* With the bar, the fact-check strip rises over it. */
 .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
-@media (max-width: 600px) { .ltv-hlsbar-range { display: none; } }
+@media (max-width: 768px) { .ltv-hlsbar-range { display: none; } }
 @media (pointer: coarse) {
   .ltv-hlsbar { min-height: 56px; padding: 8px 6px 4px; }
   .ltv-hlsbar-btn, .ltv-hlsbar-live { min-width: 44px; min-height: 44px; }
@@ -1110,7 +1110,7 @@
 .theme-dark .ltv-video-playback-badge { color: #d8b4fe; }
 
 /* ===== F500 T1: phone page height and pinned video. Task T1 edits only between these two comments (plus deleting the old rules this block replaces). ===== */
-/* Up to 600px the page is exactly as tall as the window between the shell's top bar and its bottom bar, and
+/* Up to 768px the page is exactly as tall as the window between the shell's top bar and its bottom bar, and
    .ltv-main is its one scroller: the channel selector scrolls away above, the panel and the lower tabs scroll under,
    and the whole stage (the video and anything drawn in it) stays pinned directly under the top bar.
    Before F500 the stage was sticky but nothing bounded the page: where the document root is not held to the window
@@ -1126,7 +1126,7 @@
    - Sticky offsets count from inside the scroller's padding, so the stage sticks at minus the top padding to sit
      on the top bar's edge.
    - The stage keeps its own container, so fullscreen (toggleFullscreen, HlsControls) is unchanged. */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .ltv-page {
     --ltv-top: var(--nter-mob-header-h, 56px);
     --ltv-bottom: var(--nter-mob-nav-h, 56px);
@@ -1151,7 +1151,7 @@
 /* ===== end F500 T1 ===== */
 
 /* ===== F500 T2: phone selector row, now playing, player controls and contextual chips. Task T2 edits only between these two comments. ===== */
-/* Phone only (up to 600px; from 601px nothing here applies): the YouTube row under the video, the stream bar's Reload
+/* Phone only (up to 768px; from 769px nothing here applies): the YouTube row under the video, the stream bar's Reload
    feed button and the Follow star are drawn in the markup at every width and shown only by the query below. The page's
    own Pause, Mute, Fullscreen and Reload Feed buttons (class ltv-act--replaced) are hidden there, because the row or the
    bar replaces them. Colours are the app's tokens, so both themes work; nothing here animates. */
@@ -1164,7 +1164,7 @@
 .ltv-follow-star {
   display: none;
 }
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   /* Now playing: the tile, then the name on one line, a badge and one detail line; Follow is a star at the right; the
      chips (Open Desk, Back to channels, Watch on YouTube, Return to Live Feed, and Reload Feed on a card) wrap
      underneath. The controls box dissolves into the row, so only what is shown takes room. */
@@ -1358,3 +1358,14 @@
 .ltv-stopask .ltv-stopask-btn { flex: 1 1 0; min-height: 44px; font-size: 14px; }
 .ltv-stopask .ltv-stopask-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* ===== end F512 ===== */
+
+/* ===== F536: Live TV phone sizes (DSN-16). Phone only (up to 768px, the shell's width); nothing changes wider. ===== */
+/* Every tab, pill and button of the page is a 44px tap area; running text takes the body size (--fs-body), and
+   what was already 11px or more stays. The 40px minimum above is the tablet's (up to 1080px or a coarse pointer). */
+@media (max-width: 768px) {
+  .ltv-action-btn, .ltv-category-pill, .ltv-tab-btn, .ltv-channel-chip,
+  .ltv-toptab, .ltv-find-input, .ltv-pop-close, .ltv-np-credit a, .ltv-refused-note a { min-height: var(--btn-height); }
+  .ltv-refused-note a, .ltv-np-credit a { display: inline-flex; align-items: center; }
+  .ltv-tab-btn { font-size: var(--fs-body); }
+}
+/* ===== end F536 ===== */
