@@ -5,7 +5,7 @@ import { mailProviderFor } from './mailProvider.js';
 const linkButton = {
   background: 'none',
   border: 'none',
-  color: '#012ea1',
+  color: 'var(--brand-blue)',
   fontSize: '13px',
   cursor: 'pointer',
   textDecoration: 'underline',
@@ -121,7 +121,7 @@ export default function ForgotPasswordPage({ onLogin }) {
               background: 'rgba(56, 189, 248, 0.1)',
               border: '1px solid rgba(56, 189, 248, 0.3)',
               borderRadius: '8px',
-              color: '#012ea1',
+              color: 'var(--brand-blue)',
               fontSize: '13px',
               lineHeight: '1.5',
               marginBottom: '18px',
@@ -146,7 +146,7 @@ export default function ForgotPasswordPage({ onLogin }) {
                     gap: '6px',
                     minHeight: '44px',
                     boxSizing: 'border-box',
-                    background: mailProvider.name === 'Gmail' ? '#ea4335' : '#012ea1',
+                    background: mailProvider.name === 'Gmail' ? '#ea4335' : 'var(--brand-blue)',
                     color: '#ffffff',
                     padding: '8px 14px',
                     borderRadius: '6px',
@@ -161,7 +161,7 @@ export default function ForgotPasswordPage({ onLogin }) {
             )}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px', marginBottom: '8px' }}>
-            <button type="button" onClick={handleSubmit} disabled={pending || cooldown > 0} style={{ ...linkButton, color: cooldown > 0 ? '#64748b' : '#012ea1', cursor: cooldown > 0 || pending ? 'default' : 'pointer' }}>
+            <button type="button" onClick={handleSubmit} disabled={pending || cooldown > 0} style={{ ...linkButton, color: cooldown > 0 ? '#64748b' : 'var(--brand-blue)', cursor: cooldown > 0 || pending ? 'default' : 'pointer' }}>
               {pending ? 'Sending…' : cooldown > 0 ? `Send again in ${cooldown}s` : 'Send again'}
             </button>
             <button type="button" onClick={() => { setSuccessNotice(''); setError(''); setEmail(''); }} style={{ ...linkButton, color: '#5c564e' }}>
@@ -215,7 +215,7 @@ export default function ForgotPasswordPage({ onLogin }) {
             style={{
               background: 'none',
               border: 'none',
-              color: '#012ea1',
+              color: 'var(--brand-blue)',
               fontSize: '13px',
               cursor: 'pointer',
               textDecoration: 'underline',

@@ -169,6 +169,11 @@ const DESKS = [
   },
 ];
 
+/** F534 (LNK-8): a walkthrough exists when the owner has not switched it off and a video (file or link) is set. */
+export function hasWalkthroughVideo(introVideo, playback) {
+  return introVideo?.enabled !== false && playback?.kind !== 'none';
+}
+
 export default function HomePage({ onLogin, onCoverage, onPricing }) {
   const figures = useSiteFigures();
   const videoRef = useRef(null);
@@ -187,6 +192,9 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
   }, [desk, q]);
   const playback = useMemo(() => videoPlayback(introVideo), [introVideo]);
   const videoEnabled = introVideo.enabled !== false;
+  // F534 (LNK-8): the play card and "Watch overview" appear only when a walkthrough is configured; without one
+  // they promised a video that opened placeholder copy.
+  const hasWalkthrough = hasWalkthroughVideo(introVideo, playback);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -400,7 +408,7 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
       </section>
 
       <section className="mkt-showcase" id="walkthrough" aria-labelledby="mkt-showcase-title">
-        <div className="mkt-wrap mkt-showcase-top">
+        <div className={`mkt-wrap mkt-showcase-top${hasWalkthrough ? '' : ' no-video'}`}>
           <div className="mkt-showcase-copy">
             <p className="mkt-showcase-kicker">— What nter.pro is</p>
             <h2 id="mkt-showcase-title">
@@ -418,75 +426,79 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
                   <path d="M5 12h14M13 6l6 6-6 6" />
                 </svg>
               </button>
-              <button type="button" className="mkt-cta ghost" onClick={openWalkthrough}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-                Watch overview
-              </button>
+              {hasWalkthrough && (
+                <button type="button" className="mkt-cta ghost" onClick={openWalkthrough}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  Watch overview
+                </button>
+              )}
             </div>
           </div>
 
-          <div className={`mkt-walk-video${videoPlaying ? ' is-playing' : ''}`}>
-            {videoPlaying && playback.kind === 'file' ? (
-              <video
-                ref={videoRef}
-                key={playback.src}
-                className="mkt-walk-video-player"
-                src={playback.src}
-                poster={playback.poster || undefined}
-                controls
-                playsInline
-                preload="metadata"
-              >
-                Your browser does not support this video.
-              </video>
-            ) : null}
-            {videoPlaying && playback.kind === 'iframe' ? (
-              <iframe
-                className="mkt-walk-video-player"
-                src={`${playback.src}${playback.src.includes('?') ? '&' : '?'}autoplay=1`}
-                title={introVideo.title || 'nter.pro walkthrough'}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : null}
-            {!videoPlaying ? (
-              <button type="button" className="mkt-walk-video-face" onClick={openWalkthrough} aria-label="Play product walkthrough">
-                <span className="mkt-walk-video-bg" aria-hidden="true">
-                  <img src="/brand/walkthrough-globe.webp" alt="" width="720" height="405" loading="lazy" decoding="async" />
-                </span>
-                <span className="mkt-walk-video-brand">— NTER.PRO</span>
-                <span className="mkt-walk-video-title">
-                  See the bigger picture.
-                  <br />
-                  In context.
-                </span>
-                <span className="mkt-walk-video-play" aria-hidden="true">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M9 7.5v9l7.5-4.5L9 7.5z" />
-                  </svg>
-                </span>
-                <span className="mkt-walk-video-meta">
-                  <strong>PRODUCT WALKTHROUGH</strong>
-                </span>
-                <span className="mkt-walk-video-tags">LEGISLATION · MARKETS · GLOBAL AFFAIRS · AND MORE</span>
-                <span className="mkt-walk-video-tip">
-                  <i />
-                  One platform. Multiple perspectives.
-                </span>
-              </button>
-            ) : null}
-            {videoPlaying && playback.kind !== 'file' && playback.kind !== 'iframe' ? (
-              <div className="mkt-walk-video-empty">
-                <strong>Video slot ready</strong>
-                <p>Upload a walkthrough in Admin → Website → Homepage video, or paste a YouTube / Vimeo link.</p>
-                <button type="button" className="mkt-cta ghost" onClick={() => setVideoPlaying(false)}>
-                  Close
+          {hasWalkthrough && (
+            <div className={`mkt-walk-video${videoPlaying ? ' is-playing' : ''}`}>
+              {videoPlaying && playback.kind === 'file' ? (
+                <video
+                  ref={videoRef}
+                  key={playback.src}
+                  className="mkt-walk-video-player"
+                  src={playback.src}
+                  poster={playback.poster || undefined}
+                  controls
+                  playsInline
+                  preload="metadata"
+                >
+                  Your browser does not support this video.
+                </video>
+              ) : null}
+              {videoPlaying && playback.kind === 'iframe' ? (
+                <iframe
+                  className="mkt-walk-video-player"
+                  src={`${playback.src}${playback.src.includes('?') ? '&' : '?'}autoplay=1`}
+                  title={introVideo.title || 'nter.pro walkthrough'}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : null}
+              {!videoPlaying ? (
+                <button type="button" className="mkt-walk-video-face" onClick={openWalkthrough} aria-label="Play product walkthrough">
+                  <span className="mkt-walk-video-bg" aria-hidden="true">
+                    <img src="/brand/walkthrough-globe.webp" alt="" width="720" height="405" loading="lazy" decoding="async" />
+                  </span>
+                  <span className="mkt-walk-video-brand">— NTER.PRO</span>
+                  <span className="mkt-walk-video-title">
+                    See the bigger picture.
+                    <br />
+                    In context.
+                  </span>
+                  <span className="mkt-walk-video-play" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M9 7.5v9l7.5-4.5L9 7.5z" />
+                    </svg>
+                  </span>
+                  <span className="mkt-walk-video-meta">
+                    <strong>PRODUCT WALKTHROUGH</strong>
+                  </span>
+                  <span className="mkt-walk-video-tags">LEGISLATION · MARKETS · GLOBAL AFFAIRS · AND MORE</span>
+                  <span className="mkt-walk-video-tip">
+                    <i />
+                    One platform. Multiple perspectives.
+                  </span>
                 </button>
-              </div>
-            ) : null}
-          </div>
+              ) : null}
+              {videoPlaying && playback.kind !== 'file' && playback.kind !== 'iframe' ? (
+                <div className="mkt-walk-video-empty">
+                  <strong>Video slot ready</strong>
+                  <p>Upload a walkthrough in Admin → Website → Homepage video, or paste a YouTube / Vimeo link.</p>
+                  <button type="button" className="mkt-cta ghost" onClick={() => setVideoPlaying(false)}>
+                    Close
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <div className="mkt-wrap">
@@ -494,7 +506,7 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
             <div className="mkt-proof-cards">
               <svg className="mkt-proof-path" viewBox="0 0 720 56" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M24 40 C 140 8, 220 52, 360 22 S 580 48, 696 18" fill="none" stroke="#d9d2c6" strokeWidth="1.5" />
-                <circle cx="24" cy="40" r="4.5" fill="#012ea1" />
+                <circle cx="24" cy="40" r="4.5" style={{ fill: 'var(--brand-blue)' }} />
                 <circle cx="360" cy="22" r="4.5" fill="#4f1d90" />
                 <circle cx="696" cy="18" r="4.5" fill="#c45c26" />
               </svg>
@@ -591,7 +603,7 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
                 key={p.id}
                 onMouseEnter={() => setActivePersona(i)}
               >
-                <span className="mkt-persona-num">{String(i + 1).padStart(2, '0')}</span>
+                <span className="mkt-persona-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                 <div className="mkt-persona-visual" aria-hidden="true">
                   <img src={p.img} alt="" loading="lazy" />
                 </div>

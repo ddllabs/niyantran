@@ -37,7 +37,7 @@ const doc = (team, sections) => ({
 export const PRIVACY_POLICY = doc('Grievance Officer: Tamanesh Kauri', [
   ['intro', 'Who we are', `${COMPANY.brand} (the "Terminal") is operated by ${COMPANY.legalName}, ${COMPANY.address} ("we", "us"). We decide why and how your personal data is processed when you use the Terminal and its website.
 
-This Privacy Policy explains what personal data we collect, why, who we share it with, how long we keep it and how you can exercise your rights. It is a separate document from our [Terms of Service](/#/terms). It is written to meet the Information Technology Act, 2000 and its Reasonable Security Practices and Sensitive Personal Data or Information Rules, 2011, and to be ready for the Digital Personal Data Protection Act, 2023 and its Rules.`],
+This Privacy Policy explains what personal data we collect, why, who we share it with, how long we keep it and how you can exercise your rights. It is a separate document from our [Terms of Service](/terms). It is written to meet the Information Technology Act, 2000 and its Reasonable Security Practices and Sensitive Personal Data or Information Rules, 2011, and to be ready for the Digital Personal Data Protection Act, 2023 and its Rules.`],
   ['collect', 'Personal data we collect', `### Account details
 - Name and email address, and your password when you sign up with email. Passwords are handled by our authentication provider and stored only in hashed form; we never see them.
 - If you sign in with Google: the name, email address and profile picture Google shares with us.
@@ -114,7 +114,7 @@ PRIVACY_POLICY.lastUpdated = '1 December 2026';
 
 export const TERMS_OF_SERVICE = {
   ...doc('Grievance Officer: Tamanesh Kauri', [
-    ['intro', 'Agreement', `These Terms of Service govern your use of ${COMPANY.brand} (the "Terminal"), its website and related services, operated by ${COMPANY.legalName}, ${COMPANY.address} ("we", "us"). By creating an account or using the Terminal you agree to these Terms and to our [Privacy Policy](/#/privacy). If you use the Terminal for an organisation, you confirm you may bind it.`],
+    ['intro', 'Agreement', `These Terms of Service govern your use of ${COMPANY.brand} (the "Terminal"), its website and related services, operated by ${COMPANY.legalName}, ${COMPANY.address} ("we", "us"). By creating an account or using the Terminal you agree to these Terms and to our [Privacy Policy](/privacy). If you use the Terminal for an organisation, you confirm you may bind it.`],
     ['eligibility', 'Eligibility and accounts', `You must be at least 18 and able to enter a binding contract under Indian law. Give accurate information, keep your credentials secure and do not share your account. One account is allowed per email address. You are responsible for activity on your account; tell us promptly about any unauthorised use.`],
     ['service', 'The service', `The Terminal organises information from public government, legislative, economic and other published sources into desks, and offers an AI research assistant that answers questions with citations to those sources. All desks are available to signed-in users. We may add, change or remove features; we will give notice of changes that materially reduce a paid plan.`],
     ['plans', 'Plans, credits and billing', `- Plans: Free (₹0), Plus (₹399 per month), Pro (₹999 per month) and Max (₹9,999 per month). Current plan details are on the [Pricing](/#/pricing) page.
@@ -125,7 +125,7 @@ export const TERMS_OF_SERVICE = {
 - Billing: paid plans are billed monthly in advance in Indian rupees through Razorpay. Plans do not renew automatically: your plan ends at the end of the paid month unless you pay again.
 - Taxes: we are not registered under GST, so no GST is charged; the price shown is the price you pay.
 - Failed payments: if you do not pay again, your account moves to the Free plan at the end of the paid month.`],
-    ['cancel', 'Cancellation and refunds', `You can cancel a paid plan at any time; it stays active until the end of the current billing month and then moves to Free. Payments are non-refundable except as set out in our [Refund & Cancellation Policy](/#/refunds).`],
+    ['cancel', 'Cancellation and refunds', `You can cancel a paid plan at any time; it stays active until the end of the current billing month and then moves to Free. Payments are non-refundable except as set out in our [Refund & Cancellation Policy](/refunds).`],
     ['use', 'Acceptable use', `Do not:
 
 - break the law or infringe anyone's rights;
@@ -154,7 +154,7 @@ export const TERMS_OF_SERVICE = {
 };
 
 export const REFUND_POLICY = { ...doc('Grievance Officer: Tamanesh Kauri', [
-  ['overview', 'Overview', `This policy explains cancellations and refunds for paid plans of ${COMPANY.brand}, operated by ${COMPANY.legalName}. It forms part of our [Terms of Service](/#/terms).`],
+  ['overview', 'Overview', `This policy explains cancellations and refunds for paid plans of ${COMPANY.brand}, operated by ${COMPANY.legalName}. It forms part of our [Terms of Service](/terms).`],
   ['cancel', 'Cancelling a plan', `You can cancel a paid plan at any time by writing to us from your registered email address, and through your account once that option is available. There is no cancellation charge. Your plan stays active until the end of the current billing month and then moves to the Free plan; no further charges are made.`],
   ['refunds', 'Refunds', `Plan fees are non-refundable once a billing month has been charged, including for partly used months and unused credits, because the AI service and credits are made available immediately.`],
   ['exceptions', 'When we do refund', `We refund the full amount, to the original payment method, when:
@@ -172,7 +172,7 @@ We confirm an eligible refund within 7 working days of your request. Your bank o
 export const DELIVERY_POLICY = doc('Grievance Officer: Tamanesh Kauri', [
   ['digital', 'Digital service', `${COMPANY.brand} is an online service operated by ${COMPANY.legalName}. Nothing physical is shipped and there are no shipping charges.`],
   ['activation', 'Delivery', `A paid plan is activated on your account automatically as soon as the payment is confirmed, usually within minutes and at most within 24 hours. You access it by signing in at the Terminal's website from anywhere in India.`],
-  ['problems', 'If your plan is not active', `If your plan is not active within 24 hours of a successful payment, contact us with the payment reference. If we cannot activate it, we refund the payment as described in our [Refund & Cancellation Policy](/#/refunds).`],
+  ['problems', 'If your plan is not active', `If your plan is not active within 24 hours of a successful payment, contact us with the payment reference. If we cannot activate it, we refund the payment as described in our [Refund & Cancellation Policy](/refunds).`],
   ['contact', 'Grievance Officer and contact', contactBody],
 ]);
 

@@ -25,9 +25,10 @@ export function RichText({ text }) {
   while ((m = re.exec(src))) {
     if (m.index > last) nodes.push(src.slice(last, m.index));
     const href = m[2];
-    const internal = href.startsWith('/');
+    // F534 (LNK-21): mail and phone links open the mail or phone app; a blank tab was left behind for them.
+    const sameTab = href.startsWith('/') || /^(mailto|tel):/i.test(href);
     nodes.push(
-      <a key={i++} href={href} {...(internal ? {} : { target: '_blank', rel: 'noreferrer' })}>
+      <a key={i++} href={href} {...(sameTab ? {} : { target: '_blank', rel: 'noreferrer' })}>
         {m[1]}
       </a>,
     );
@@ -35,6 +36,22 @@ export function RichText({ text }) {
   }
   if (last < src.length) nodes.push(src.slice(last));
   return <>{nodes}</>;
+}
+
+/** The width up to which the contents list is a collapsible vertical list (F534, DSN-22). */
+export const TOC_LIST_QUERY = '(max-width: 600px)';
+
+function useCompactToc() {
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(TOC_LIST_QUERY).matches);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia(TOC_LIST_QUERY);
+    const on = () => setCompact(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return compact;
 }
 
 export default function LegalDocPage({
@@ -56,6 +73,10 @@ export default function LegalDocPage({
   const [doc, setDoc] = useState(() => load());
   const site = loadSiteSettings();
   const [active, setActive] = useState(doc.sections[0]?.id || '');
+  // F534 (DSN-22): at 600 px and below the contents are a collapsed list (44 px rows), not a strip that scrolls
+  // sideways with its labels cut; above it the list is always open and its summary is hidden.
+  const compactToc = useCompactToc();
+  const [tocOpen, setTocOpen] = useState(false);
 
   useEffect(() => subscribe(setDoc), [subscribe]);
 
@@ -82,6 +103,7 @@ export default function LegalDocPage({
   function jump(id) {
     document.getElementById(`pp-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setActive(id);
+    setTocOpen(false);
   }
 
   return (
@@ -116,17 +138,22 @@ export default function LegalDocPage({
 
       <div className="mkt-wrap pp-layout">
         <nav className="pp-toc" aria-label="Document sections">
-          <p>Contents</p>
-          <ol>
-            {sections.map((s) => (
-              <li key={s.id}>
-                <button type="button" className={active === s.id ? 'on' : ''} onClick={() => jump(s.id)}>
-                  <em>{s.num}</em>
-                  {s.title}
-                </button>
-              </li>
-            ))}
-          </ol>
+          <details className="pp-toc-details" open={!compactToc || tocOpen} onToggle={(e) => { if (compactToc) setTocOpen(e.currentTarget.open); }}>
+            <summary className="pp-toc-summary">
+              Contents <span>{sections.length} sections</span>
+            </summary>
+            <p>Contents</p>
+            <ol>
+              {sections.map((s) => (
+                <li key={s.id}>
+                  <button type="button" className={active === s.id ? 'on' : ''} onClick={() => jump(s.id)}>
+                    <em>{s.num}</em>
+                    {s.title}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </details>
         </nav>
 
         <article className="pp-doc">

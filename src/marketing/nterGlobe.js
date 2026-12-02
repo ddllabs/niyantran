@@ -61,10 +61,10 @@ export function releaseContext(gl) {
 }
 
 export const ITEMS = [
-  { key: 'bills', title: 'Bills', color: '#293fa5', icon: 'M7 3h7l4 4v14H7z M14 3v5h4 M10 12h5 M10 16h5' },
+  { key: 'bills', title: 'Bills', color: 'var(--brand-blue)', icon: 'M7 3h7l4 4v14H7z M14 3v5h4 M10 12h5 M10 16h5' },
   { key: 'law', title: 'Laws & judgments', color: '#572c91', icon: 'M12 3v18 M5 6h14 M5 6l-3 7h6L5 6 M19 6l-3 7h6l-3-7 M7 21h10' },
   { key: 'regulatory', title: 'Regulatory notes', color: '#c2353d', icon: 'M12 3l8 4v6c0 4-8 8-8 8s-8-4-8-8V7z M8 12l3 3 5-6' },
-  { key: 'news', title: 'News & reporting', color: '#293fa5', icon: 'M5 4h16v17H5z M2 8v11c0 1 1 2 3 2 M8 8h9 M8 12h9 M8 16h6' },
+  { key: 'news', title: 'News & reporting', color: 'var(--brand-blue)', icon: 'M5 4h16v17H5z M2 8v11c0 1 1 2 3 2 M8 8h9 M8 12h9 M8 16h6' },
   { key: 'questions', title: 'Parliamentary questions', color: '#572c91', icon: 'M3 9l9-6 9 6 M4 10h16 M6 11v7 M10 11v7 M14 11v7 M18 11v7 M3 21h18' },
   { key: 'economics', title: 'Economic indicators', color: '#956f42', icon: 'M4 3v17h17 M8 15l4-5 4 3 5-7 M17 6h4v4' },
   { key: 'global', title: 'Global affairs', color: '#c2353d', icon: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18' },

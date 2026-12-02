@@ -99,34 +99,37 @@ export default function NterLatestRail({ onLogin, limit = 8 }) {
           </div>
         ) : (
           <div className="nter-cards-grid" data-testid="nter-latest-grid">
-            {rows.map((item, idx) => (
-              <a
-                key={item.id || item.article_id || item.link || idx}
-                href={item.link || '#'}
-                target="_blank"
-                rel="noreferrer"
-                className="nter-news-card"
-              >
-                <div className="nter-card-media">
-                  <NewsImage src={item.img} alt={item.title} />
-                  {item.category ? (
-                    <span className="nter-card-badge">{item.category}</span>
-                  ) : null}
-                </div>
-                <div className="nter-card-body">
-                  <h3 className="nter-card-headline" title={item.title}>
-                    {item.title}
-                  </h3>
-                  {item.dek ? (
-                    <p className="nter-card-summary">{item.dek}</p>
-                  ) : null}
-                  <div className="nter-card-footer">
-                    <span className="nter-card-source">{item.src || 'nter.news'}</span>
-                    <span>{newsPublication(item.pub || item.published_at)}</span>
+            {rows.map((item, idx) => {
+              // F534 (LNK-22): a story without a link is shown without one; it had href="#" in a new tab.
+              const Card = item.link ? 'a' : 'div';
+              const linkProps = item.link ? { href: item.link, target: '_blank', rel: 'noreferrer' } : {};
+              return (
+                <Card
+                  key={item.id || item.article_id || item.link || idx}
+                  {...linkProps}
+                  className="nter-news-card"
+                >
+                  <div className="nter-card-media">
+                    <NewsImage src={item.img} alt={item.title} />
+                    {item.category ? (
+                      <span className="nter-card-badge">{item.category}</span>
+                    ) : null}
                   </div>
-                </div>
-              </a>
-            ))}
+                  <div className="nter-card-body">
+                    <h3 className="nter-card-headline" title={item.title}>
+                      {item.title}
+                    </h3>
+                    {item.dek ? (
+                      <p className="nter-card-summary">{item.dek}</p>
+                    ) : null}
+                    <div className="nter-card-footer">
+                      <span className="nter-card-source">{item.src || 'nter.news'}</span>
+                      <span>{newsPublication(item.pub || item.published_at)}</span>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>

@@ -106,7 +106,7 @@ describe('F60 marketing and admin controls', () => {
     vi.useFakeTimers();
     let tree = render(SegmentCarousel);
     tree.props.onFocus?.();
-    tree.props.onMouseLeave();
+    tree.props.onPointerLeave({ pointerType: 'mouse' });
     tree = render(SegmentCarousel);
     const cleanup = hooks.effects.at(-1)();
     vi.advanceTimersByTime(12000);

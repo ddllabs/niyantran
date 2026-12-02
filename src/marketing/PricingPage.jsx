@@ -30,7 +30,7 @@ function CircCheck({ color }) {
 }
 
 const C = {
-  blue: '#012ea1',
+  blue: 'var(--brand-blue)',
   purple: '#4f1d90',
   red: '#c81322',
 };
@@ -179,7 +179,7 @@ export default function PricingPage({ onLogin, onContact }) {
 
         <h2 className="mkt-pr-compare-title">
           Compare Plans
-          <span>hover a plan to isolate the feed</span>
+          <span className="mkt-pr-compare-hint">hover a plan to isolate the feed</span>
         </h2>
         <div className={`mkt-pr-table-wrap${focus ? ` hi-${focus}` : ''}`}>
           <table className="mkt-pr-table">
@@ -203,7 +203,7 @@ export default function PricingPage({ onLogin, onContact }) {
                 <tr key={row[0]}>
                   <th scope="row">{row[0]}</th>
                   {row.slice(1).map((cell, i) => (
-                    <td key={`${row[0]}-${i}`}>
+                    <td key={`${row[0]}-${i}`} data-plan={plans[i]?.name}>
                       <Cell value={cell} color={COL_COLOR[i]} />
                     </td>
                   ))}
