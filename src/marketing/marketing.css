@@ -134,7 +134,7 @@ html.mkt-doc #root {
   font-size: 7px;
   font-weight: 400;
   letter-spacing: 2.3px;
-  color: #837689;
+  color: var(--mkt-muted); /* was #837689, 4.27:1 on white (close-out re-audit) */
 }
 .mkt-nav-links {
   display: flex;

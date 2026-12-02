@@ -94,3 +94,22 @@ on an 839 px screen), so the last 56 px of every page sat under the bottom nav (
 the first-run tour buttons (33 px) to 44 px (`integrationPhoneTargets.test.js`); the F537 ratchet on declared sizes under
 11 px (`src/styles/smallTextRatchet.test.js`, baseline 367 in 24 files). `docs/design.md` and the Live TV spec state the
 768 px threshold and the phone design system.
+
+### Review and re-audit (2026-12-02)
+
+Two independent Opus reviews (behaviour and JavaScript; CSS and layout) read `13c85ab2...f938d2eb`. Fixed, each with a
+guard shown failing first (`71ddd9a0`, `a10b1da9` and the commit after): a signed-in session slower than the 6 s start-up
+cap was sent to sign-in by the desk-link redirect (now only a real signed-out answer redirects); a Google return
+overwrote the saved desk with the persona's start desk; the timeline mislabelled UTC times as IST and invented days
+(now `istDateTime` for instants, raw for other values); the Home ticker as-of label changed on desktop; the `/login`
+`/signup` `/pricing` rewrite dropped an existing hash; the phone module-tab row stayed 36 px under 44 px tabs (clipped);
+Live TV on a phone held sideways pinned a stage taller than the page; enlarged touch areas on links inside sentences
+covered a wrapped neighbour (removed, WCAG 2.5.8 inline exception); the credits page padded for the nav twice; desk
+front pages kept `#012ea1`; two raw sizes; a test helper read `min-height` as `height`.
+
+A before/after re-audit on local builds (`13c85ab2` against `f938d2eb`, 78 page states at 360, 390 and 412 px, stubbed
+session): text under 11 px 1,669 to 3, targets under 44 px 1,168 to 54, contrast failures 462 to 186, content under the
+bottom nav at scroll end 33 to 0, sideways scroll 0 to 0, distinct font sizes 48 to 35, button looks 81 to 69, one
+primary blue; no regression on a phone, and no layout change at 1280 px. Its two small leftovers (the search footer at
+10 px, "BY NTER.PRO" at 4.27:1) are fixed; the rest are in F538 (19) to (26). Not checkable locally without data: the
+invoice, file and PDF previews, Credits recent answers, the news rail.

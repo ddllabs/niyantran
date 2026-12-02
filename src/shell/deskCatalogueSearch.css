@@ -90,6 +90,7 @@
    32 px), and its close button reads Close: there is no Esc key to press. Desktop keeps Esc. */
 .catalogue-close-word { display:none; }
 @media (max-width:768px), (pointer:coarse) {
+  .catalogue-footer{font-size:var(--fs-caption)}
   .catalogue-field .dictation-button { width:var(--btn-height); height:var(--btn-height); flex-basis:var(--btn-height); }
   .catalogue-modes .catalogue-close { min-width:var(--btn-height); min-height:var(--btn-height); font-size:var(--fs-body); }
   .catalogue-close-key { display:none; }
