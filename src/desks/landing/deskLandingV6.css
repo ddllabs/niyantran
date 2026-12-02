@@ -1,5 +1,5 @@
 /* Reference v6 final cascade, isolated to the converted desk frame. */
-.desk-v6{--ink:#131313;--muted:var(--text);--blue:#012ea1;--border:#e4ddd4;--paper:#f8f5f0;--explorer-muted:var(--muted);--ease:cubic-bezier(.2,.75,.25,1)}
+.desk-v6{--ink:#131313;--muted:var(--text);--blue:var(--brand-blue);--border:#e4ddd4;--paper:#f8f5f0;--explorer-muted:var(--muted);--ease:cubic-bezier(.2,.75,.25,1)}
 .desk-v6 *{box-sizing:border-box}
 .desk-v6{margin:0;color:var(--ink);background:var(--paper);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;-webkit-font-smoothing:antialiased}
 .desk-v6 button,.desk-v6 input,.desk-v6 a{-webkit-tap-highlight-color:transparent}

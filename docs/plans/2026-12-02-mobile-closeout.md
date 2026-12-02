@@ -26,6 +26,23 @@ Cricket Wire shows the details dialog (384 by 582, inside `.terminal`, not `.top
 address, Open in Terminal goes to `#/sports/Cricket%20Wire` and the page takes taps; both path forms of the auth pages
 reach `#/forgot-password` and `#/login`; the password input's label is "Password" and a tap on it focuses the input.
 
+## Step 2 (built locally, 2026-12-02, branch `task/mobile-closeout-tokens`)
+
+On `:root` in `src/index.css`: `--fs-caption` 11, `--fs-meta` 12, `--fs-body` 14, `--fs-lead` 16, `--fs-title` 20,
+`--fs-display` 28 with line heights; `--fw-regular` to `--fw-bold` (400 to 700); `--gutter-phone` 16 px; `--brand-blue`
+(`#123db5` in both themes); `--on-accent` (white, `--bg` in dark); `--btn-height` (the 44 px touch target),
+`--btn-radius`, `--btn-pad-x`, `--chip-height` 36. The mono stack now starts with the loaded JetBrains Mono. The shared
+button classes `.ui-btn` with `--primary`, `--secondary`, `--text`, `--icon`, `--chip` (36 px visible, 44 px hit) and
+`--danger` are defined and unused until the groups adopt them. `--mkt-blue`, `--nd-blue` and the desk-v6 `--blue` point
+at `--brand-blue` (visible: `#012ea1` and `#293fa5` become `#123db5`). The AI panel's `--ai-blue` (`#2563eb`, and
+`#1d4ed8` for work mode) is left to F533 and F536: in the dark theme a constant `#123db5` would be too dark on the dark
+panel, so those groups move each use to `--accent`. Anchored blocks: F533, F535 and F536 at the end of `index.css`,
+F534 at the end of `marketing.css`, F533 at the end of `mobileNav.css`. Guard: `src/styles/phoneDesignTokens.test.js`
+(13 tests, all failing before the change).
+
+How groups use them: font sizes from `var(--fs-*)` only, never a raw px size under 11; buttons as `.ui-btn` variants or
+rules that set the same tokens; phone side padding `var(--gutter-phone)`; colours from the app tokens, not new palettes.
+
 ## Step 3 write scopes (exclusive)
 
 Shared stylesheets (`src/index.css`, `src/marketing/marketing.css`, `src/shell/mobileNav.css`) get one anchored block per

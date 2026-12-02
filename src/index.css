@@ -60,8 +60,36 @@
 
   /* ── Typography Stacks ── */
   --font-ui: Inter, Arial, sans-serif;
-  --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
+  /* F537: JetBrains Mono is the loaded webfont (index.html); Cascadia Mono was first but never loaded. */
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+
+  /* ── F537: phone type scale, weights, gutter and button set (docs/specs/2026-12-02-mobile-closeout.md) ──
+     Six sizes, nothing under 11 px; weights 400 to 700 only (the loaded Inter weights). */
+  --fs-caption: 11px;
+  --lh-caption: 1.35;
+  --fs-meta: 12px;
+  --lh-meta: 1.4;
+  --fs-body: 14px;
+  --lh-body: 1.5;
+  --fs-lead: 16px;
+  --lh-lead: 1.4;
+  --fs-title: 20px;
+  --lh-title: 1.25;
+  --fs-display: 28px;
+  --lh-display: 1.1;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --gutter-phone: 16px;
+  /* One brand blue in both themes (developer, 2026-12-02); --accent is the theme-aware interactive colour. */
+  --brand-blue: var(--sb-royal-blue);
+  --on-accent: #ffffff;
+  --btn-height: var(--touch-target-min);
+  --btn-radius: var(--radius);
+  --btn-pad-x: 16px;
+  --chip-height: 36px;
 }
 
 .theme-dark {
@@ -91,6 +119,7 @@
   --shadow: none;
   --shadow-sheet: 0 -8px 36px rgba(0, 0, 0, 0.7);
   --shadow-focus: 0 0 0 3px rgba(82, 130, 255, 0.35);
+  --on-accent: var(--bg);
 }
 
 html, body, #root {
@@ -7742,3 +7771,54 @@ a.ai-web-entry:focus-visible { outline: 2px solid var(--accent); outline-offset:
     inset: 0;
   }
 }
+
+/* ── F537: the shared button set (primary, secondary, text, icon, chip, danger). Every variant has at least a
+   44 px hit area. New and migrated controls use these; nothing used them before the close-out groups. ── */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--btn-height);
+  padding: 0 var(--btn-pad-x);
+  border: 1px solid transparent;
+  border-radius: var(--btn-radius);
+  font: var(--fw-semibold) var(--fs-body) / 1.2 var(--font-ui);
+  text-transform: none;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.ui-btn:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.ui-btn:disabled, .ui-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.ui-btn--primary { background: var(--accent); color: var(--on-accent); }
+.ui-btn--primary:hover:not(:disabled) { background: var(--accent-hover); }
+.ui-btn--secondary { background: var(--panel); color: var(--fg); border-color: var(--line-strong); }
+.ui-btn--secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.ui-btn--text { background: none; color: var(--accent); padding: 0 4px; }
+.ui-btn--icon { width: var(--btn-height); padding: 0; background: var(--panel); color: var(--fg); border-color: var(--line); }
+.ui-btn--chip {
+  position: relative;
+  min-height: var(--chip-height);
+  padding: 0 14px;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-full);
+  background: var(--panel);
+  color: var(--fg);
+}
+/* The chip is 36 px tall; its hit area reaches 44 px. */
+.ui-btn--chip::after { content: ""; position: absolute; inset: -4px 0; }
+.ui-btn--chip[aria-pressed="true"], .ui-btn--chip[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.ui-btn--danger { background: var(--panel); color: var(--sb-alert-red); border-color: currentColor; }
+
+/* ==== F533: begin ==== */
+/* Shell and chat phone rules (docs/plans/2026-12-02-mobile-closeout.md). */
+/* ==== F533: end ==== */
+
+/* ==== F535: begin ==== */
+/* Desks, module tables and records phone rules. */
+/* ==== F535: end ==== */
+
+/* ==== F536: begin ==== */
+/* Credits, billing, Files and Live TV phone rules. */
+/* ==== F536: end ==== */

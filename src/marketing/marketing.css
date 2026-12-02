@@ -38,7 +38,7 @@ html.mkt-doc #root {
   --mkt-canvas: #f8f5f0;
   --mkt-surface: #ffffff;
   --mkt-sand: #ead0af;
-  --mkt-blue: #012ea1;
+  --mkt-blue: var(--brand-blue); /* F537: one brand blue, was #012ea1 */
   --mkt-purple: #4f1d90;
   --mkt-red: #c81322;
   --mkt-success: #176b55;
@@ -74,7 +74,7 @@ html.mkt-doc #root {
    72px. Brand with "BY NTER.PRO"; links Home · Data coverage · Pricing, the current one blue with a
    red dash; Sign in beside a "Get started ↗" button. */
 .mkt {
-  --nd-blue: #293fa5;
+  --nd-blue: var(--brand-blue); /* F537: was #293fa5 */
   --nd-purple: #572c91;
   --nd-red: #c2353d;
   --nd-sand: #e5d3bb;
@@ -5023,3 +5023,7 @@ html.mkt-doc #root {
  .mkt-signup-context{max-width:none}
  .mkt-signup-illustration{max-width:none;width:100%}
 }
+
+/* ==== F534: begin ==== */
+/* Marketing, sign-in and legal phone rules (docs/plans/2026-12-02-mobile-closeout.md). */
+/* ==== F534: end ==== */
