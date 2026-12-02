@@ -95,11 +95,16 @@
   .ltv-channelbar .ltv-paste:not(.is-open) { display: none; }
   .ltv-channelbar .ltv-paste .ltv-paste-toggle { display: none; }
   .ltv-channelbar .ltv-strip-wrap { flex: 1 0 100%; }
+  /* F519 (NAV-3): full screen above the phone header (500) and the bottom nav (900); the stack is listed in
+     mobileNav.css. Its padding clears the notch and the home indicator. */
   .ltv-sheet {
-    display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--fg);
-    padding: 12px 14px; gap: 10px; overflow: hidden;
+    display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 950; background: var(--bg); color: var(--fg);
+    padding: 12px 14px; gap: 10px; overflow: hidden; box-sizing: border-box;
+    padding-top: calc(12px + var(--sat, 0px));
+    padding-bottom: calc(12px + var(--sab, 0px));
   }
   .ltv-sheet-head { display: flex; align-items: center; gap: 10px; }
+  .ltv-sheet-head .ltv-arrow, .ltv-sheet-head .ltv-action-btn { flex: none; min-width: 44px; min-height: 44px; }
   .ltv-sheet-title { flex: 1; margin: 0; font-size: 18px; font-weight: 800; outline: none; }
   .ltv-sheet-find { flex: none; min-width: 0; }
   .ltv-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }

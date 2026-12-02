@@ -16,12 +16,25 @@ export default function MobileBottomNav({
   lang = 'en',
 }) {
   const hi = lang === 'hi';
+  // F519 (NAV-9): one item marks where the user is. An overlay the user opened (chat, account sheet, drawer) wins over
+  // the page under it; Live TV marks nothing (F484); otherwise Home on the home desk and Desks on any other desk.
+  let current = null;
+  if (aiOpen) current = 'ai';
+  else if (accountOpen) current = 'account';
+  else if (desksOpen) current = 'desks';
+  else if (filesOpen) current = 'files';
+  else if (liveTvOpen) current = null;
+  else current = activeTab === 'home' ? 'home' : 'desks';
+  const item = (id) => ({
+    className: `mob-nav-item${current === id ? ' active' : ''}`,
+    'aria-current': current === id ? 'page' : undefined,
+  });
 
   return (
     <nav className="mobile-bottom-nav" aria-label={hi ? 'मोबाइल नेविगेशन' : 'Mobile Navigation'}>
       <button
         type="button"
-        className={`mob-nav-item${activeTab === 'home' && !aiOpen && !filesOpen && !accountOpen && !liveTvOpen ? ' active' : ''}`}
+        {...item('home')}
         onClick={() => onDesk?.('home')}
         aria-label={hi ? 'मुख्य पृष्ठ' : 'Home'}
       >
@@ -31,7 +44,7 @@ export default function MobileBottomNav({
 
       <button
         type="button"
-        className="mob-nav-item"
+        {...item('desks')}
         onClick={() => onOpenDesks?.()}
         aria-label={hi ? 'डेस्क नेविगेशन' : 'Browse desks'}
         aria-expanded={desksOpen}
@@ -46,6 +59,7 @@ export default function MobileBottomNav({
           type="button"
           className={`mob-nav-fab${aiOpen ? ' active' : ''}`}
           onClick={() => onOpenAi?.()}
+          aria-pressed={aiOpen}
           aria-label={hi ? 'एआई शोध' : 'Ask AI'}
           title={hi ? 'एआई अनुसंधान सहायक' : 'Ask AI Research Assistant'}
         >
@@ -55,7 +69,7 @@ export default function MobileBottomNav({
 
       <button
         type="button"
-        className={`mob-nav-item${filesOpen ? ' active' : ''}`}
+        {...item('files')}
         onClick={() => onOpenFiles?.()}
         aria-label={hi ? 'निजी फ़ाइलें' : 'Files'}
       >
@@ -66,7 +80,7 @@ export default function MobileBottomNav({
       <button
         ref={accountRef}
         type="button"
-        className={`mob-nav-item${accountOpen ? ' active' : ''}`}
+        {...item('account')}
         onClick={() => onOpenAccount?.()}
         aria-label={hi ? 'खाता एवं क्रेडिट' : 'Account'}
       >

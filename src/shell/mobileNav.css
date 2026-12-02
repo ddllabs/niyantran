@@ -1,4 +1,14 @@
 /* ── Mobile Bottom Navigation Bar (<768px) ── */
+/* F519: the phone z-index stack (up to 768px). Keep new overlays in this order and update the list.
+     5-6    Live TV pinned stage and channel bar (liveTv.css)
+     500    phone header (.nter-mobile-header, below)
+     600    fact-check choose sheet, between the header and the nav (factcheck/factCheck.css)
+     900    bottom nav (.mobile-bottom-nav, below)
+     910/920  account sheet scrim / sheet, ending at the nav (below)
+     939/940  desk drawer scrim / drawer, ending at the nav (below)
+     950    Live TV channel picker sheet, full screen over both bars (liveTv/channelBar.css)
+     960    persona chooser, full screen over everything (onboarding.css)
+   The picker sheet and the fact-check sheet are never open together. */
 .mobile-bottom-nav {
   display: none;
 }
@@ -49,6 +59,23 @@
   .mob-nav-item.active {
     color: var(--accent, #123db5);
     font-weight: 600;
+  }
+
+  /* F519 (NAV-9): the active item also carries a bar on the nav's top edge, so it is not shown by colour alone. */
+  .mob-nav-item {
+    position: relative;
+  }
+
+  .mob-nav-item.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 28px;
+    height: 3px;
+    margin-left: -14px;
+    border-radius: 0 0 3px 3px;
+    background: currentColor;
   }
 
   .mob-nav-fab-wrap {
