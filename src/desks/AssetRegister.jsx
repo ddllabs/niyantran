@@ -219,7 +219,7 @@ export default function AssetRegister({ feed, selected, onSelect, featureName, v
           <span>
             <b>{view.length}</b> records
           </span>
-          <span>Click a row for event analytics</span>
+          <span>Select a row for event analytics</span>
         </div>
         <div className="alw-tablewrap">
           <table className="alw-table">
@@ -234,7 +234,7 @@ export default function AssetRegister({ feed, selected, onSelect, featureName, v
               {view.map((p) => (
                 <tr key={p.id} className={p.id === current?.id ? 'alw-row-selected' : ''} {...rowSelectionProps(() => onSelect?.(p.row || p))} {...rowDragProps(p.row || p, { title: p.name, feature: feed?.feature })}>
                   {copy.columns.map((c, i) => (
-                    <td key={c} className={i === copy.columns.length - 1 ? 'alw-obligation' : i === 1 ? 'alw-kind' : ''} title={String(cell(p, i) || '')}>
+                    <td key={c} className={i === copy.columns.length - 1 ? 'alw-obligation' : i === 1 ? 'alw-kind' : ''} data-label={i > 0 ? c : undefined} title={String(cell(p, i) || '')}>
                       {i === 0 && kind === 'nuclear' ? (
                         <>
                           {p.name}

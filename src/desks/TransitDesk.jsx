@@ -597,7 +597,7 @@ export default function TransitDesk({ workspaceScope = '', onFeed, onSelect, onL
             ['Type', (CATS[item.cat] || CATS.other).l],
             ['Speed', item.sog != null ? `${item.sog} kn` : '—'],
             item.dest ? ['Dest', item.dest] : null,
-            ['', 'click for detail'],
+            ['', 'select for detail'],
           ].filter(Boolean),
         });
       } else {
@@ -850,7 +850,7 @@ export default function TransitDesk({ workspaceScope = '', onFeed, onSelect, onL
                   Pick a <b>region</b> from the dropdown. Markers only load for the area in view.
                 </li>
                 <li>
-                  <b>Scroll</b> to zoom, <b>drag</b> when zoomed, then <b>click a marker</b> for identity and position.
+                  <b>Scroll or pinch</b> to zoom, <b>drag</b> when zoomed, then <b>select a marker</b> for identity and position.
                 </li>
                 <li>
                   Use search for a callsign or ship name. Coloured chips under the map filter ship types.
@@ -991,7 +991,7 @@ export default function TransitDesk({ workspaceScope = '', onFeed, onSelect, onL
                       ))}
                     </div>
                   )}
-                  <div className="sb-d-foot">Click a marker on the map, or a row here, for position and identity. AIS does not carry a recommendation.</div>
+                  <div className="sb-d-foot">Select a marker on the map, or a row here, for position and identity. AIS does not carry a recommendation.</div>
                 </>
               )}
               {ship && (

@@ -58,6 +58,7 @@ import { comparisonYearPicker, modulePicker, yearsPicker } from '../lib/modulePi
 import IndustryDesk from './IndustryDesk.jsx';
 import { tenderCloseBand, applyVizFilter } from '../lib/nationalKpi.js';
 import FeedLoader from '../shell/FeedLoader.jsx';
+import { phoneNow } from '../shell/backStack.js';
 import DeskStateShell from '../shell/DeskStateShell.jsx';
 import ColumnChooser from '../shell/ColumnChooser.jsx';
 import { VizFilterChip } from '../shell/AnalyticsViz.jsx';
@@ -126,6 +127,8 @@ export default function DeskView({
   onReveal,
   workspaceScope = '',
 }) {
+  // F535 (DSN-6): on a phone a row's title is not a link to the source; a tap anywhere on the row opens the record.
+  const phone = phoneNow();
   const [q, setQ] = useWorkspaceState('table.q', '', workspaceScope);
   const deferredQ = useDeferredValue(q);
   const [savedSort, setSort] = useWorkspaceState('table.sort', { key: '', dir: 'asc' }, workspaceScope);
@@ -950,6 +953,7 @@ export default function DeskView({
                         Boolean(selected && deskRowKey(selected) === deskRowKey(row));
                       const close = /central tender/i.test(featureName) ? tenderCloseBand(row) : null;
                       const rowClass = [on ? 'on' : '', close?.tone ? `close-${close.tone}` : ''].filter(Boolean).join(' ');
+                      let detailCount = 0;
                       return (
                         <tr
                           key={rowId}
@@ -963,6 +967,9 @@ export default function DeskView({
                           {cols.map((c, ci) => {
                             const raw = c.key === '_closes' ? tenderCloseBand(row).label : cellOf(row, c);
                             const text = formatCell(raw, c) || '-';
+                            // F535 (DSN-4): a phone shows a row as a card of at most three label/value lines; a '-' is not a line.
+                            const empty = ci > 0 && text === '-';
+                            const detailRank = ci > 0 && !empty ? ++detailCount : 0;
                             const pillText = c.pill && text !== '-' ? formatStatus(raw) : text;
                             const display = ci === 0 ? truncateTwoLines(text, 160) : cellText(c.pill ? pillText : text);
                             const href =
@@ -973,8 +980,11 @@ export default function DeskView({
                               <td
                                 key={c.key}
                                 title={raw || text}
+                                data-label={ci > 0 ? c.label : undefined}
+                                data-rank={detailRank || undefined}
                                 className={
                                   [
+                                    empty ? 'is-empty' : '',
                                     c.num || c.pct || c.inr ? 'num' : '',
                                     c.key === 'station' ? 'station-cell' : '',
                                     c.key === 'jurisdiction' ? 'jurisdiction-cell' : '',
@@ -987,7 +997,7 @@ export default function DeskView({
                                 {ci === 0 ? (
                                   <span className="name-cell">
                                     <i className="status-dot" />
-                                    {href ? (
+                                    {href && !phone ? (
                                       <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
                                         {display}
                                       </a>

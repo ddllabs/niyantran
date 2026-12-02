@@ -22,7 +22,7 @@ export default function DeskGuide({ tab, label, buckets, onFeature }) {
             Pick a <b>module name</b> in the menu. That loads the table or map.
           </li>
           <li>
-            Use search, filters and the right rail on the module itself. Click a row for evidence.
+            Use search, filters and the right rail on the module itself. Select a row for evidence.
           </li>
         </ol>
       </div>

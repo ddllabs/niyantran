@@ -150,7 +150,7 @@ export default function EnergyDesk({ feed, selected, onSelect, onAsk, vizFilter,
                       <span className="geo-bar-v">
                         {c.v}
                         {c.chg ? `  ${c.chg}` : ''}
-                        <small style={{ display: 'block', opacity: 0.7 }}>As of {c.as_of || asOf}</small>
+                        <small className="geo-asof-note">As of {c.as_of || asOf}</small>
                       </span>
                     </div>
                   );

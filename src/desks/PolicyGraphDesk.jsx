@@ -236,7 +236,7 @@ export default function PolicyGraphDesk({ workspaceScope = '', feed, selected, o
                 );
               })}
             </svg>
-            <div className="pig-hint">Click a node to expand · select for briefing</div>
+            <div className="pig-hint">Select a node to expand it and open its briefing</div>
             <div className="pig-legend">
               <span>
                 <i style={{ background: '#647C3C' }} />

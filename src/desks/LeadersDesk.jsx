@@ -106,7 +106,7 @@ export default function LeadersDesk({ workspaceScope = '', feed, selected, onSel
               <span>Leader profiles · {leaders.length}</span>
             </div>
             <p className="desk-note" style={{ padding: '8px 12px 0' }}>
-              Click a card to open its record in the side panel. Placeholder titles show as Not verified. This is not a ranking.
+              Select a card to open its record in the side panel. Placeholder titles show as Not verified. This is not a ranking.
             </p>
             <div className="geo-panel-b">
               <div className="geo-egrid">
