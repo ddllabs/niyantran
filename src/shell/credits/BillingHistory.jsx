@@ -69,7 +69,8 @@ export default function BillingHistory({ invoices, invoiceError, revision, onRef
     catch { setError('Payment history could not be loaded. Please refresh.'); }
     finally { setBusy(false); }
   }
-  return <section className="billing-surface" aria-labelledby="billing-history-title">
+  // id and tabIndex: the plan review sends a buyer here when a payment's confirmation is still pending (F514)
+  return <section id="billing-history" tabIndex={-1} className="billing-surface" aria-labelledby="billing-history-title">
     <div className="billing-section-head"><div><h3 id="billing-history-title">Billing history</h3><p>Payments, receipts and invoices in one place.</p></div><button type="button" className="billing-secondary" disabled={busy} onClick={refresh}>{busy ? 'Refreshing…' : 'Refresh'}</button></div>
     {error ? <p role="alert" className="billing-status billing-status-warn">{error}</p> : orders === null || (invoices === null && !invoiceError) ? <p className="billing-empty">Loading billing history…</p> : <BillingHistoryTable orders={orders} invoices={invoices || []} invoiceError={invoiceError} onOpenInvoice={setInvoiceId} />}
     {invoiceId ? <InvoicePreview invoiceId={invoiceId} onClose={() => setInvoiceId(null)}/> : null}

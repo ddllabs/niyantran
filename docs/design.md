@@ -125,7 +125,19 @@ to backend contracts and does not establish a competing backend architecture.
   - Zero horizontal overflow (`overflow-x: hidden` / flex wrapping across all cards and grids).
   - Desk Landing: Grid collapse to single column at `<=480px`, counter grid collapses to 2 columns with reduced padding at `<=360px`, chart container scales responsively.
   - Front-Page Carousel: Slide reflows into single column at `<=768px`, navigation tabs wrap cleanly without horizontal scroll at `<=360px`.
-  - Live TV: Modal expands to full viewport width/height (`100vw`, `100vh`) on mobile (`<=768px`) with 0 border-radius; player stage adapts fluidly; transcript search expands to 100% width; transcript cues stack timestamp and speaker above text without fixed-width clipping on 320px screens.
+  - Live TV on phones (up to 600px wide): Live TV is a page, not a modal. The phone layout is specified in `docs/specs/2026-12-02-live-tv-phone-layout.md` and shipped by task F500. It is in progress, not yet released.
+    - Video pinned: the phone page has a bounded height with one scroller. The 16:9 video stays under the top bar, and only the panel below it scrolls.
+    - Channel selector: "My list", "Hindi" and "English" with their counts on the left. On the right, two icon buttons: Channels (opens the full-screen channel list) and Paste a link. The paste field is closed by default. The channel strip sits below the selector and scrolls away while idle.
+    - Now playing: a compact row with the tile, the name on one line, a badge, one detail line, and a Follow star button that shows `aria-pressed` when following.
+    - Stream player (HLS): our own control bar on the video (play or pause, mute and volume, jump to live, fullscreen), plus Reload feed. The fact-check pill stays top-right and the claim strip sits above the bar.
+    - YouTube embed: nothing of ours over the video's bottom 48px or top corners, so YouTube's own controls stay clear. A slim row under the video holds Unmute, Reload feed, Fullscreen and the fact-check status chip, with 44px tap areas. There is no Pause of ours.
+    - Contextual chips (Open Desk, Back to channels, Watch on YouTube, Return to Live Feed) appear in one row only when they apply.
+    - Fact-check card while idle: title and status, headline, price line, a full-width start button and the disclaimer.
+    - Picker: a bottom sheet under the pinned video, so the video stays in view. Start and Cancel stay visible at its bottom. Escape closes it and focus returns to the start button.
+    - While checking: the pinned video, a status row, the tabs (Claims, Transcript, Summary), the tally tiles, the claim cards and the disclaimer, all in the one scroller.
+    - Sizes: every control has a tap area of at least 44 by 44px, and icon-only buttons have tooltips and accessible names. No text is under 11px, and body text is 14px. There is no horizontal page scroll at 320, 360, 390 or 430px wide.
+    - Colour and theme: the layout uses the app's existing design tokens in light and dark themes. Verdicts keep their glyph and label, so colour is never the only signal. `prefers-reduced-motion` is respected.
+    - Above 600px the current layout stays, including landscape phones, until a later decision.
   - NTER.news Rail: Cards reflow to 1 column at `<=480px`, header wraps flex items cleanly, brand metadata remains accessible.
 
 ### Deployment Architecture

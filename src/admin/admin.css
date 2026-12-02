@@ -1016,6 +1016,11 @@ a.adm-btn {
   --px: 0px;
   --py: 0px;
 }
+/* F501: below 980 px the page root is bounded on /admin, so a short (landscape) phone scrolls the
+   login itself rather than cutting the card off. */
+@media (max-width: 980px) {
+  .adm-login { overflow-y: auto; }
+}
 .adm-login-art {
   position: absolute;
   inset: 0;

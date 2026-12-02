@@ -17,6 +17,7 @@ import GoogleSignInButton from './GoogleSignInButton.jsx';
 import DataGlobe from './DataGlobe.jsx';
 import { prefetchTerminal } from '../lib/loadTerminal.js';
 import { trackGaEvent } from '../lib/siteHead.js';
+import { mailProviderFor } from './mailProvider.js';
 
 export default function SignupPage({ onSuccess, onLogin }) {
   const [error, setError] = useState('');
@@ -26,8 +27,11 @@ export default function SignupPage({ onSuccess, onLogin }) {
   const [resending, setResending] = useState(false);
   const [resendStatus, setResendStatus] = useState('');
   const [cooldown, setCooldown] = useState(0);
+  // F514: the persona error is shown beside the persona choices, which are scrolled to and focused.
+  const [personaError, setPersonaError] = useState('');
 
   const root = useRef(null);
+  const personaBlock = useRef(null);
 
   // F145: likely to sign in next, so fetch the terminal in the background.
   useEffect(() => { prefetchTerminal(); }, []);
@@ -49,6 +53,23 @@ export default function SignupPage({ onSuccess, onLogin }) {
     e.preventDefault();
     select(options[next].id);
     e.currentTarget.parentElement.querySelectorAll('[role="radio"]')[next]?.focus();
+  }
+
+  function pickPersona(id) {
+    setPersonaId(id);
+    setPersonaError('');
+  }
+
+  // A tap on "Create account" without a persona must not fail out of sight: bring the choices on screen,
+  // put focus on them (the error is announced through the alert beside them) and leave the page where it is
+  // under the sticky header.
+  function revealPersonaError() {
+    const block = personaBlock.current;
+    if (!block) return;
+    const target = block.querySelector('[role="radio"][tabindex="0"]') || block.querySelector('[role="radio"]');
+    target?.focus?.({ preventScroll: true });
+    const calm = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    block.scrollIntoView?.({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
   }
 
   async function handleResend() {
@@ -115,8 +136,9 @@ export default function SignupPage({ onSuccess, onLogin }) {
     setError('');
 
     if (!personaId) {
-      setError('Choose who you are working as.');
+      setPersonaError('Choose who you are working as.');
       setPending(false);
+      revealPersonaError();
       return;
     }
     if (pass !== pass2) {
@@ -168,6 +190,9 @@ export default function SignupPage({ onSuccess, onLogin }) {
     setPending(false);
   }
 
+  // The verify-email page names a provider only for an address that is really on it.
+  const mailProvider = mailProviderFor(verificationSentEmail);
+
   return (
     <div className="mkt-login mkt-login-globe mkt-signup" ref={root} onMouseMove={onMove}>
       <aside className="mkt-signup-context" aria-labelledby="signup-context-title">
@@ -185,12 +210,12 @@ export default function SignupPage({ onSuccess, onLogin }) {
           <div className="mark">
             <img src="/brand/logo-128.webp" alt="" />
           </div>
-          <h1>VERIFY GMAIL</h1>
+          <h1>VERIFY YOUR EMAIL</h1>
           <div className="tag">ACTIVATION LINK DISPATCHED</div>
 
           <div style={{ marginTop: '20px', textAlign: 'left' }}>
             <label style={{ display: 'block', fontSize: '11px', letterSpacing: '0.08em', color: '#5c564e', marginBottom: '8px', fontWeight: '700', textTransform: 'uppercase' }}>
-              Verify your Gmail
+              Verify your email
             </label>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input
@@ -209,26 +234,30 @@ export default function SignupPage({ onSuccess, onLogin }) {
                   outline: 'none',
                 }}
               />
-              <a
-                href="https://mail.google.com"
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#ea4335',
-                  color: '#ffffff',
-                  padding: '12px 16px',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  textDecoration: 'none',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Open Gmail ↗
-              </a>
+              {mailProvider ? (
+                <a
+                  href={mailProvider.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    minHeight: '44px',
+                    boxSizing: 'border-box',
+                    background: mailProvider.name === 'Gmail' ? '#ea4335' : '#012ea1',
+                    color: '#ffffff',
+                    padding: '12px 16px',
+                    borderRadius: '6px',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    textDecoration: 'none',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Open {mailProvider.name} ↗
+                </a>
+              ) : null}
             </div>
           </div>
 
@@ -251,14 +280,14 @@ export default function SignupPage({ onSuccess, onLogin }) {
               type="button"
               onClick={handleResend}
               disabled={cooldown > 0 || resending}
-              style={{ background: 'none', border: 'none', color: cooldown > 0 ? '#64748b' : '#012ea1', cursor: cooldown > 0 ? 'default' : 'pointer', padding: 0, textDecoration: 'underline' }}
+              style={{ background: 'none', border: 'none', color: cooldown > 0 ? '#64748b' : '#012ea1', cursor: cooldown > 0 ? 'default' : 'pointer', padding: 0, minHeight: '44px', textDecoration: 'underline' }}
             >
               {resending ? 'Resending…' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend verification email'}
             </button>
             <button
               type="button"
               onClick={() => setVerificationSentEmail('')}
-              style={{ background: 'none', border: 'none', color: '#5c564e', cursor: 'pointer', padding: 0 }}
+              style={{ background: 'none', border: 'none', color: '#5c564e', cursor: 'pointer', padding: 0, minHeight: '44px' }}
             >
               Use different email
             </button>
@@ -281,10 +310,14 @@ export default function SignupPage({ onSuccess, onLogin }) {
           <div className="tag">SIGN UP</div>
 
             <form onSubmit={handleSubmit} autoComplete="off">
-              <div className="mkt-signup-block">
+              {/* scroll-margin keeps the heading clear of the sticky 72px site header when it is scrolled to */}
+              <div className="mkt-signup-block" ref={personaBlock} style={{ scrollMarginTop: '88px' }}>
                 <h2 className="mkt-signup-label">Who are you working as?</h2>
                 <p className="mkt-signup-lead">Sets your starting desk and research perspective. All desks are available.</p>
-                <div className="mkt-signup-persona-grid" role="radiogroup" aria-label="Working as">
+                <div id="signup-persona-error" className="mkt-err" role="alert" style={{ minHeight: 0, margin: personaError ? '0 0 10px' : 0 }}>
+                  {personaError}
+                </div>
+                <div className="mkt-signup-persona-grid" role="radiogroup" aria-label="Working as" aria-invalid={Boolean(personaError)} aria-describedby={personaError ? 'signup-persona-error' : undefined}>
                   {PERSONAS.map((p, index) => (
                     <button
                       key={p.id}
@@ -292,10 +325,10 @@ export default function SignupPage({ onSuccess, onLogin }) {
                       role="radio"
                       aria-checked={personaId === p.id}
                       tabIndex={personaId === p.id || (!personaId && index === 0) ? 0 : -1}
-                      onKeyDown={(e) => chooseRadio(e, PERSONAS, index, setPersonaId)}
+                      onKeyDown={(e) => chooseRadio(e, PERSONAS, index, pickPersona)}
                       className={`mkt-signup-persona tone-${p.tone}${personaId === p.id ? ' on' : ''}`}
                       style={{ '--persona-img': `url(${p.img})` }}
-                      onClick={() => setPersonaId(p.id)}
+                      onClick={() => pickPersona(p.id)}
                     >
                       <strong>{p.label}</strong>
                       <span>{p.blurb}</span>

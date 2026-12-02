@@ -25,21 +25,32 @@ const rule = (source, selector) => {
 
 describe('phone layout (up to 600px)', () => {
   const phone = media(page, '(max-width: 600px)');
+  // F500 T1 moved the pinned-video rules (the sticky stage, the dissolved columns, .ltv-main's padding and scroll
+  // padding) out of the F366 phone block into the anchored F500 T1 block at the end of the sheet, where they come with
+  // the bounded page height that makes the pin work (liveTvPhonePin.test.js). These two tests read that block now.
+  const t1 = page.slice(page.indexOf('/* ===== F500 T1:'), page.indexOf('/* ===== end F500 T1 ===== */'));
+  const pinned = media(t1, '(max-width: 600px)');
   it('keeps the video at the top of the screen while the panel scrolls under it', () => {
-    expect(rule(phone, '.ltv-player-stage')).toMatch(/position:\s*sticky/);
-    expect(rule(phone, '.ltv-player-stage')).toMatch(/top:\s*0/);
-    expect(rule(phone, '.ltv-player-stage')).toMatch(/background:\s*var\(--bg\)/);
-    // The stage shares a parent with the panel only when the video column dissolves into the split.
-    expect(rule(phone, '.ltv-videocol')).toMatch(/display:\s*contents/);
+    expect(rule(pinned, '.ltv-player-stage')).toMatch(/position:\s*sticky/);
+    // F500 T1: no longer `top: 0`: sticky offsets count from inside the scroller's padding, so the stage sticks at
+    // minus .ltv-main's top padding to sit on the top bar's edge (measured: 8px low with `top: 0`).
+    expect(rule(pinned, '.ltv-player-stage')).toMatch(/top:\s*calc\(-1 \* var\(--ltv-main-pt\)\)/);
+    expect(rule(pinned, '.ltv-player-stage')).toMatch(/background:\s*var\(--bg\)/);
+    // The stage shares a parent with the panel only when the video column dissolves into the split (F500 T1: the
+    // body and the split dissolve too, so the stage stays pinned past the end of the split).
+    expect(rule(pinned, '.ltv-body, .ltv-split, .ltv-videocol')).toMatch(/display:\s*contents/);
   });
   it('keeps a focused control from hiding under the sticky video', () => {
-    expect(rule(phone, '.ltv-main')).toMatch(/scroll-padding-top:\s*calc\(\(100vw - 24px\) \* 9 \/ 16/);
+    // Fix round A: the padding is the stage's measured height (--ltv-stage-h, which counts a YouTube player's row);
+    // the 16:9 video is only its fallback (liveTvPhonePin.test.js pins the exact value).
+    expect(rule(pinned, '.ltv-main')).toMatch(/scroll-padding-top:\s*calc\(var\(--ltv-stage-h, calc\(\(100vw - 24px\) \* 9 \/ 16/);
   });
   it('hides the channel strip arrows: the strip scrolls by touch', () => {
     expect(rule(phone, '.ltv-strip-arrows')).toMatch(/display:\s*none/);
   });
   it('is sticky nowhere else on the page: the video stays put on a phone only (F402 removed the sticky lower tabs and panel)', () => {
-    expect(page.replace(phone, '').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/position:\s*sticky/);
+    // F500 T1: the one sticky rule now lives in the T1 block's phone query (it was in the F366 phone block).
+    expect(page.replace(pinned, '').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/position:\s*sticky/);
     expect(rule(media(panelCss, '(min-width: 1081px)'), '.ltv-panelcol > .fc-panel')).not.toMatch(/sticky/);
   });
   it('lets the now-playing buttons wrap evenly under the title', () => {

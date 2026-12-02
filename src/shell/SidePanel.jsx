@@ -225,6 +225,27 @@ export function panelDragProps({ onAi, act, handOff = handOffAiDrop }) {
   };
 }
 
+/** The shell's phone layout (mobileNav.css, src/ai/usePhoneLayout.js); false with no window. */
+const PHONE_QUERY = '(max-width: 768px)';
+const isPhone = (doc) => Boolean((doc?.defaultView || (typeof window !== 'undefined' ? window : null))?.matchMedia?.(PHONE_QUERY)?.matches);
+
+/**
+ * Where a press does not count as outside the open chat (F479, F511): the panel; on phones the bottom nav and the
+ * app header, which hold the chat's own controls; and, on phones only, the open desk drawer with its scrim, which
+ * the header's menu button opens over the chat, so dismissing the drawer leaves the chat open. On a desktop the
+ * rail is always on the page and a click on a desk still dismisses the chat. Layers the chat portals to body
+ * ([data-panel-portal]) are kept by isOutsideTarget itself.
+ */
+export function chatKeepZones(doc, aside) {
+  const phoneOnly = isPhone(doc) ? ['.desk-rail.open', '.desk-rail-scrim'] : [];
+  return [aside, ...['.mobile-bottom-nav', '.nter-mobile-header', ...phoneOnly].map((s) => doc?.querySelector?.(s))].filter(Boolean);
+}
+
+/** F511 (SHELL-7): a tap on the dim behind the phone's source sheet closes the source, as the sheet's own Back does. */
+export function closeSourceSheet(viewer) {
+  viewer?.querySelector?.('.ai-work-back')?.click();
+}
+
 export default function SidePanel({ panel, hasRail, feed, selected, onSelect, lang, loading, vizFilter, tab, featureName, phoneBarSlot }) {
   const { state, act, seed, consumeSeed, width, setWidth, expanded, userExpanded, setUserExpanded, setCitation, citation, citationExpanded } = panel;
   const [viewerSlot, setViewerSlot] = useState(null);
@@ -243,7 +264,7 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
     return attachOutsideClose(document, {
       // F479: on phones the chat's controls (model, new chat, More) sit in the app header, outside the
       // panel; a tap there is not a tap outside the chat.
-      zones: () => [asideRef.current, document.querySelector('.mobile-bottom-nav'), document.querySelector('.nter-mobile-header')].filter(Boolean),
+      zones: () => chatKeepZones(document, asideRef.current),
       onOutside: () => act({ type: 'dismiss-ai' }),
     });
   }, [state.open, state.active, act]);
@@ -437,6 +458,8 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
         ) : null}
       </div>
       </PanelOverlay>
+      {/* F511: the phone source sheet's dim (CSS shows it up to 768 px); outside the overlay, whose chat is inert. */}
+      {citationExpanded ? <div className="cov-dim" aria-hidden="true" onClick={() => closeSourceSheet(viewerSlot)} /> : null}
     </aside>
   );
 }

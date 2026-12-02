@@ -89,3 +89,13 @@
 @media(prefers-reduced-motion:reduce){.v6-landing-tabs button{transition:none}}
 .v6-directory-open{background:var(--bg);color:var(--text);border-color:var(--line)}
 .v6-directory-open:hover{background:var(--panel)}
+
+/* F511 (BP-3): from 769 px up the brand and the utilities share the first row at every width, so the bar's height
+   does not jump as the window widens (it wrapped the utilities to a row of their own between 769 and about 830 and
+   between 901 and about 960). The utilities take the rest of the row and the search box gives way first. */
+@media(min-width:769px) {
+  .with-v6-directory .shell-header-utilities { flex:1 1 0;justify-content:flex-end; }
+  .with-v6-directory .v6-directory-control,.with-v6-directory .top-actions { flex:none; }
+  .with-v6-directory .desk-catalogue-search { flex:0 1 auto;min-width:0; }
+  .with-v6-directory .catalogue-open { max-width:100%; }
+}

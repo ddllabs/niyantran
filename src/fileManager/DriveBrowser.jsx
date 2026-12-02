@@ -13,7 +13,7 @@
  * - Loading skeletons, empty states (Empty folder, Search, Filters, Organisation, Trash, Artifacts)
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Folder,
   FileText,
@@ -37,12 +37,14 @@ import {
   Building2,
   Filter,
   Upload,
+  FolderInput,
 } from 'lucide-react';
 import {
   formatBytes,
   formatRelativeDate,
 } from './fileManagerService.js';
 import { isPdfMimeType, isIndexableFile } from '../types/fileManager.ts';
+import useFileManagerLayout from './useFileManagerLayout.js';
 
 /**
  * Returns recognizable icon for file MIME type and extension.
@@ -95,6 +97,9 @@ function getFileIcon(mimeType = '', name = '', size = 18) {
   return <FileText size={size} style={{ color: 'var(--muted)' }} />;
 }
 
+/** F513: a second open this soon after the first is the other half of a double tap, not a new choice. */
+const OPEN_GUARD_MS = 400;
+
 export default function DriveBrowser({
   folders = [],
   files = [],
@@ -125,19 +130,18 @@ export default function DriveBrowser({
   onRestoreItem,
   onPermanentDeleteItem,
   onUploadClick,
+  onMoveItem,
 }) {
   const [activeMenuId, setActiveMenuId] = useState(null);
-  const [isMobileScreen, setIsMobileScreen] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
+  // F513: `phone` is the phone layout (the same media query as the stylesheet's, so the two cannot disagree: it was
+  // 640 px here and 768 px there, and the table, 780 px wide, showed in the phone's styles between the
+  // two). `tap` adds coarse pointers: there a tap opens an item and the checkbox selects it. Both are false without
+  // a window, so the desktop markup is unchanged.
+  const { phone, tap } = useFileManagerLayout();
+  const lastOpenAt = useRef(0);
 
-  useEffect(() => {
-    function handleResize() {
-      setIsMobileScreen(window.innerWidth < 640);
-    }
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  const effectiveViewMode = isMobileScreen ? 'grid' : viewMode;
+  const effectiveViewMode = phone ? 'grid' : viewMode;
+  const hasSelection = selectedFolderIds.length + selectedFileIds.length > 0;
 
   const totalItemsCount = folders.length + files.length;
   const isAllSelected =
@@ -159,7 +163,9 @@ export default function DriveBrowser({
     if (!activeMenuId) return;
 
     const onPointerDown = (e) => {
-      if (!e.target.closest('.fm-context-menu') && !e.target.closest('.fm-btn-icon')) {
+      // The scrim (touch only) closes the menu by its own click, so the tap that dismisses the menu is not also a tap
+      // on the card behind it.
+      if (!e.target.closest('.fm-context-menu') && !e.target.closest('.fm-btn-icon') && !e.target.closest('.fm-menu-scrim')) {
         setActiveMenuId(null);
       }
     };
@@ -186,6 +192,78 @@ export default function DriveBrowser({
   const ownerLabel = currentUser?.email
     ? currentUser.email.split('@')[0]
     : 'Me';
+
+  // F513 OTHER-2: where a tap opens, the row or card opens on one click and the checkbox alone selects. The desktop
+  // keeps select on click and open on double click.
+  //
+  // A double tap sends two clicks. The first opens a folder; the second would land on whatever item of the new folder
+  // is then under the finger and open that too. So an open within OPEN_GUARD_MS of the previous one is ignored; a
+  // single tap is never delayed.
+  const openOnce = (open) => {
+    const now = Date.now();
+    if (now - lastOpenAt.current < OPEN_GUARD_MS) return;
+    lastOpenAt.current = now;
+    open();
+  };
+  const folderClick = (folder) => (e) => (
+    tap ? openOnce(() => onOpenFolder(folder)) : onSelectFolder(folder.id, e.shiftKey, e.ctrlKey || e.metaKey)
+  );
+  const fileClick = (file) => (e) => (
+    tap ? openOnce(() => onPreviewFile(file)) : onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)
+  );
+  const folderDoubleClick = (folder) => (tap ? undefined : () => onOpenFolder(folder));
+  const fileDoubleClick = (file) => (tap ? undefined : () => onPreviewFile(file));
+
+  // F513: on a touch screen an open item menu has a transparent scrim under it. A tap outside the menu only closes it;
+  // without the scrim the same tap would also open the folder or file under the finger.
+  const menuScrim = tap && activeMenuId ? (
+    <div className="fm-menu-scrim" aria-hidden="true" onClick={() => setActiveMenuId(null)} />
+  ) : null;
+
+  // The selection checkbox. On a touch screen it sits in a 44 by 44 px label, so the hit area is the tap area (a
+  // native checkbox is 13 px and cannot take padding).
+  const renderCheckbox = (props) => (
+    tap ? (
+      <label className="fm-check-hit">
+        <input type="checkbox" {...props} />
+      </label>
+    ) : (
+      <input type="checkbox" {...props} />
+    )
+  );
+
+  // The name of an item where a tap opens: a real button (the keyboard path: Tab, Enter or Space). Its click stops
+  // here so the row's or card's own click does not open the item a second time.
+  const nameButton = ({ className, title, onOpen, children }) => (
+    <button
+      type="button"
+      className={`${className} fm-name-btn`}
+      title={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        openOnce(onOpen);
+      }}
+    >
+      {children}
+    </button>
+  );
+
+  // F513 OTHER-1: Move in an item's menu, so one item can be moved by touch (the selection bar's Move needs a
+  // selection and a bar that reaches the screen). Touch only: the desktop menu is unchanged.
+  const renderMoveItem = (item, kind) => (
+    tap && onMoveItem && !isTrash ? (
+      <button
+        type="button"
+        className="fm-nav-btn"
+        onClick={() => {
+          setActiveMenuId(null);
+          onMoveItem(item, kind);
+        }}
+      >
+        <FolderInput size={13} /> Move
+      </button>
+    ) : null
+  );
 
   // Render AI Indexing Status Pills (per Section 6 requirements)
   const renderIndexStatusPill = (file) => {
@@ -378,6 +456,7 @@ export default function DriveBrowser({
   if (effectiveViewMode === 'list') {
     return (
       <div className="fm-table-wrap" onClick={handleContainerClick}>
+        {menuScrim}
         {/* Trash Retention Warning Banner */}
         {isTrash && (
           <div className="fm-trash-notice-banner" role="status">
@@ -392,12 +471,11 @@ export default function DriveBrowser({
           <thead>
             <tr>
               <th style={{ width: 36, textAlign: 'center' }}>
-                <input
-                  type="checkbox"
-                  checked={isAllSelected}
-                  onChange={(e) => onSelectAll(e.target.checked)}
-                  aria-label="Select all files and folders"
-                />
+                {renderCheckbox({
+                  checked: isAllSelected,
+                  onChange: (e) => onSelectAll(e.target.checked),
+                  'aria-label': 'Select all files and folders',
+                })}
               </th>
               <th
                 onClick={() => onSortChange?.('name')}
@@ -437,24 +515,37 @@ export default function DriveBrowser({
                 <tr
                   key={`folder-${folder.id}`}
                   className={isSelected ? 'selected' : ''}
-                  onClick={(e) => onSelectFolder(folder.id, e.shiftKey, e.ctrlKey || e.metaKey)}
+                  onClick={folderClick(folder)}
                 >
                   <td style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => onSelectFolder(folder.id, false, true)}
-                      aria-label={`Select folder ${folder.name}`}
-                    />
+                    {renderCheckbox({
+                      checked: isSelected,
+                      onChange: () => onSelectFolder(folder.id, false, true),
+                      'aria-label': `Select folder ${folder.name}`,
+                    })}
                   </td>
                   <td>
-                    <div
-                      className="fm-row-name"
-                      onDoubleClick={() => onOpenFolder(folder)}
-                    >
-                      <Folder size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                      <span title={folder.name}>{folder.name}</span>
-                    </div>
+                    {tap ? (
+                      nameButton({
+                        className: 'fm-row-name',
+                        title: folder.name,
+                        onOpen: () => onOpenFolder(folder),
+                        children: (
+                          <>
+                            <Folder size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                            <span>{folder.name}</span>
+                          </>
+                        ),
+                      })
+                    ) : (
+                      <div
+                        className="fm-row-name"
+                        onDoubleClick={folderDoubleClick(folder)}
+                      >
+                        <Folder size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                        <span title={folder.name}>{folder.name}</span>
+                      </div>
+                    )}
                   </td>
                   <td style={{ color: 'var(--muted)', fontSize: 13 }}>—</td>
                   <td style={{ color: 'var(--muted)', fontSize: 13 }}>—</td>
@@ -497,6 +588,7 @@ export default function DriveBrowser({
                               >
                                 <Pencil size={13} /> Rename
                               </button>
+                              {renderMoveItem(folder, 'folder')}
                               <button
                                 type="button"
                                 className="fm-nav-btn text-danger"
@@ -555,27 +647,40 @@ export default function DriveBrowser({
                 <tr
                   key={`file-${file.id}`}
                   className={isSelected ? 'selected' : ''}
-                  onClick={(e) => onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)}
+                  onClick={fileClick(file)}
                   draggable={Boolean(onFileDragStart) && view !== 'trash'}
                   onDragStart={onFileDragStart && view !== 'trash' ? (e) => onFileDragStart(e, file) : undefined}
                   onDragEnd={onFileDragEnd}
                 >
                   <td style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => onSelectFile(file.id, false, true)}
-                      aria-label={`Select file ${file.name}`}
-                    />
+                    {renderCheckbox({
+                      checked: isSelected,
+                      onChange: () => onSelectFile(file.id, false, true),
+                      'aria-label': `Select file ${file.name}`,
+                    })}
                   </td>
                   <td>
-                    <div
-                      className="fm-row-name"
-                      onDoubleClick={() => onPreviewFile(file)}
-                    >
-                      {getFileIcon(file.mime_type, file.name)}
-                      <span title={file.name}>{file.name}</span>
-                    </div>
+                    {tap ? (
+                      nameButton({
+                        className: 'fm-row-name',
+                        title: file.name,
+                        onOpen: () => onPreviewFile(file),
+                        children: (
+                          <>
+                            {getFileIcon(file.mime_type, file.name)}
+                            <span>{file.name}</span>
+                          </>
+                        ),
+                      })
+                    ) : (
+                      <div
+                        className="fm-row-name"
+                        onDoubleClick={fileDoubleClick(file)}
+                      >
+                        {getFileIcon(file.mime_type, file.name)}
+                        <span title={file.name}>{file.name}</span>
+                      </div>
+                    )}
                   </td>
                   <td style={{ color: 'var(--muted)', fontSize: 13 }}>{docsCount}</td>
                   <td>{renderIndexStatusPill(file)}</td>
@@ -654,6 +759,7 @@ export default function DriveBrowser({
                                 >
                                   <Pencil size={13} /> Rename
                                 </button>
+                                {renderMoveItem(file, 'file')}
                                 <button
                                   type="button"
                                   className="fm-nav-btn text-danger"
@@ -706,6 +812,7 @@ export default function DriveBrowser({
   // ─── Grid View ─────────────────────────────────────────────────────────────
   return (
     <div className="fm-grid-wrap" onClick={handleContainerClick}>
+      {menuScrim}
       {isTrash && (
         <div className="fm-trash-notice-banner" role="status" style={{ marginBottom: 16 }}>
           <AlertCircle size={15} style={{ color: '#b45309', flexShrink: 0 }} />
@@ -725,16 +832,15 @@ export default function DriveBrowser({
             <div
               key={`folder-grid-${folder.id}`}
               className={`fm-grid-card ${isSelected ? 'selected' : ''}`}
-              onClick={(e) => onSelectFolder(folder.id, e.shiftKey, e.ctrlKey || e.metaKey)}
-              onDoubleClick={() => onOpenFolder(folder)}
+              onClick={folderClick(folder)}
+              onDoubleClick={folderDoubleClick(folder)}
             >
               <div className="fm-grid-card-head" onClick={(e) => e.stopPropagation()}>
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onChange={() => onSelectFolder(folder.id, false, true)}
-                  aria-label={`Select folder ${folder.name}`}
-                />
+                {renderCheckbox({
+                  checked: isSelected,
+                  onChange: () => onSelectFolder(folder.id, false, true),
+                  'aria-label': `Select folder ${folder.name}`,
+                })}
                 <div style={{ position: 'relative', display: 'inline-block' }}>
                   <button
                     type="button"
@@ -769,6 +875,7 @@ export default function DriveBrowser({
                           >
                             <Pencil size={13} /> Rename
                           </button>
+                          {renderMoveItem(folder, 'folder')}
                           <button
                             type="button"
                             className="fm-nav-btn text-danger"
@@ -811,9 +918,18 @@ export default function DriveBrowser({
 
               <div className="fm-grid-card-body">
                 <Folder size={36} style={{ color: 'var(--accent)' }} />
-                <span className="fm-grid-card-title" title={folder.name}>
-                  {folder.name}
-                </span>
+                {tap ? (
+                  nameButton({
+                    className: 'fm-grid-card-title',
+                    title: folder.name,
+                    onOpen: () => onOpenFolder(folder),
+                    children: folder.name,
+                  })
+                ) : (
+                  <span className="fm-grid-card-title" title={folder.name}>
+                    {folder.name}
+                  </span>
+                )}
               </div>
 
               <div className="fm-grid-card-footer">
@@ -836,19 +952,18 @@ export default function DriveBrowser({
             <div
               key={`file-grid-${file.id}`}
               className={`fm-grid-card ${isSelected ? 'selected' : ''}`}
-              onClick={(e) => onSelectFile(file.id, e.shiftKey, e.ctrlKey || e.metaKey)}
-              onDoubleClick={() => onPreviewFile(file)}
+              onClick={fileClick(file)}
+              onDoubleClick={fileDoubleClick(file)}
               draggable={Boolean(onFileDragStart) && view !== 'trash'}
               onDragStart={onFileDragStart && view !== 'trash' ? (e) => onFileDragStart(e, file) : undefined}
               onDragEnd={onFileDragEnd}
             >
               <div className="fm-grid-card-head" onClick={(e) => e.stopPropagation()}>
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onChange={() => onSelectFile(file.id, false, true)}
-                  aria-label={`Select file ${file.name}`}
-                />
+                {renderCheckbox({
+                  checked: isSelected,
+                  onChange: () => onSelectFile(file.id, false, true),
+                  'aria-label': `Select file ${file.name}`,
+                })}
                 <div style={{ position: 'relative', display: 'inline-block' }}>
                   <button
                     type="button"
@@ -915,6 +1030,7 @@ export default function DriveBrowser({
                           >
                             <Pencil size={13} /> Rename
                           </button>
+                          {renderMoveItem(file, 'file')}
                           <button
                             type="button"
                             className="fm-nav-btn text-danger"
@@ -957,9 +1073,18 @@ export default function DriveBrowser({
 
               <div className="fm-grid-card-body">
                 {getFileIcon(file.mime_type, file.name, 36)}
-                <span className="fm-grid-card-title" title={file.name}>
-                  {file.name}
-                </span>
+                {tap ? (
+                  nameButton({
+                    className: 'fm-grid-card-title',
+                    title: file.name,
+                    onOpen: () => onPreviewFile(file),
+                    children: file.name,
+                  })
+                ) : (
+                  <span className="fm-grid-card-title" title={file.name}>
+                    {file.name}
+                  </span>
+                )}
                 <div style={{ marginTop: 6 }}>
                   {renderIndexStatusPill(file)}
                 </div>
@@ -978,7 +1103,7 @@ export default function DriveBrowser({
         })}
       </div>
 
-      {onUploadClick && isMobileScreen && (
+      {onUploadClick && phone && !hasSelection && (
         <button
           type="button"
           className="fm-mob-fab"

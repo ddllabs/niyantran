@@ -56,6 +56,7 @@
 .ltv-find-input::placeholder { color: var(--muted); }
 .ltv-channelbar :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ltv-channelbar .ltv-sheet-open { display: none; } /* phones only */
+.ltv-channelbar .ltv-paste-open { display: none; } /* phones only */
 
 .ltv-pop {
   position: absolute; left: -1px; right: -1px; top: 100%; margin-top: 6px; z-index: 30; box-sizing: border-box;
@@ -82,7 +83,17 @@
   /* Two classes: .ltv-row (display: flex, in liveTv.css, which imports this sheet first) would win a tie. */
   .ltv-channelbar .ltv-seg-row { display: none; }
   .ltv-pop { display: none; }
-  .ltv-channelbar .ltv-sheet-open { display: inline-flex; align-items: center; flex: none; min-height: 40px; }
+  /* F500 T2: the selector row. The three segments take the left; Channels and Paste a link are 44px icon buttons at the
+     right; the paste field (when open) and then the strip are rows of their own. DOM order is this order. */
+  .ltv-channelbar .ltv-row-head { flex: 1 1 0; min-width: 0; }
+  .ltv-channelbar .ltv-toptabs { display: flex; box-sizing: border-box; width: 100%; padding: 0 3px; overflow-x: auto; scrollbar-width: none; }
+  .ltv-channelbar .ltv-toptabs::-webkit-scrollbar { display: none; }
+  .ltv-channelbar .ltv-toptab { flex: 1 0 auto; min-height: 44px; padding: 0 6px; font-size: 12px; }
+  .ltv-channelbar .ltv-sheet-open { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; padding: 0; }
+  .ltv-channelbar .ltv-paste-open { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; padding: 0; }
+  .ltv-channelbar .ltv-paste { flex: 1 0 100%; }
+  .ltv-channelbar .ltv-paste:not(.is-open) { display: none; }
+  .ltv-channelbar .ltv-paste .ltv-paste-toggle { display: none; }
   .ltv-channelbar .ltv-strip-wrap { flex: 1 0 100%; }
   .ltv-sheet {
     display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--fg);
@@ -98,6 +109,11 @@
 }
 @media (max-width: 1080px), (pointer: coarse) {
   .ltv-toptab, .ltv-find-input, .ltv-pop-close { min-height: 40px; }
+}
+/* Narrow phones: the segments and two 44px buttons must share 272px at 320px wide; a little less room between them. */
+@media (max-width: 360px) {
+  .ltv-channelbar .ltv-row { column-gap: 4px; }
+  .ltv-channelbar .ltv-toptab { padding: 0 4px; font-size: 11px; }
 }
 @media (min-width: 601px) {
   .ltv-sheet { display: none; }

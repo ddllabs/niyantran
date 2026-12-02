@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const fake = vi.hoisted(() => ({ effects: [] }));
-vi.mock('react', async (original) => ({ ...(await original()), useEffect: (effect) => { fake.effects.push(effect); } }));
-import MobileAccountSheet from './MobileAccountSheet.jsx';
+vi.mock('react', async (original) => ({ ...(await original()), useEffect: (effect) => { fake.effects.push(effect); }, useRef: (value) => ({ current: value }) }));
+import MobileAccountSheet, { holdSheetFocus } from './MobileAccountSheet.jsx';
 
 afterEach(() => { fake.effects = []; vi.unstubAllGlobals(); });
 
@@ -30,10 +30,11 @@ describe('MobileAccountSheet', () => {
     expect(out).toContain('class="mob-account-scrim"');
   });
 
-  it('has the five actions, Log out last and distinct', () => {
+  // F511 (SHELL-1): the top bar's tools come first, then the five account actions, Log out last.
+  it('has the phone tools and the five actions, Log out last and distinct', () => {
     const tree = MobileAccountSheet({ user, lang: 'en', ...handlers() });
     const labels = find(tree, (n) => n.type === 'button' && n.props['data-action']).map((n) => n.props['data-action']);
-    expect(labels).toEqual(['credits', 'files', 'plan', 'persona', 'logout']);
+    expect(labels).toEqual(['search', 'refresh', 'lang', 'theme', 'credits', 'files', 'plan', 'persona', 'logout']);
     expect(renderToStaticMarkup(tree)).toMatch(/class="[^"]*mob-account-logout[^"]*"[^>]*data-action="logout"/);
   });
 
@@ -79,11 +80,103 @@ describe('MobileAccountSheet', () => {
   });
 });
 
+// F511 (SHELL-1): Search, Refresh, Language and Theme, each a named control.
+describe('the phone tools in the sheet', () => {
+  const press = (tree, action) => find(tree, (n) => n.props?.['data-action'] === action)[0].props.onClick();
+  it('names each control', () => {
+    const out = renderToStaticMarkup(<MobileAccountSheet user={user} lang="en" theme="light" refreshLabel="Refresh feed" {...handlers()} />);
+    expect(out).toMatch(/data-action="search"[^>]*aria-label="Search desks, modules and records"|aria-label="Search desks, modules and records"[^>]*data-action="search"/);
+    expect(out).toMatch(/aria-label="Refresh feed"/);
+    expect(out).toContain('Switch to हिन्दी');
+    expect(out).toMatch(/data-action="theme" aria-pressed="false"/);
+    expect(renderToStaticMarkup(<MobileAccountSheet user={user} lang="en" theme="dark" {...handlers()} />)).toMatch(/data-action="theme" aria-pressed="true"/);
+    expect(renderToStaticMarkup(<MobileAccountSheet user={user} lang="hi" {...handlers()} />)).toContain('English में बदलें');
+  });
+  it('Search and Refresh close the sheet first; Language and Theme switch in place', () => {
+    const h = { ...handlers(), onSearch: vi.fn(), onRefresh: vi.fn(), onToggleLang: vi.fn(), onToggleTheme: vi.fn() };
+    const order = [];
+    h.onClose.mockImplementation(() => order.push('close'));
+    h.onSearch.mockImplementation(() => order.push('search'));
+    h.onRefresh.mockImplementation(() => order.push('refresh'));
+    const tree = MobileAccountSheet({ user, lang: 'en', ...h });
+    press(tree, 'search'); press(tree, 'refresh');
+    expect(order).toEqual(['close', 'search', 'close', 'refresh']);
+    press(tree, 'lang'); press(tree, 'theme');
+    expect(h.onToggleLang).toHaveBeenCalledOnce();
+    expect(h.onToggleTheme).toHaveBeenCalledOnce();
+    expect(h.onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+// F511 (SHELL-4): focus moves in, Tab stays in, the page behind is inert, and focus returns to Account.
+describe('holdSheetFocus', () => {
+  const el = (name, extra = {}) => ({ name, inert: false, isConnected: true, focus: vi.fn(function () { doc.activeElement = this; }), matches: () => false, ...extra });
+  let doc;
+  const setup = () => {
+    const listeners = {};
+    doc = { activeElement: null, addEventListener: (t, fn) => { listeners[t] = fn; }, removeEventListener: (t, fn) => { if (listeners[t] === fn) delete listeners[t]; }, listeners };
+    const account = el('account');
+    doc.activeElement = account;
+    const first = el('first');
+    const last = el('last');
+    const sheet = el('sheet', { ownerDocument: doc, querySelectorAll: () => [first, last], contains: (n) => n === first || n === last });
+    const header = el('header');
+    const workspace = el('workspace');
+    const nav = el('nav', { matches: (sel) => sel.includes('.mobile-bottom-nav') });
+    const scrim = el('scrim', { matches: (sel) => sel.includes('.mob-account-scrim') });
+    const already = el('already', { inert: true });
+    sheet.parentElement = { children: [header, workspace, already, scrim, sheet, nav] };
+    return { account, first, last, sheet, header, workspace, nav, scrim, already };
+  };
+
+  it('focuses the first control and makes the page behind inert, but not the scrim or the bottom nav', () => {
+    const p = setup();
+    holdSheetFocus(p.sheet, { returnTo: () => p.account });
+    expect(doc.activeElement).toBe(p.first);
+    expect(p.header.inert).toBe(true);
+    expect(p.workspace.inert).toBe(true);
+    expect(p.scrim.inert).toBe(false);
+    expect(p.nav.inert).toBe(false);
+    expect(p.sheet.inert).toBe(false);
+  });
+
+  it('keeps Tab and Shift+Tab inside the sheet', () => {
+    const p = setup();
+    holdSheetFocus(p.sheet, { returnTo: () => p.account });
+    const tab = (shiftKey) => { const e = { key: 'Tab', shiftKey, preventDefault: vi.fn() }; doc.listeners.keydown(e); return e; };
+    p.last.focus();
+    expect(tab(false).preventDefault).toHaveBeenCalled();
+    expect(doc.activeElement).toBe(p.first);
+    expect(tab(true).preventDefault).toHaveBeenCalled();
+    expect(doc.activeElement).toBe(p.last);
+    doc.activeElement = p.header; // focus somehow outside: Tab brings it back in
+    tab(false);
+    expect(doc.activeElement).toBe(p.first);
+  });
+
+  it('on close the page is live again (what was inert before stays so) and focus returns to Account', () => {
+    const p = setup();
+    const release = holdSheetFocus(p.sheet, { returnTo: () => p.account });
+    release();
+    expect(p.header.inert).toBe(false);
+    expect(p.workspace.inert).toBe(false);
+    expect(p.already.inert).toBe(true);
+    expect(doc.activeElement).toBe(p.account);
+    expect(doc.listeners.keydown).toBeUndefined();
+  });
+
+  it('the component holds focus with the Account button it is handed', () => {
+    const ref = { current: { focus() {} } };
+    MobileAccountSheet({ user, lang: 'en', returnFocusRef: ref, ...handlers() });
+    expect(fake.effects).toHaveLength(2);
+  });
+});
+
 describe('the sheet in the shell and the stylesheet', () => {
   const shell = readFileSync(new URL('./TerminalShell.jsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./mobileNav.css', import.meta.url), 'utf8');
   it('is rendered by the shell only while the profile is open, with the desktop popover\'s handlers', () => {
-    expect(shell).toMatch(/\{profileOpen \? \(\s*<MobileAccountSheet/);
+    expect(shell).toMatch(/\{profileOpen && phoneLayout \? \(\s*<MobileAccountSheet/); // review fix 1: phones only
     for (const handler of ["goAccount('credits')", 'setPlanPickerOpen(true)', 'setPersonaOpen(true)', 'onLogout={doLogout}']) expect(shell).toContain(handler);
   });
   it('is hidden at desktop widths and sits above the bottom nav', () => {

@@ -216,3 +216,37 @@ describe('auto-hide', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+// F500 T2: a phone-only Reload feed button on the bar (CSS hides it from 601px, where the page's own Reload Feed
+// button under the video stays). Same page handler; nothing is reloaded by the bar itself.
+describe('Reload feed (phones)', () => {
+  it('is drawn only when the page gives a handler, as a named icon button before Fullscreen', () => {
+    expect(btn(render(), 'Reload feed')).toBeUndefined();
+    const onReload = vi.fn();
+    const out = render({ onReload });
+    const b = btn(out, 'Reload feed');
+    expect(b.props.title).toBe('Reload feed');
+    expect(b.props.type).toBe('button');
+    expect(b.props.className).toMatch(/ltv-hlsbar-reload/);
+    b.props.onClick();
+    expect(onReload).toHaveBeenCalledTimes(1);
+    const buttons = [...elements(out)].filter((e) => e.type === 'button').map((e) => e.props['aria-label']);
+    expect(buttons.indexOf('Reload feed')).toBeLessThan(buttons.indexOf('Fullscreen'));
+  });
+  it('is not a keyboard shortcut and does not swallow the other controls', () => {
+    const onReload = vi.fn();
+    let out = render({ onReload });
+    video.emit('playing');
+    out = render({ onReload });
+    // Every other control is still drawn beside it.
+    for (const label of ['Pause', 'Mute', 'Volume', 'Live, at the live edge', 'Fullscreen']) {
+      expect(find(out, (e) => e.props?.['aria-label'] === label), label).toBeTruthy();
+    }
+    // No key reloads: not R, and not the bar's own keys, which still do their own jobs.
+    for (const k of ['r', 'R', 'Enter', 'l', 'k', 'm', 'f']) key(k);
+    expect(onReload).not.toHaveBeenCalled();
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    expect(onToggleMute).toHaveBeenCalledTimes(1);
+    expect(box.requestFullscreen).toHaveBeenCalledTimes(1);
+  });
+});

@@ -23,6 +23,13 @@ vi.mock('react', async (original) => ({
     if (!deps || !previous || deps.some((d, i) => !Object.is(d, previous[i]))) hooks.pending.push(fn);
     hooks.deps[index] = deps;
   },
+  // F501: MarketingSite sets its page marker in a layout effect; it runs in the same queue here.
+  useLayoutEffect(fn, deps) {
+    const index = hooks.effectIndex++;
+    const previous = hooks.deps[index];
+    if (!deps || !previous || deps.some((d, i) => !Object.is(d, previous[i]))) hooks.pending.push(fn);
+    hooks.deps[index] = deps;
+  },
 }));
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: { auth: {} } }));
 vi.mock('./HomePage.jsx', () => ({ default: () => null }));

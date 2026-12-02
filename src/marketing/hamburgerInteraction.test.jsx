@@ -18,6 +18,10 @@ vi.mock('react', async (original) => ({
   useEffect: (fn, deps) => {
     if (!deps || deps.some((d) => Boolean(d))) fn();
   },
+  // F501: MarketingSite sets its page marker in a layout effect.
+  useLayoutEffect: (fn, deps) => {
+    if (!deps || deps.some((d) => Boolean(d))) fn();
+  },
 }));
 
 vi.mock('../lib/supabaseClient.js', () => ({ supabase: { auth: {} } }));

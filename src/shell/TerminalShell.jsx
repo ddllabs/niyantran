@@ -66,6 +66,23 @@ import './mobileNav.css';
 const warmLiveTv = () => { void loadLiveTv(); void prefetchLiveTvChannels(); };
 if (parseLiveTvHash()) warmLiveTv();
 
+/** The shell's phone layout (mobileNav.css): the phone bars and the account sheet. */
+const PHONE_QUERY = '(max-width: 768px)';
+
+/**
+ * F511 (SHELL-1): the account sheet's Search opens the top bar's catalogue search. The click waits for the next
+ * tick, after the sheet has closed and the page behind it is no longer inert; if the search (a lazy chunk) is not
+ * there yet it tries again a few times.
+ */
+export function openCatalogueSearchSoon(doc, { schedule = (fn, ms) => setTimeout(fn, ms), tries = 10 } = {}) {
+  const attempt = (left) => {
+    const trigger = doc?.querySelector?.('.topbar .catalogue-open');
+    if (trigger) trigger.click();
+    else if (left > 1) schedule(() => attempt(left - 1), 100);
+  };
+  schedule(() => attempt(tries), 0);
+}
+
 export default function TerminalShell({ onLogout }) {
   const start = parseDeskHash();
   const user = sessionUser();
@@ -97,6 +114,8 @@ export default function TerminalShell({ onLogout }) {
   const [railOpen, setRailOpen] = useState(false);
   // F433: on phones the AI chat's top bar (model, new chat, more) is portalled into the app header.
   const [aiBarSlot, setAiBarSlot] = useState(null);
+  // F511: the bottom nav's Account button, where focus returns when the account sheet closes.
+  const accountButtonRef = useRef(null);
   const [userTick, setUserTick] = useState(0);
   const typeId = userTypeOf(user?.type).id;
   const typeMeta = userTypeOf(typeId);
@@ -420,6 +439,17 @@ export default function TerminalShell({ onLogout }) {
   // Back from Live TV: one step back in history when the page was entered from inside the app, else the default desk.
   const onLiveTvBack = () => backFromLiveTv(() => onDesk('home'));
 
+  // F511 (BP-2): the credits page and Live TV hide the workspace, and the chat with it, so the chat counts as open
+  // only while it can be seen: the phone bars (and the CSS that lays the chat over the work area) follow this.
+  const pageOverWorkspace = Boolean(account || liveTvOpen);
+  const chatShown = Boolean(panel.aiOpen) && !pageOverWorkspace;
+  // F511 (SHELL-1): the phone tools (account sheet) use the top bar's own controls and state.
+  const refreshLabel = v6Landing ? 'Refresh desk summaries' : 'Refresh feed';
+  const openCatalogueSearch = () => { if (typeof document !== 'undefined') openCatalogueSearchSoon(document); };
+  // Review fix 1: the sheet is the phone's (it holds focus and makes the page inert); on a desktop the avatar's
+  // popover is the account menu, so the sheet is not rendered there at all.
+  const phoneLayout = typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY)?.matches);
+
   function doLogout() {
     clearWorkspace();
     clearSessionUser();
@@ -431,12 +461,13 @@ export default function TerminalShell({ onLogout }) {
   }
 
   return (
-    <div className={`terminal with-v6-directory${moduleNavigation && !account ? ' with-module-navigation with-desk-rail' : ''}${account ? ' with-credits-page' : ''}${liveTvOpen ? ' with-livetv-page' : ''}${panel.aiOpen ? ' ai-open' : ''} theme-${theme}`}>
+    <div className={`terminal with-v6-directory${moduleNavigation && !account ? ' with-module-navigation with-desk-rail' : ''}${account ? ' with-credits-page' : ''}${liveTvOpen ? ' with-livetv-page' : ''}${chatShown ? ' ai-open' : ''} theme-${theme}`}>
       <div className={`load-bar${loading ? ' on' : ''}`} />
       <MobileHeader
-        aiOpen={Boolean(panel.aiOpen)}
+        aiOpen={chatShown}
         aiSlotRef={setAiBarSlot}
-        onOpenNav={() => setRailOpen(true)}
+        navOpen={railOpen}
+        onOpenNav={() => setRailOpen((open) => !open)}
         onLiveTv={() => { setProfileOpen(false); goLiveTv(); }}
         onWarmLiveTv={warmLiveTv}
         liveTvOpen={Boolean(liveTvOpen)}
@@ -710,12 +741,19 @@ export default function TerminalShell({ onLogout }) {
         />
       ) : null}
 
-      {profileOpen ? (
+      {profileOpen && phoneLayout ? (
         <MobileAccountSheet
           user={user}
           planLabel={planLabel}
           lang={lang}
+          theme={theme}
+          refreshLabel={refreshLabel}
+          returnFocusRef={accountButtonRef}
           onClose={() => setProfileOpen(false)}
+          onSearch={openCatalogueSearch}
+          onRefresh={() => setReload((n) => n + 1)}
+          onToggleLang={() => setLang(hi ? 'en' : 'hi')}
+          onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
           onCredits={() => goAccount('credits')}
           onFiles={() => {
             setFilesOpen(true);
@@ -729,20 +767,28 @@ export default function TerminalShell({ onLogout }) {
 
       <MobileBottomNav
         activeTab={tab}
-        aiOpen={Boolean(panel?.aiOpen)}
+        aiOpen={chatShown}
         filesOpen={Boolean(filesOpen)}
         accountOpen={Boolean(profileOpen || account)}
         liveTvOpen={Boolean(liveTvOpen)}
+        desksOpen={railOpen}
+        accountRef={accountButtonRef}
         // F479: Home leaves the file manager and the account sheet; a desk change alone left them on screen.
         onDesk={(id) => { setFilesOpen(false); setProfileOpen(false); onDesk(id); }}
         onOpenDesks={() => { setProfileOpen(false); setRailOpen((o) => !o); }}
         onOpenAi={() => {
           setProfileOpen(false);
-          if (!panel?.aiOpen) {
-            panel.act({ type: 'ai-open' });
-          } else {
+          if (chatShown) {
             panel.act({ type: 'dismiss-ai' });
+            return;
           }
+          // F511 (BP-2): from Live TV or the credits page the chat opens over the desk underneath, so leave that page.
+          if (pageOverWorkspace) {
+            setAccount(null);
+            setLiveTvOpen(false);
+            writeDeskHash(tab, featureName);
+          }
+          panel.act({ type: 'ai-open' });
         }}
         onOpenFiles={() => {
           setProfileOpen(false);
