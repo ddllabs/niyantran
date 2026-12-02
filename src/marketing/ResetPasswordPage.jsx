@@ -15,7 +15,7 @@ const toggleStyle = {
   fontSize: '12px',
 };
 
-export default function ResetPasswordPage({ onLogin }) {
+export default function ResetPasswordPage({ onLogin, onForgotPassword }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -216,7 +216,9 @@ export default function ResetPasswordPage({ onLogin }) {
               className="mkt-cta"
               style={{ width: '100%' }}
               onClick={() => {
-                window.location.hash = '#forgot-password';
+                // F531: through the site's navigation, which also leaves the /reset-password path.
+                if (onForgotPassword) onForgotPassword();
+                else window.location.hash = '#forgot-password';
               }}
             >
               Request New Reset Link
