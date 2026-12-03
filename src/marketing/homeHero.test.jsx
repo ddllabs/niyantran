@@ -72,8 +72,11 @@ describe('homepage hero', () => {
     expect(hero).not.toContain('200+');
   });
 
-  it('renders the orbiting globe, and no longer the persona chips or the old scene', () => {
-    expect(hero).toMatch(/<div class="nter-globe-scene"><nter-data-globe/);
+  // 2026-12-03 (client): the Live TV fact-check video replaced the orbiting globe in the hero.
+  it('renders the hero video, and no longer the globe, the persona chips or the old scene', () => {
+    // The video's code loads on demand (HeroVideoSlot); the first render is the same frame with the still image.
+    expect(hero).toMatch(/<div class="mkt-hero-video"[^>]*><img class="mkt-hero-video-el"/);
+    expect(hero).not.toContain('nter-data-globe');
     expect(html).not.toContain('mkt-pchip');
     expect(html).not.toContain('mkt-hero-scene');
     expect(html).not.toContain('SYS/READY');

@@ -1,0 +1,43 @@
+/* The shared control bar (HlsControls.jsx): Live TV's official HLS streams and the marketing hero video. Moved from
+   liveTv.css on 2026-12-03 so the marketing pages can load it without the Live TV styles. Every selector is wrapped in
+   :where() (no specificity), so Live TV's own overrides in liveTv.css win whichever stylesheet loads last. */
+/* The controls over an official HLS stream (HlsControls). Like the fact-check pill and strip, the bar sits on the
+   video, which is dark in both themes, so its colours are fixed for that: white on a black gradient (about 15:1 at
+   its lightest on a white picture), the red LIVE dot #ef4444 on the dark band. It is 52px tall (56px with the touch
+   targets), under the claim strip's bottom offset, so neither covers the other. */
+:where(.ltv-hlsbar) {
+  --hls-fg: #fff;
+  --hls-hover: rgba(255, 255, 255, 0.18);
+  --hls-live: #ef4444;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  display: flex; align-items: center; gap: 4px;
+  min-height: 52px; padding: 16px 8px 4px;
+  color: var(--hls-fg);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0));
+  transition: opacity 0.2s ease;
+}
+:where(.ltv-hlsbar[data-visible="false"]) { opacity: 0; pointer-events: none; }
+:where(.ltv-hlsbar[data-visible="false"]:focus-within) { opacity: 1; pointer-events: auto; }
+:where(.ltv-hlsbar-btn), :where(.ltv-hlsbar-live) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 36px; min-height: 36px; padding: 0 8px;
+  color: var(--hls-fg); background: transparent; border: 0; border-radius: 8px;
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+  cursor: pointer;
+}
+:where(.ltv-hlsbar-btn:hover), :where(.ltv-hlsbar-live:hover) { background: var(--hls-hover); }
+:where(.ltv-hlsbar-btn:focus-visible), :where(.ltv-hlsbar-live:focus-visible), :where(.ltv-hlsbar-range:focus-visible) {
+  outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7);
+}
+:where(.ltv-hlsbar-livedot) { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+:where(.ltv-hlsbar-live.is-live .ltv-hlsbar-livedot) { background: var(--hls-live); }
+:where(.ltv-hlsbar-vol) { display: inline-flex; align-items: center; gap: 2px; }
+:where(.ltv-hlsbar-range) { width: 80px; accent-color: #fff; cursor: pointer; }
+:where(.ltv-hlsbar-spacer) { flex: 1 1 auto; }
+@media (max-width: 768px) { :where(.ltv-hlsbar-range) { display: none; } }
+@media (pointer: coarse) {
+  :where(.ltv-hlsbar) { min-height: 56px; padding: 8px 6px 4px; }
+  :where(.ltv-hlsbar-btn), :where(.ltv-hlsbar-live) { min-width: 44px; min-height: 44px; }
+  :where(.ltv-hlsbar-range) { display: none; } /* a phone's volume is its own buttons */
+}
+@media (prefers-reduced-motion: reduce) { :where(.ltv-hlsbar) { transition: none; } }

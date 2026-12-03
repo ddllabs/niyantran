@@ -14,7 +14,7 @@ import { supabase } from '../lib/supabaseClient.js';
 import { signupErrorMessage } from '../lib/signupErrors.js';
 import { nextSignupStep } from '../lib/signupFlow.js';
 import GoogleSignInButton from './GoogleSignInButton.jsx';
-import DataGlobe from './DataGlobe.jsx';
+import HeroVideo from './HeroVideoSlot.jsx';
 import { prefetchTerminal } from '../lib/loadTerminal.js';
 import { trackGaEvent } from '../lib/siteHead.js';
 import { mailProviderFor } from './mailProvider.js';
@@ -93,9 +93,6 @@ export default function SignupPage({ onSuccess, onLogin }) {
       setResending(false);
     }
   }
-
-  // A globe label already stored its destination (landAfterSignUp keeps it); bring the visitor to the form.
-  const focusSignUp = () => root.current?.querySelector('input[name="name"]')?.focus();
 
   function onMove(e) {
     const el = root.current;
@@ -196,7 +193,8 @@ export default function SignupPage({ onSuccess, onLogin }) {
   return (
     <div className="mkt-login mkt-login-globe mkt-signup" ref={root} onMouseMove={onMove}>
       <aside className="mkt-signup-context" aria-labelledby="signup-context-title">
-        <div className="mkt-signup-illustration mkt-globe-slot"><DataGlobe onLogin={focusSignUp} stillBelow={850} /></div>
+        {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe; on phones it moves after the form. */}
+        <div className="mkt-signup-video"><HeroVideo /></div>
         <h2 id="signup-context-title">A world of records.<br />Your own perspective.</h2>
         <p>Explore legislation, global affairs, markets and the courts with the source always in view.</p>
         <div className="mkt-signup-context-desks">Eight desks · One research workspace</div>
@@ -392,6 +390,8 @@ export default function SignupPage({ onSuccess, onLogin }) {
             </p>
         </main>
       )}
+      {/* Phones (850 px and below): the video after the form; the wide-screen copy above is hidden there (heroVideo.css). */}
+      <div className="mkt-signup-video-below"><HeroVideo /></div>
     </div>
   );
 }

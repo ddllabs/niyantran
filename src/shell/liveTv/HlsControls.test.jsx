@@ -250,3 +250,32 @@ describe('Reload feed (phones)', () => {
     expect(box.requestFullscreen).toHaveBeenCalledTimes(1);
   });
 });
+
+// Hero video (2026-12-03): the marketing pages reuse this bar for a looping, muted promo. A file has no live edge, so
+// the bar can leave LIVE out; and the bar stays on screen while the video is muted, so Unmute can be found.
+describe('reused for a plain video', () => {
+  it('leaves out LIVE when the video has no live edge, and keeps every other control', () => {
+    const out = render({ live: false });
+    expect(find(out, (e) => e.props?.className?.includes?.('ltv-hlsbar-live'))).toBeUndefined();
+    expect(find(out, (e) => ['Play', 'Pause'].includes(e.props?.['aria-label']))).toBeTruthy();
+    for (const label of ['Mute', 'Volume', 'Fullscreen']) expect(find(out, (e) => e.props?.['aria-label'] === label), label).toBeTruthy();
+  });
+  it('stays visible while pinned, even after the hide delay while playing', () => {
+    vi.useFakeTimers();
+    let out = render({ pinned: true });
+    video.emit('playing');
+    out = render({ pinned: true });
+    vi.advanceTimersByTime(HIDE_MS + 50);
+    out = render({ pinned: true });
+    expect(find(out, (e) => e.props?.role === 'group').props['data-visible']).toBe('true');
+  });
+  it('still hides after the delay when not pinned (Live TV unchanged)', () => {
+    vi.useFakeTimers();
+    let out = render();
+    video.emit('playing');
+    out = render();
+    vi.advanceTimersByTime(HIDE_MS + 50);
+    out = render();
+    expect(find(out, (e) => e.props?.role === 'group').props['data-visible']).toBe('false');
+  });
+});
