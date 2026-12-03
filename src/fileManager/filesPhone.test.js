@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest';
 const raw = readFileSync(new URL('./fileManager.css', import.meta.url), 'utf8');
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 const START = raw.indexOf('/* ─── F536 (DSN-12');
-const block = START < 0 ? '' : css.slice(css.lastIndexOf('@media (max-width: 768px) {'));
+// F541: the F536 block is found by its own heading (the F541 block follows it), not as the sheet's last block.
+const END = raw.indexOf('/* ─── F541');
+const block = START < 0 ? '' : raw.slice(START, END > START ? END : undefined).replace(/\/\*[\s\S]*?\*\//g, '');
 const decl = (selector) => {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = new RegExp(`(?:^|[\\s,{}])${esc}\\s*\\{([^}]*)\\}`).exec(block);
@@ -17,7 +19,7 @@ const decl = (selector) => {
 const hit = (d) => /min-height:\s*(var\(--btn-height\)|44px)/.test(d);
 
 describe('Files on phones (F536)', () => {
-  it('has its phone block, and it is the last block of the sheet', () => {
+  it('has its phone block', () => {
     expect(START).toBeGreaterThan(-1);
     expect(block).toMatch(/\.fm-btn-back/);
   });
