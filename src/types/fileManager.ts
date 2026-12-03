@@ -415,10 +415,10 @@ export const MAX_FILE_SIZE_BYTES = 52_428_800;
 
 /** Approved and proposed storage tier allocations in bytes. */
 export const STORAGE_TIER_QUOTA_BYTES: Record<AppPlan, number> = Object.freeze({
-  free: 524_288_000,        // 500 MB (Approved)
-  plus: 2_147_483_648,      // 2 GB (Proposed)
-  pro: 5_368_709_120,       // 5 GB (Approved)
-  max: 53_687_091_200,      // 50 GB (Proposed)
+  free: 524_288_000,        // 500 MB
+  plus: 2_147_483_648,      // 2 GB: every paid plan (F546, 2026-12-03; 20261203120000_storage_quota_standard.sql)
+  pro: 2_147_483_648,       // 2 GB
+  max: 2_147_483_648,       // 2 GB
 });
 
 /** MIME types accepted for safe inline browser rendering. */

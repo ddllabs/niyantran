@@ -5,7 +5,7 @@ import { harness, elements } from '../hookHarness.js';
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async () => null, functionsUrl: () => '' }));
 const { PanelBody } = await import('./FactCheckPanel.jsx');
-const { ExportButton, PdfButton } = await import('./ClaimExport.jsx');
+const { DownloadMenu } = await import('./ClaimExport.jsx');
 
 const noop = () => {};
 const claim = (id, checkedAt) => ({ id, claim_en: `Claim ${id}`, kind: 'claim', status: 'checked', verdict: 'supported', reason: 'r', sources: [], checked_at: checkedAt });
@@ -18,7 +18,7 @@ const view = (session = {}) => ({
   },
 });
 const props = (v, extra = {}) => ({ view: v, isMuted: false, onUnmute: noop, onConfirm: noop, onCancel: noop, onStop: noop, onRetry: noop, onDismiss: noop, channelName: 'DD News', ...extra });
-const exportBuild = (out) => [...elements(out)].find((e) => e.type === ExportButton).props.build();
+const exportBuild = (out) => [...elements(out)].find((e) => e.type === DownloadMenu).props.buildText();
 
 beforeEach(() => { harness.reset(); });
 
@@ -47,7 +47,7 @@ describe('the ended panel Export', () => {
 });
 
 describe('the ended panel Download PDF link', () => {
-  const pdfBuild = (out) => [...elements(out)].find((e) => e.type === PdfButton).props.build();
+  const pdfBuild = (out) => [...elements(out)].find((e) => e.type === DownloadMenu).props.buildPdf(true);
   it('is the session\'s own video, not whatever is playing now', () => {
     const out = harness.render(PanelBody, props(view({ videoId: 'abcdefghijk' }), { videoLink: 'https://www.youtube.com/watch?v=otherVideo1' }));
     expect(pdfBuild(out).link).toBe('https://www.youtube.com/watch?v=abcdefghijk');

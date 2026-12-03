@@ -363,17 +363,21 @@ describe('F417 the claim card', () => {
     const next = html.indexOf('<li class="fc-card', from);
     return html.slice(from, next === -1 ? undefined : next);
   };
-  it('puts Copy, Check again and the time checked in one row', () => {
+  // F549: one foot row: the sources button and the time checked at the left, then the tools (Copy, Check again).
+  it('puts the sources, the time checked, Copy and Check again in one row', () => {
     const c = card(render(priced()));
     const start = c.indexOf('class="fc-card-actions"');
     const at = (needle) => c.indexOf(needle, start);
     expect(c.match(/class="fc-card-actions"/g)).toHaveLength(1);
     expect(start).toBeGreaterThan(-1);
-    expect(c.indexOf('class="fc-time"')).toBeGreaterThan(start); // the time is no longer a line of its own above the row
-    expect(at('data-fc="copy-claim"')).toBeGreaterThan(-1);
+    expect(at('class="fc-sources-toggle"')).toBeGreaterThan(start);
+    expect(at('class="fc-sources-toggle"')).toBeLessThan(at('class="fc-time"'));
+    expect(at('class="fc-time"')).toBeLessThan(at('class="fc-card-tools"'));
+    expect(at('data-fc="copy-claim"')).toBeGreaterThan(at('class="fc-card-tools"'));
     expect(at('data-fc="copy-claim"')).toBeLessThan(at('data-fc="recheck"'));
-    expect(at('data-fc="recheck"')).toBeLessThan(at('class="fc-time"'));
     expect(c.match(/data-fc="recheck"/g)).toHaveLength(1);
+    // The sources list opens under the row, not inside it.
+    expect(c.indexOf('class="fc-sources fc-sources--pills"')).toBeGreaterThan(at('data-fc="recheck"'));
   });
   it('has the sources behind a "N sources" button, closed until pressed, that controls the pills', () => {
     const c = card(render(running()));

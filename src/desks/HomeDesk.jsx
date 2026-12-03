@@ -16,13 +16,15 @@ import { dedupeNewsRows } from '../lib/newsDedup.js';
 import { applyRecordChecklistToFeed } from '../lib/recordChecklist.js';
 import { prepareHomeMarketQuotes } from '../lib/homeMarkets.js';
 import { fetchNterLatest } from '../lib/nterNewsClient.js';
-import { savedHomeNews, newsCheckLabel, newsPublication, NEWS_POLL_MS } from '../lib/homeNews.js';
+import { savedHomeNews, newsCheckLabel, newsPublication, NEWS_POLL_MS, afterNewsCheck, homeNewsState, newsAgo } from '../lib/homeNews.js';
 import HomeNewsImage from './HomeNewsImage.jsx';
 import PublisherBrand from './PublisherBrand.jsx';
 import './homeHeadings.css';
 import { trackProductEvent } from '../lib/productAnalytics.js';
 import { plainNote, technicalTitle } from '../lib/plainSourceNote.js';
 import { loadWatchlist, subscribeWatchlist } from '../lib/watchlistStore.js';
+import { TABS } from './tabs.js';
+import { Icon, TAB_ICON } from '../shell/Icons.jsx';
 
 function NewsSectionHeading({ title, meta }) {
   return <div className="bh nh-section-heading">
@@ -35,6 +37,127 @@ function NewsSectionHeading({ title, meta }) {
     </div>
     <a className="nh-link" href="https://nter.news" target="_blank" rel="noreferrer">Open nter.news →</a>
   </div>;
+}
+
+/* F545 (developer, 2026-12-03): on phones Home is a landing page like the desk front pages. The parts below are
+   rendered on every width and shown only at 768 px and below (index.css, F545 block); the desktop Home is unchanged. */
+const DESK_CAPTIONS = {
+  global: 'Geopolitics and conflicts',
+  national: 'Parliament and policy',
+  state: 'States and elections',
+  law: 'Courts and regulators',
+  economics: 'Markets and the economy',
+  carbon: 'Climate and energy',
+  sports: 'Sport',
+  entertainment: 'Film and media',
+};
+const PHONE_NEWS_FIRST = 6;
+
+export function homeGreeting(hour) {
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function deskLabel(id) {
+  return TABS.find((t) => t.id === id)?.label || '';
+}
+
+/** The phone top: a greeting, what Home is for, every desk as a card and the watchlist as chips. */
+export function HomeLaunch({ onOpen, watchlist, hour }) {
+  const desks = TABS.filter((t) => t.id !== 'home');
+  return <section className="nh-launch" aria-labelledby="nh-launch-title">
+    <p className="nh-launch-eyebrow">Your terminal</p>
+    <h1 className="nh-launch-title" id="nh-launch-title">{homeGreeting(hour)}</h1>
+    <p className="nh-launch-lede">Today&rsquo;s markets and news, your watchlist and every desk, in one place.</p>
+    <h2 className="nh-launch-h">Desks</h2>
+    <div className="nh-launch-desks">
+      {desks.map((d) => (
+        <button type="button" key={d.id} className="nh-desk-card" data-desk={d.id} onClick={() => onOpen({ tab: d.id, feature: '' })}>
+          <span className="nh-desk-icon"><Icon name={TAB_ICON[d.id] || 'globe'} size={20} /></span>
+          <span className="nh-desk-copy"><b>{d.label}</b><small>{DESK_CAPTIONS[d.id] || 'Desk'}</small></span>
+        </button>
+      ))}
+    </div>
+    <h2 className="nh-launch-h">Your watchlist</h2>
+    {watchlist.length ? (
+      <ul className="nh-launch-watch">
+        {watchlist.map((w) => (
+          <li key={`${w.tab}:${w.feature}`}>
+            <button type="button" className="nh-watch-chip" onClick={() => onOpen({ tab: w.tab, feature: w.feature })}>
+              <span className="nh-watch-icon"><Icon name={TAB_ICON[w.tab] || 'globe'} size={16} /></span>
+              <span className="nh-watch-copy"><b>{w.label}</b><small>{deskLabel(w.tab) ? `${deskLabel(w.tab)} desk` : 'Module'}</small></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    ) : <p className="nh-launch-empty">No saved desks yet.</p>}
+  </section>;
+}
+
+/** The one phone news section: story cards, earlier stories saved on this device, or one line with Retry. */
+export function PhoneNews({ state, stories, total, expanded, checking, meta, onRetry, onMore }) {
+  const retry = <button type="button" className="ui-btn ui-btn--text nh-pn-retry" disabled={checking} onClick={onRetry}>{checking ? 'Checking\u2026' : 'Retry'}</button>;
+  return <section className="nh-phone-news" aria-labelledby="nh-pn-title">
+    <div className="nh-pn-head">
+      <div className="nh-pn-heading">
+        <h2 id="nh-pn-title">Latest news</h2>
+        <div className="nh-pn-source">
+          <PublisherBrand />
+          {state === 'live' ? <span className="nh-pn-status">{newsCheckLabel(meta)}</span> : null}
+        </div>
+      </div>
+      <a className="nh-pn-open" href="https://nter.news" target="_blank" rel="noreferrer">Open nter.news</a>
+    </div>
+    {state === 'loading' && <p className="nh-pn-notice">Loading stories&hellip;</p>}
+    {state === 'down' && (
+      <div className="nh-pn-notice is-down" role="status">
+        <span title={technicalTitle(meta?.note, 'No stories from nter.news right now.')}>No stories from nter.news right now.</span>
+        {retry}
+      </div>
+    )}
+    {state === 'saved' && (
+      <div className="nh-pn-notice is-saved" role="status">
+        <span>Earlier stories, saved on this device.</span>
+        {retry}
+      </div>
+    )}
+    {stories.length > 0 && (
+      <ul className="nh-pn-list">
+        {stories.map((r, i) => (
+          <li key={`${r.link}-${i}`}>
+            <a
+              className={`nh-pn-card${i === 0 ? ' is-lead' : ''}`}
+              href={r.link}
+              target="_blank"
+              rel="noreferrer"
+              {...aiDragProps({ kind: 'row', title: r.title, row: { title: r.title, source_url: r.link, src: r.src, img: r.img } })}
+            >
+              <HomeNewsImage className="nh-pn-img" src={r.img} />
+              <span className="nh-pn-copy">
+                {r.category ? <span className="nh-pn-cat">{r.category}</span> : null}
+                <strong className="nh-pn-title">{r.title}</strong>
+                <span className="nh-pn-meta">{[r.src || 'nter.news', r.ago].filter(Boolean).join(' \u00b7 ')}</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+    {(expanded || total > stories.length) && total > PHONE_NEWS_FIRST && (
+      <button type="button" className="ui-btn ui-btn--secondary nh-pn-more" onClick={onMore}>
+        {expanded ? 'Show fewer stories' : `Show all ${total} stories`}
+      </button>
+    )}
+  </section>;
+}
+
+function StripIcon({ paused }) {
+  return <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+    {paused
+      ? <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+      : <><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" /><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" /></>}
+  </svg>;
 }
 
 async function getJson(path, signal) {
@@ -143,6 +266,9 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
   const [loading, setLoading] = useState(!homeCacheHasRows(boot));
   const [newsLoading, setNewsLoading] = useState(!boot?.latest);
   const latestRef = useRef(boot?.latest || null);
+  const [newsFailed, setNewsFailed] = useState(false);
+  const [phoneNewsAll, setPhoneNewsAll] = useState(false);
+  const retryNewsRef = useRef(null);
   const [watchlist, setWatchlist] = useState(() => loadWatchlist());
   const prevReload = useRef(reload);
 
@@ -187,6 +313,9 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
   const newsEmptyNote = latestNewsNote(meta.latest?.note, 'nter.news headlines aren\u2019t available right now. No headlines were invented.');
   const railEmptyNote = latestNewsNote(meta.latest?.note, 'Waiting for nter.news stories.');
   const newsRest = remainingNews.slice(1, 13);
+  // F545: the phone shows every story in one list, the newest first.
+  const phoneStories = (featured ? [featured, ...remainingNews] : []).map((r) => ({ ...r, ago: newsAgo(r.pub) || r.ago }));
+  const phoneNewsState = homeNewsState({ rows: phoneStories.length, loading: newsLoading, failed: newsFailed });
   const pulseShown = dedupeNewsRows(
     (pulse || []).map((r) => ({
       title: r.title,
@@ -231,22 +360,25 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
       try {
         const result = await fetchNterLatest({ signal: ac.signal, limit: 24, fresh });
         if (ac.signal.aborted) return;
-        const previous = savedHomeNews(latestRef.current);
-        const next = result.ok ? result : previous
-          ? { ...previous, stale: true, archive: true, note: result.note }
-          : result;
+        // F545: a failed check keeps the stories saved on this device; the phone labels them as earlier stories.
+        const { body: next, failed } = afterNewsCheck(result, savedHomeNews(latestRef.current));
+        setNewsFailed(failed);
         latestRef.current = next;
         setLatest(next.rows || []);
         setMeta(current => ({ ...current, latest: next }));
         saveHomeCache({ latest: next });
       } catch (err) {
-        if (err?.name !== 'AbortError') setMeta(current => ({ ...current, latest: { ...current.latest, stale: true, archive: true } }));
+        if (err?.name !== 'AbortError') {
+          setNewsFailed(true);
+          setMeta(current => ({ ...current, latest: { ...current.latest, stale: true, archive: true } }));
+        }
       } finally {
         busy = false;
         if (!ac.signal.aborted) setNewsLoading(false);
       }
     }
     refreshNews(Boolean(reload));
+    retryNewsRef.current = () => { setNewsLoading(true); refreshNews(true); };
     const refreshVisible = () => { if (!document.hidden) refreshNews(); };
     const timer = setInterval(refreshVisible, NEWS_POLL_MS);
     document.addEventListener('visibilitychange', refreshVisible);
@@ -370,6 +502,7 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
           </div>
         </div>
       ) : null}
+      <HomeLaunch onOpen={onOpen} watchlist={watchlist} hour={new Date().getHours()} />
       <div className="nh-strip" aria-label="Market quotes">
         <div className={`nh-strip-track${stripPaused ? ' is-paused' : ''}`}>
           {[0, 1].map((copy) =>
@@ -391,7 +524,7 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
         </div>
         {/* DSN-24: the strip paused only on hover; a touch screen has no hover, so phones get a button (see index.css). */}
         <button type="button" className="nh-strip-pause" aria-pressed={stripPaused} aria-label={stripPaused ? 'Resume the moving quotes' : 'Pause the moving quotes'} onClick={() => setStripPaused((v) => !v)}>
-          <span aria-hidden="true">{stripPaused ? '▶' : '❚❚'}</span>
+          <StripIcon paused={stripPaused} />
         </button>
       </div>
 
@@ -449,6 +582,16 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
               </div>
             </div>
           )}
+          <PhoneNews
+            state={phoneNewsState}
+            stories={phoneNewsAll ? phoneStories : phoneStories.slice(0, PHONE_NEWS_FIRST)}
+            total={phoneStories.length}
+            expanded={phoneNewsAll}
+            checking={newsLoading}
+            meta={meta.latest}
+            onRetry={() => retryNewsRef.current?.()}
+            onMore={() => setPhoneNewsAll((v) => !v)}
+          />
           {featured && (
             <article className="nh-hero">
               <div className="nh-hero-copy">

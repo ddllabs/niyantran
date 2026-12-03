@@ -17,10 +17,22 @@ function decl(selector, prop, { phone = true } = {}) {
 const CHIPS = '.ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest';
 
 describe('DSN-11: the phone chat', () => {
-  it('the chips wrap inside the screen instead of running off its edge in one row', () => {
-    expect(decl(CHIPS, 'flex-wrap')).toBe('wrap');
+  // F551 replaced F533's wrapping: three long follow-ups stacked into a column a third of the screen tall.
+  it('the chips are one row swiped sideways, the next chip showing at the edge (F551)', () => {
+    expect(decl(CHIPS, 'flex-wrap')).toBe('nowrap');
+    expect(decl(CHIPS, 'overflow-x')).toBe('auto');
+    expect(decl(CHIPS, 'scroll-snap-type')).toBe('x proximity');
+    expect(decl(`${CHIPS} button`, 'flex')).toBe('none');
+    expect(decl(`${CHIPS} button`, 'max-width')).toBe('80%');
     expect(decl(`${CHIPS} button`, 'white-space')).toBe('normal');
-    expect(decl(`${CHIPS} button`, 'max-width')).toBe('100%');
+  });
+
+  it('a long question is clamped to two lines on its text, not the button, so the 44 px hit area is not clipped', () => {
+    expect(decl(`${CHIPS} .ai-suggest-text`, '-webkit-line-clamp')).toBe('2');
+    expect(decl(`${CHIPS} .ai-suggest-text`, 'overflow')).toBe('hidden');
+    expect(decl(`${CHIPS} button`, 'overflow')).toBeUndefined();
+    // the row's vertical padding leaves room for the ::after's 4px outside the chip, inside the scroller
+    expect(decl(CHIPS, 'padding')).toBe('4px 0');
   });
 
   it('each chip is the shared chip: 36 px, with a 44 px hit area, at the meta size', () => {

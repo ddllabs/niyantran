@@ -17,7 +17,8 @@ import { SILENT_NOTICE_MS, blockLine, meterLine, rateLine, statusLine } from './
 import { claimLineIndex, quoteRange } from './timeline.js';
 import { LIMITS } from '../../lib/factcheck/session.js';
 import { SummaryTab } from './SummaryTab.jsx';
-import { ExportButton, PdfButton, videoWatchLink } from './ClaimExport.jsx';
+import { DownloadMenu, videoWatchLink } from './ClaimExport.jsx';
+import { CloseIcon } from './cardIcons.jsx';
 import { AnnounceProvider, AnnouncerRegion, createAnnouncer } from './announce.jsx';
 import { exportFileName, sessionExportText, sessionStartOf } from './claimExport.js';
 import { Card, ClaimCard, Claims } from './ClaimCards.jsx';
@@ -591,9 +592,8 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const [tab, setTab] = useState('claims');
   const [filters, setFilters] = useState([]);
   const [pendingFocus, setPendingFocus] = useState(null);
-  // F427: the line "See in transcript" asked for ({ seq, range, token }) and the PDF's "Include full transcript" box.
+  // F427: the line "See in transcript" asked for ({ seq, range, token }).
   const [target, setTarget] = useState(null);
-  const [includeTranscript, setIncludeTranscript] = useState(true);
   const toggleFilter = (key) => setFilters((f) => (f.includes(key) ? f.filter((k) => k !== key) : [...f, key]));
   const opensForNotice = useRef(view.session.status === 'idle'); // a late message must not take focus
   // F500 T3: on a phone the start screen opens as a sheet over the panel and takes focus itself (Choose).
@@ -932,38 +932,28 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
 
       <div className="fc-foot">
       {s.status === 'ended' || s.status === 'error' ? (
-        <div className="fc-actions">
-          {canRestart ? (
-            <p className="fc-newnote">A new session is charged separately and clears the claims above. You choose the length first.</p>
+        // F549 (2026-12-03): one short bar, [Download ▾] [New session] [✕], held above the bottom nav on a portrait
+        // phone (factCheck.css) so it shows however far the claims were scrolled. The price of a new session is on
+        // the length picker it opens; PDF (with or without the transcript) and the text file are in Download.
+        <div className="fc-actions fc-endbar">
+          {s.status === 'ended' && s.claims.length > 0 ? (
+            <DownloadMenu
+              say={say}
+              withTranscript={s.transcript.length > 0}
+              buildText={() => {
+                const { title, date, minutes, items, lines, kind } = endedInput();
+                return { name: exportFileName({ title, date, timeZone }), text: sessionExportText({ title, date, minutes, items, lines, kind, timeZone }) };
+              }}
+              buildPdf={(includeTranscript) => ({ ...endedInput(), startedAt: s.startedAt ?? null, includeTranscript, link: videoWatchLink(s.videoId ?? s.video_id) })}
+            />
           ) : null}
           {canRestart ? (
-            <button type="button" className="ltv-action-btn primary fc-btn" data-fc="again" onClick={onRetry}>
-              {`Start a new session · from ${creditsText(blockOptions(view.flag.creditsPerMinute, null)[0].price)}`}
-            </button>
+            <button type="button" className="ltv-action-btn primary fc-btn" data-fc="again" onClick={onRetry}>New session</button>
           ) : null}
           {problem?.retry ? (
             <button type="button" className="ltv-action-btn primary fc-btn" data-fc="retry" onClick={onRetry}>Try again</button>
           ) : null}
-          {s.status === 'ended' && s.claims.length > 0 ? (
-            <>
-              <ExportButton
-                say={say}
-                build={() => {
-                  const { title, date, minutes, items, lines, kind } = endedInput();
-                  return { name: exportFileName({ title, date, timeZone }), text: sessionExportText({ title, date, minutes, items, lines, kind, timeZone }) };
-                }}
-              />
-              <PdfButton say={say} build={() => ({ ...endedInput(), startedAt: s.startedAt ?? null, includeTranscript, link: videoWatchLink(s.videoId ?? s.video_id) })} />
-            </>
-          ) : null}
-          <button type="button" className="ltv-action-btn fc-btn" data-fc="dismiss" onClick={onDismiss}>Close</button>
-          {/* F427: on its own line under the buttons, so it reads as an option of the PDF and not of Close. */}
-          {s.status === 'ended' && s.claims.length > 0 && s.transcript.length > 0 ? (
-            <label className="fc-check fc-check--row">
-              <input type="checkbox" checked={includeTranscript} onChange={(e) => setIncludeTranscript(e.target.checked)} />
-              Include full transcript in the PDF
-            </label>
-          ) : null}
+          <button type="button" className="ltv-action-btn fc-btn fc-close" data-fc="dismiss" aria-label="Close" title="Close" onClick={onDismiss}><CloseIcon /></button>
         </div>
       ) : null}
 

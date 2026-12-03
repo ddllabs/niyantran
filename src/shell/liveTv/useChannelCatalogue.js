@@ -24,8 +24,10 @@ export function useChannelCatalogue(open, setActiveChannelId) {
         if (Array.isArray(data.categories) && data.categories.length) {
           setCategories(['ALL', ...data.categories.filter((c) => c !== 'ALL')]);
         }
-        // the channel shown is the one the page works on: the first of the list when the chosen one is not in it
-        setActiveChannelId((cur) => (data.channels.some((c) => c.id === cur) ? cur : data.channels[0].id));
+        // the channel shown is the one the page works on: when the chosen one (perhaps remembered, or named in the
+        // address) is not in the list, DD News, else the first of the list
+        const has = (id) => data.channels.some((c) => c.id === id);
+        setActiveChannelId((cur) => (has(cur) ? cur : has('dd-news') ? 'dd-news' : data.channels[0].id));
       }
     });
     return () => {

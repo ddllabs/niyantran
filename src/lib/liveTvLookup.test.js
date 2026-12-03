@@ -21,8 +21,10 @@ const video = (id, state) => ({
 });
 
 /** A YouTube stand-in: `live` ids report live in videos.list; `uploads` are the channel's recent uploads. */
+// The channel logos' channels.list call (src/lib/liveTvLogos.test.js) is answered apart and not counted.
 function stub({ live = [], uploads = [], status = 200 } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url) => {
+    if (new URL(String(url)).pathname === '/youtube/v3/channels') return new Response(JSON.stringify({ items: [] }), { status: 200 });
     calls.push(String(url));
     if (status !== 200) return new Response('{}', { status });
     const u = new URL(url);

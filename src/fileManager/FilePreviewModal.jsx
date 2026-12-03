@@ -2,7 +2,8 @@
  * Feature F341: Sandboxed Multi-Format File Preview Modal.
  *
  * Implements comprehensive in-browser previews across all supported file types:
- * - PDF: Sandboxed iframe with zoom & navigation
+ * - PDF: the browser's own viewer in a sandboxed iframe on a desktop; our own (FilePdfViewer, F550) on phones,
+ *   tablets and any browser that draws no PDF in a frame
  * - Images: PNG, JPEG, WebP, GIF, SVG with responsive fit & zoom
  * - Tabular Data (CSV, TSV, XLSX, XLS): SheetJS workbook parser, sheet selector tabs,
  *   scrollable table with row numbers, bold sticky headers, and search/filter
@@ -34,6 +35,29 @@ import {
 import * as XLSX from 'xlsx';
 import { getDownloadUrl, formatBytes } from './fileManagerService.js';
 import { phoneNow, useBackClose } from '../shell/backStack.js';
+import FilePdfViewer from './FilePdfViewer.jsx';
+import { OWN_PDF_QUERY, ownPdfViewer } from './filePdfModel.js';
+
+/** F550: whether this browser gets our own PDF viewer (filePdfModel.js says why), following the screen as it changes. */
+export function readOwnPdfViewer() {
+  const browser = typeof window !== 'undefined';
+  return ownPdfViewer({
+    browser,
+    pdfViewerEnabled: browser ? globalThis.navigator?.pdfViewerEnabled : undefined,
+    smallOrTouch: browser && typeof window.matchMedia === 'function' ? window.matchMedia(OWN_PDF_QUERY).matches : false,
+  });
+}
+function useOwnPdfViewer() {
+  const [own, setOwn] = useState(readOwnPdfViewer);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia(OWN_PDF_QUERY);
+    const update = () => setOwn(readOwnPdfViewer());
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  return own;
+}
 
 /**
  * Escapes raw HTML to prevent XSS in text and markdown previews.
@@ -196,6 +220,7 @@ export default function FilePreviewModal({
   const [copied, setCopied] = useState(false);
   const [imageZoom, setImageZoom] = useState(1);
   const workbookRef = useRef(null);
+  const ownPdf = useOwnPdfViewer();
 
   const previewKind = useMemo(() => {
     return file ? resolveFilePreviewKind(file.mime_type, file.name) : 'unsupported';
@@ -432,6 +457,8 @@ export default function FilePreviewModal({
                 <Download size={13} /> Download File Instead
               </button>
             </div>
+          ) : previewKind === 'pdf' && signedUrl && ownPdf ? (
+            <FilePdfViewer url={signedUrl} name={file.name} onDownload={() => onDownload?.(file)} />
           ) : previewKind === 'pdf' && signedUrl ? (
             <iframe
               src={`${signedUrl}#toolbar=0`}

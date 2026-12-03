@@ -6,6 +6,7 @@
 // it). The bar hides after HIDE_MS without the pointer, a touch or focus; it stays while the video is paused, while
 // focus is inside it (CSS :focus-within) and while the pointer is over it.
 import { useEffect, useRef, useState } from 'react';
+import './hlsControls.css';
 
 export const HIDE_MS = 3000; // the bar fades out after this long without the pointer, a touch or a key
 export const LIVE_WITHIN_S = 20; // playing this close to the live edge counts as live
@@ -84,7 +85,9 @@ const FullscreenIcon = ({ on }) => (on
  * reloadArmed   F503: the page armed Reload feed (a session runs): the button says what a second tap does, and the bar
  *               stays shown until it is pressed again or disarms
  */
-export function HlsControls({ player, containerRef, muted, onToggleMute, label = 'Live TV', onReload, reloadArmed = false, doc = bareDoc() }) {
+// `live` false leaves out the LIVE button (a file has no live edge); `pinned` keeps the bar on screen (the marketing hero
+// video pins it while muted, so Unmute can be found). Live TV passes neither.
+export function HlsControls({ player, containerRef, muted, onToggleMute, label = 'Live TV', onReload, reloadArmed = false, live = true, pinned = false, doc = bareDoc() }) {
   const [paused, setPaused] = useState(true); // true until the video says it plays: it starts on autoplay
   const [shown, setShown] = useState(true); // the bar is visible (it starts visible and fades after HIDE_MS)
   const [volume, setVolume] = useState(1);
@@ -176,7 +179,7 @@ export function HlsControls({ player, containerRef, muted, onToggleMute, label =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const visible = shown || paused || reloadArmed;
+  const visible = shown || paused || reloadArmed || pinned;
   return (
     <div
       className="ltv-hlsbar"
@@ -203,14 +206,16 @@ export function HlsControls({ player, containerRef, muted, onToggleMute, label =
           onChange={(e) => setLevel(e.target.value)}
         />
       </div>
-      <button
-        type="button"
-        className={atLive ? 'ltv-hlsbar-live is-live' : 'ltv-hlsbar-live'}
-        aria-label={atLive ? 'Live, at the live edge' : 'Jump to live'}
-        onClick={() => { player?.goLive?.(); }}
-      >
-        <span className="ltv-hlsbar-livedot" aria-hidden="true" />LIVE
-      </button>
+      {live ? (
+        <button
+          type="button"
+          className={atLive ? 'ltv-hlsbar-live is-live' : 'ltv-hlsbar-live'}
+          aria-label={atLive ? 'Live, at the live edge' : 'Jump to live'}
+          onClick={() => { player?.goLive?.(); }}
+        >
+          <span className="ltv-hlsbar-livedot" aria-hidden="true" />LIVE
+        </button>
+      ) : null}
       <span className="ltv-hlsbar-spacer" />
       {onReload ? (
         <button

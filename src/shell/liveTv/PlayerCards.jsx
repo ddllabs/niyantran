@@ -42,9 +42,24 @@ export function renderYoutubeOnlyCard({
   );
 }
 
+// 2026-12-03 round 2 (5), phones: a stream that fails shows one card in the app's colours (liveTv.css, .ltv-errcard):
+// one plain sentence and one Try again, which does what the card's retry did before. Desktop keeps its card.
+function phoneErrorCard(sentence, onTryAgain) {
+  return (
+    <div className="ltv-offline-card ltv-errcard" role="alert">
+      <p className="ltv-errcard-text">{sentence}</p>
+      <button type="button" className="ltv-action-btn primary ltv-errcard-btn" onClick={onTryAgain}>Try again</button>
+    </div>
+  );
+}
+
 export function renderHlsDownCard({
-  activeChannel, streamError, hlsHintOffline, reloadHls,
+  activeChannel, streamError, hlsHintOffline, reloadHls, phone = false,
 }) {
+  if (phone) {
+    const name = activeChannel?.name || 'This channel';
+    return phoneErrorCard(streamError && !hlsHintOffline ? `${name}'s stream isn't answering.` : `${name} isn't streaming right now.`, reloadHls);
+  }
   return (
     <div className="ltv-offline-card" role="alert">
       <h4>{streamError && !hlsHintOffline ? "The stream isn't answering" : `${activeChannel?.name} isn't streaming right now`}</h4>
@@ -133,8 +148,12 @@ export function renderNotLiveCard({
 }
 
 export function renderStreamOfflineCard({
-  playbackMode, selectedArchiveItem, activeChannel, externalWatchUrl, setStreamError, setReloadKey,
+  playbackMode, selectedArchiveItem, activeChannel, externalWatchUrl, setStreamError, setReloadKey, phone = false,
 }) {
+  if (phone) {
+    const name = (playbackMode === 'archive' ? selectedArchiveItem?.title : activeChannel?.name) || 'This video';
+    return phoneErrorCard(`${name} can't be played here right now.`, () => { setStreamError(false); setReloadKey((k) => k + 1); });
+  }
   return (
     <div className="ltv-offline-card">
       <h4>Stream Offline or Protected</h4>

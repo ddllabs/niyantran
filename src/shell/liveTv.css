@@ -165,6 +165,7 @@
 /* The selected tile is outlined strongly (a ring, not just a colour change). */
 .ltv-channel-chip.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--accent-soft); }
 .ltv-chip-tag {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -178,6 +179,13 @@
   color: #fff;
 }
 .ltv-chip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* 2026-12-03: a channel's own YouTube avatar (ChannelMark.jsx) lies over its tag as a round image; the tag is round
+   while it does (!important: the 1081px strip and the phone rules size the tag with stronger selectors). The tag shows
+   while the image loads; a failed image is removed and the tag is square again. */
+.ltv-chip-tag.has-logo { border-radius: 50% !important; }
+.ltv-np-tile.has-logo { border-radius: 50% !important; }
+.ltv-chip-logo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.ltv-np-logo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 
 /* The page body is the one scroll container at every width (YouTube-style): the channel bar, the video and the panel,
    then the lower tabs, all scrolling together. Below 1081px everything stacks; from 1081px (the block below) the
@@ -334,6 +342,7 @@
   min-width: 0;
 }
 .ltv-np-tile {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -939,8 +948,9 @@
 }
 
 
-/* F366 slice B: over the video. The "Fact-check on" pill sits top-right and the latest-claim strip bottom-left,
-   high enough (64px) to clear YouTube's own control bar. Neither takes pointer events except the strip's button.
+/* F366 slice B: over the video (since 2026-12-03 over our own stream only, never over a YouTube player: see the
+   --under rules below). The "Fact-check on" pill sits top-right and the latest-claim strip bottom-left, high enough
+   (64px) to clear the stream's control bar. Neither takes pointer events except the strip's button.
    The strip is dark in both themes, as the video is; its badge colours are fixed for that reason. */
 .ltv-fcpill {
   position: absolute; top: 10px; right: 10px; z-index: 2;
@@ -989,6 +999,57 @@
 }
 .ltv-claimstrip-btn:hover { background: rgba(255, 255, 255, 0.16); }
 .ltv-claimstrip-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* 2026-12-03: YouTube's embedded-player policy forbids anything of ours in front of any part of its player. For a
+   YouTube player (LiveTvPage.jsx, claimsUnder) the strip is drawn under the video, in the stage after the player's own
+   row, in the page's flow and in the app's colours (the panel's badge colours), at every width; the status is a chip
+   beside the page's own buttons under the video (.ltv-np-fcstatus; on phones the YouTube row's chip). Over our own
+   stream nothing changes. With no verdict yet the strip's box is empty and takes no room. */
+.ltv-claimstrip-live--under {
+  --fc-bad: #b3261e;
+  --fc-amber: #8a5300;
+  position: static;
+  margin-top: 10px;
+  pointer-events: auto;
+}
+.theme-dark .ltv-claimstrip-live--under { --fc-bad: #ff9a92; --fc-amber: #ead0af; }
+.ltv-claimstrip-live--under:empty { display: none; }
+.ltv-claimstrip-live--under .ltv-claimstrip {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  max-width: 100%;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge { color: var(--fg); background: var(--sum); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--supported { background: var(--low); }
+/* F549: as on the claim card, white on the deep red (near-black on --crit was 3.7:1); the dark theme keeps its pair. */
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted { color: #fff; background: var(--fc-bad); }
+.theme-dark .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted { color: var(--fg); background: var(--crit); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--partly_true { background: var(--warn-bg); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--opinion { background: var(--accent-soft); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-glyph { color: var(--panel); background: var(--muted); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--supported .fc-glyph { background: var(--live); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted .fc-glyph { color: var(--fc-bad); background: #fff; }
+.theme-dark .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted .fc-glyph { color: var(--panel); background: var(--fc-bad); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--partly_true .fc-glyph { background: var(--fc-amber); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--opinion .fc-glyph { background: var(--accent); }
+.ltv-claimstrip-live--under .ltv-claimstrip-btn { color: var(--fg); border-color: var(--line); }
+.ltv-claimstrip-live--under .ltv-claimstrip-btn:hover { background: var(--accent-soft); }
+.ltv-claimstrip-live--under .ltv-claimstrip-btn:focus-visible { outline-color: var(--accent); }
+.ltv-np-fcstatus {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 32px; box-sizing: border-box;
+  padding: 0 10px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  font-size: 12px; font-weight: 700;
+  white-space: nowrap;
+}
+.ltv-np-fcstatus--quiet { color: var(--warn); }
+.ltv-np-fcstatus--quiet .ltv-fcpill-dot { background: #fbbf24; animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .ltv-fcpill-dot { animation: none; }
   .ltv-video-skeleton { animation: none; }
@@ -1055,50 +1116,12 @@
   .ltv-np-credit a { display: inline-flex; align-items: center; min-height: 40px; }
 }
 
-/* The controls over an official HLS stream (HlsControls). Like the fact-check pill and strip, the bar sits on the
-   video, which is dark in both themes, so its colours are fixed for that: white on a black gradient (about 15:1 at
-   its lightest on a white picture), the red LIVE dot #ef4444 on the dark band. It is 52px tall (56px with the touch
-   targets), under the claim strip's bottom offset, so neither covers the other. */
-.ltv-hlsbar {
-  --hls-fg: #fff;
-  --hls-hover: rgba(255, 255, 255, 0.18);
-  --hls-live: #ef4444;
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
-  display: flex; align-items: center; gap: 4px;
-  min-height: 52px; padding: 16px 8px 4px;
-  color: var(--hls-fg);
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0));
-  transition: opacity 0.2s ease;
-}
-.ltv-hlsbar[data-visible="false"] { opacity: 0; pointer-events: none; }
-.ltv-hlsbar[data-visible="false"]:focus-within { opacity: 1; pointer-events: auto; }
-.ltv-hlsbar-btn, .ltv-hlsbar-live {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-width: 36px; min-height: 36px; padding: 0 8px;
-  color: var(--hls-fg); background: transparent; border: 0; border-radius: 8px;
-  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
-  cursor: pointer;
-}
-.ltv-hlsbar-btn:hover, .ltv-hlsbar-live:hover { background: var(--hls-hover); }
-.ltv-hlsbar-btn:focus-visible, .ltv-hlsbar-live:focus-visible, .ltv-hlsbar-range:focus-visible {
-  outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.7);
-}
-.ltv-hlsbar-livedot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
-.ltv-hlsbar-live.is-live .ltv-hlsbar-livedot { background: var(--hls-live); }
-.ltv-hlsbar-vol { display: inline-flex; align-items: center; gap: 2px; }
-.ltv-hlsbar-range { width: 80px; accent-color: #fff; cursor: pointer; }
-.ltv-hlsbar-spacer { flex: 1 1 auto; }
+/* The control bar's own rules are in liveTv/hlsControls.css (shared with the marketing hero video). Live TV's
+   additions stay here. */
 .ltv-video-el:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 /* With the bar, the fact-check strip rises over it. */
 .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
-@media (max-width: 768px) { .ltv-hlsbar-range { display: none; } }
-@media (pointer: coarse) {
-  .ltv-hlsbar { min-height: 56px; padding: 8px 6px 4px; }
-  .ltv-hlsbar-btn, .ltv-hlsbar-live { min-width: 44px; min-height: 44px; }
-  .ltv-hlsbar-range { display: none; } /* a phone's volume is its own buttons */
-  .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; }
-}
-@media (prefers-reduced-motion: reduce) { .ltv-hlsbar { transition: none; } }
+@media (pointer: coarse) { .ltv-hlsbar ~ .ltv-claimstrip-live { bottom: 64px; } }
 
 /* Dark theme: the status badges' text colours are the light theme's dark shades, which fall to 2 to 3:1 on their
    tinted backgrounds over the dark page (#11121b). Lighter shades, measured on the blended badge background:
@@ -1241,31 +1264,36 @@
     display: none;
   }
 
-  /* A YouTube player draws its own bar along its bottom and its icons along its top: nothing of ours is over either.
-     The status pill moves to the row; the newest-claim strip stays 64px up, clear of YouTube's bar. */
-  .ltv-video-frame ~ .ltv-fcpill {
+  /* A YouTube player draws its own bar along its bottom and its icons along its top, and nothing of ours may be over
+     any part of it (2026-12-03: the pill and the strip are not drawn in its container at all, LiveTvPage.jsx). The
+     status is the row's chip; the strip follows the row, under the video. The chip beside the page's buttons is the
+     desktop's (the row replaces it here). */
+  .ltv-np-fcstatus {
     display: none;
   }
-  /* Fix round A: in fullscreen only the video container is shown (it is the fullscreen element, the iframe's parent),
-     and the row (with the status chip) is outside it, so the pill comes back there. Two rules: a browser drops a
-     whole rule whose selector it does not know. */
-  :fullscreen > .ltv-video-frame ~ .ltv-fcpill {
-    display: inline-flex;
+  .ltv-claimstrip-live--under {
+    margin-top: 8px;
   }
-  :-webkit-full-screen > .ltv-video-frame ~ .ltv-fcpill {
-    display: inline-flex;
-  }
-  .ltv-video-frame ~ .ltv-claimstrip-live {
-    bottom: 64px;
-  }
+  /* 2026-12-03: right-aligned and compact. Each button is its own 44px hit area and draws a 36px face inside it
+     (::before, 4px in; a pseudo-element outside a <button> is not hit-tested in Chromium, so the hit area is the
+     button). Neighbouring buttons touch, so their faces are 8px apart and no two areas overlap. The row starts at the
+     video's bottom edge with no padding and nothing pulled up, so nothing of ours lies over the YouTube player (its
+     embedded-player policy); each button reaches 4px below the row, into the stage's own 6px bottom padding, so the
+     row takes 40px (it was 6px + 44px), and the row reaches 4px past the video's right edge, so the last face lines up
+     with it. Unmute keeps its word while muted; unmuted, Mute is the icon alone (its word stays for screen readers).
+     The status chip, when shown, takes the left. */
   .ltv-ytbar {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 0;
     min-width: 0;
-    padding-top: 6px;
+    padding-top: 0;
+    margin-right: -4px;
   }
   .ltv-ytbar-btn {
+    position: relative;
+    z-index: 0;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -1274,32 +1302,51 @@
     box-sizing: border-box;
     min-width: 44px;
     min-height: 44px;
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
+    margin-bottom: -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
     color: var(--fg);
     font: inherit;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
   }
+  .ltv-ytbar-btn::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    z-index: -1;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+  }
   .ltv-ytbar-btn.is-muted {
-    background: var(--accent);
-    border-color: var(--accent);
+    padding: 0 14px;
     color: var(--bg);
   }
+  .ltv-ytbar-btn.is-muted::before {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
   .ltv-ytbar-btn:focus-visible {
+    outline: none;
+  }
+  .ltv-ytbar-btn:focus-visible::before {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .ltv-ytbar-chip {
     display: inline-flex;
     flex: 1 1 0;
+    align-self: center;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 6px;
     min-width: 0;
+    margin-right: 6px;
     overflow: hidden;
     color: var(--fg);
     font-size: 12px;
@@ -1341,6 +1388,9 @@
     letter-spacing: 0;
   }
   .ltv-ytbar-btn.is-armed {
+    padding: 6px 14px;
+  }
+  .ltv-ytbar-btn.is-armed::before {
     border-color: var(--warn);
   }
   .ltv-reload-armed {
@@ -1377,3 +1427,142 @@
   .ltv-tab-btn { font-size: var(--fs-body); }
 }
 /* ===== end F536 ===== */
+
+/* ===== F542: room for the held Fact-check start button ===== */
+/* factCheck.css holds the start button above the bottom bar in portrait. 2026-12-03 round 2 (2): the scroller itself
+   ends above the button (its 44px, the 8px gap above the bar and 8px of the ring around it), so nothing of the page,
+   at rest or scrolled, is ever under the button (it was padding, so a control could rest under the button until the
+   page was scrolled). While the panel is idle its column holds only the held button, so it takes no gap. */
+@media (max-width: 768px) and (orientation: portrait) {
+  .ltv-page:has(#fc-entry) .ltv-main { margin-bottom: calc(var(--btn-height, 44px) + 16px); }
+  .ltv-panelcol:has(.fc-panel--idle #fc-entry) { margin-top: -12px; }
+  /* F549: the ended bar (factCheck.css) is held in the same place; the scroller ends above it the same way. */
+  .ltv-page:has(.fc-endbar) .ltv-main { margin-bottom: calc(var(--btn-height, 44px) + 16px); }
+}
+/* ===== end F542 ===== */
+
+/* ===== 2026-12-03 round 2: phone Live TV (items 3, 5, 6 and 7). Phones only; from 769px nothing here applies but the
+   hidden phone-only pieces (the meta line and the landscape way out). ===== */
+.ltv-np-meta { display: none; }
+.ltv-landexit { display: none; }
+@media (max-width: 768px) {
+  /* (7) The page body takes the phone gutter (16px; it was 12px) at both sides; the keyboard's scroll padding follows
+     the narrower video. */
+  .ltv-main {
+    padding-left: var(--gutter-phone);
+    padding-right: var(--gutter-phone);
+    scroll-padding-top: calc(var(--ltv-stage-h, calc((100vw - 2 * var(--gutter-phone)) * 9 / 16 + 10px)) + 12px);
+  }
+  /* (7) Running text takes the body size (14px). */
+  .ltv-offline-card p, .ltv-empty-msg, .ltv-loading-spinner, .ltv-strip-loading, .ltv-pop-note, .ltv-follow-note, .ltv-refused-note, .ltv-stopped-note, .ltv-np-note, .ltv-video-card-content h4, .pst .pst-note, .ltv-find-input {
+    font-size: var(--fs-body);
+  }
+
+  /* (6) Now playing is one block: the logo, the name, one meta line ("Curated feed · Hindi · News", NowPlaying.jsx)
+     in place of the badge row and the old line, the Follow star, and Open desk as a compact text button. */
+  .ltv-nowplaying .ltv-np-badges, .ltv-nowplaying .ltv-np-line {
+    display: none;
+  }
+  .ltv-nowplaying .ltv-np-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: var(--fs-body);
+    line-height: 1.4;
+  }
+  /* The dot in the badge's own colour (.ltv-live-dot, .ltv-recent-dot, .ltv-offline-dot). */
+  .ltv-np-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .ltv-np-dot--live { background: #22c55e; }
+  .ltv-np-dot--offline { background: #ef4444; }
+  .ltv-nowplaying .ltv-action-btn.ltv-np-desk {
+    flex: 0 0 auto;
+    min-height: var(--btn-height);
+    margin-left: -10px;
+    padding: 0 10px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* (5) A stream that fails: one card in the app's colours, one plain sentence and one Try again. */
+  /* The dark card's own palette (.ltv-offline-card) gives way to the app's: its tokens inherit from the page again. */
+  .ltv-offline-card.ltv-errcard {
+    --fg: inherit;
+    --muted: inherit;
+    --line: inherit;
+    --panel: inherit;
+    --accent-soft: inherit;
+    gap: 14px;
+    padding: 16px var(--gutter-phone);
+    border: 1px solid var(--line);
+    border-radius: inherit;
+    background: var(--panel);
+    color: var(--fg);
+    text-align: center;
+  }
+  .ltv-errcard .ltv-errcard-text { margin: 0; max-width: 30ch; color: var(--fg); font-size: var(--fs-body); line-height: 1.45; }
+  .ltv-errcard .ltv-errcard-btn { min-height: var(--btn-height); }
+}
+
+/* (3) A phone held sideways shows only the video: the container covers the screen above the bars and the sheets
+   (900 < 940 < 950), black around the picture, and the rest of the page is hidden, so it is neither seen nor reached
+   by the keyboard. Layout only: nothing asks for fullscreen on rotating (a browser needs a tap for that). The player's
+   own controls stay (YouTube's bar on its player; the stream's own bar on our video). Nothing of ours lies over a
+   YouTube player: our row and the claim strip under it are hidden here with the rest of the page (the pill and the
+   strip are never drawn in a YouTube player's container), and the way back to the page (.ltv-landexit, LiveTvPage.jsx)
+   sits in a strip at the left, outside the picture. After that tap (data-landpage) the page is as before until the phone is
+   turned upright. A coarse pointer and a short window: a phone, not a desktop window made short. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .ltv-page:not([data-landpage]) {
+    visibility: hidden;
+  }
+  .ltv-page:not([data-landpage]) .ltv-player-stage {
+    position: static;
+    z-index: auto;
+  }
+  .ltv-page:not([data-landpage]) .ltv-video-container {
+    position: fixed;
+    inset: 0;
+    z-index: 940;
+    box-sizing: border-box;
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) calc(56px + env(safe-area-inset-left, 0px));
+    border-radius: 0;
+    box-shadow: none;
+    visibility: visible;
+  }
+  .ltv-page:not([data-landpage]) .ltv-ytbar {
+    display: none;
+  }
+  .ltv-page:not([data-landpage]) .ltv-landexit {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: calc(6px + env(safe-area-inset-left, 0px));
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    cursor: pointer;
+  }
+  .ltv-landexit:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .ltv-sheet, .pst-sheet, .ltv-stopask-scrim {
+    visibility: visible;
+  }
+}
+/* In fullscreen the browser's own way out applies. Two rules: a browser drops a whole rule whose selector it does not know. */
+:fullscreen > .ltv-landexit { display: none !important; }
+:-webkit-full-screen > .ltv-landexit { display: none !important; }
+/* ===== end round 2 ===== */

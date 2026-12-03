@@ -45,28 +45,30 @@ describe('the T2 block', () => {
     expect(rule(phone, '.ltv-act--replaced')).toMatch(/display:\s*none/);
     expect(base).not.toMatch(/\.ltv-act--replaced\s*\{[^}]*display:\s*none/);
   });
+  // 2026-12-03: each button stays a 44px hit area and draws a 36px face (::before, 4px in), which carries the colours
+  // (phoneCompactRow.layout.test.js).
   it('makes the YouTube row a flex row of 44px controls, in the page\'s own colours (tokens, not fixed values)', () => {
     expect(rule(phone, '.ltv-ytbar')).toMatch(/display:\s*flex/);
     for (const sel of ['.ltv-ytbar-btn']) {
       expect(rule(phone, sel)).toMatch(/min-height:\s*44px/);
       expect(rule(phone, sel)).toMatch(/min-width:\s*44px/);
     }
-    expect(rule(phone, '.ltv-ytbar-btn.is-muted')).toMatch(/background:\s*var\(--accent\)/);
-    expect(phone).not.toMatch(/\.ltv-ytbar[^{]*\{[^}]*position:\s*(absolute|fixed)/);
+    expect(rule(phone, '.ltv-ytbar-btn.is-muted::before')).toMatch(/background:\s*var\(--accent\)/);
+    // The row is never laid over the video; only a button's own face (::before, inside the button) is positioned.
+    expect(phone).not.toMatch(/\.ltv-ytbar(?![^{]*::before)[^{]*\{[^}]*position:\s*(absolute|fixed)/);
   });
-  it('keeps nothing of ours over a YouTube picture\'s corners or bottom: the pill goes to the row, the claim strip stays 64px up', () => {
-    expect(rule(phone, '.ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*none/);
-    expect(rule(phone, '.ltv-video-frame ~ .ltv-claimstrip-live')).toMatch(/bottom:\s*64px/);
+  // 2026-12-03 (YouTube embedded-player policy): the pill and the strip are no longer drawn in a YouTube player's
+  // container at all (LiveTvPage.overlays.test.jsx pins the markup), so no rule places them next to the YouTube frame,
+  // hides them there or shows them again in fullscreen. On phones the row's chip is the status (the desktop chip
+  // beside the page's buttons is hidden) and the strip follows the row, in the page's flow.
+  it('keeps nothing of ours over a YouTube picture: no rule positions the pill or the strip by the YouTube frame', () => {
+    expect(strip(page)).not.toMatch(/\.ltv-video-frame\s*~\s*\.ltv-(fcpill|claimstrip)/);
+    expect(rule(phone, '.ltv-np-fcstatus')).toMatch(/display:\s*none/);
+    expect(rule(phone, '.ltv-claimstrip-live--under')).not.toMatch(/position:\s*(absolute|fixed)/);
   });
-  // Fix round A: the row (with the status chip) is outside the fullscreened video container, so in fullscreen the
-  // pill is the only fact-check status left: it shows there again. Two rules, because a browser drops a whole rule
-  // whose selector list holds a pseudo-class it does not know.
-  it('shows the fact-check pill again while the video container is fullscreen (standard and webkit)', () => {
-    expect(rule(phone, ':fullscreen > .ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*inline-flex/);
-    expect(rule(phone, ':-webkit-full-screen > .ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*inline-flex/);
-    expect(phone).not.toMatch(/:fullscreen[^{]*,[^{]*:-webkit-full-screen|:-webkit-full-screen[^{]*,[^{]*:fullscreen/);
-    // and it comes after the rule that hides it, with a selector that outweighs it
-    expect(phone.indexOf(':fullscreen > .ltv-video-frame ~ .ltv-fcpill')).toBeGreaterThan(phone.indexOf('.ltv-video-frame ~ .ltv-fcpill {'));
+  it('never shows the pill or the strip again over a fullscreen YouTube player (standard and webkit)', () => {
+    expect(strip(page)).not.toMatch(/:(-webkit-)?full-?screen[^{]*\.ltv-video-frame/);
+    expect(strip(page)).not.toMatch(/:(-webkit-)?full-?screen[^{]*ltv-claimstrip-live--under/);
   });
   it('lets Follow be a star at the right of the title, and chips wrap under it', () => {
     expect(rule(phone, '.ltv-nowplaying .ltv-player-controls')).toMatch(/display:\s*contents/);
@@ -106,9 +108,11 @@ describe('the selector row (channelBar.css)', () => {
       expect(rule(small, sel), sel).toMatch(/min-height:\s*44px/);
     }
   });
-  it('keeps the segments and the buttons on one line, the strip and the field on their own lines', () => {
-    expect(rule(small, '.ltv-channelbar .ltv-row-head')).toMatch(/flex:\s*1 1 0/);
-    expect(rule(small, '.ltv-channelbar .ltv-strip-wrap')).toMatch(/flex:\s*1 0 100%/);
+  // 2026-12-03: one switching row: the list chip, the strip and Paste a link share a line (the row's tabs move into the
+  // Channels sheet); the paste field keeps a line of its own.
+  it('keeps the list chip, the strip and Paste a link on one line, the field on its own line', () => {
+    expect(rule(small, '.ltv-channelbar .ltv-row-head')).toMatch(/display:\s*none/);
+    expect(rule(small, '.ltv-channelbar .ltv-strip-wrap')).toMatch(/flex:\s*1 1 0/);
     expect(rule(small, '.ltv-channelbar .ltv-paste')).toMatch(/flex:\s*1 0 100%/);
   });
   it('closes the paste field inside the bar by default, and takes its own toggle away there', () => {

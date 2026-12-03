@@ -47,11 +47,17 @@ describe('DataGlobe', () => {
     expect(go).toEqual(['#/law']);
   });
 
-  it('is the only globe the homepage, sign-in, sign-up and pricing pages render', () => {
-    for (const page of ['HomePage.jsx', 'LoginPage.jsx', 'SignupPage.jsx', 'PricingPage.jsx']) {
+  // 2026-12-03 (client): the sign-in and sign-up pages show the Live TV video instead; home and pricing keep the globe.
+  it('is the only globe the homepage and pricing pages render, and sign-in and sign-up render the hero video instead', () => {
+    for (const page of ['HomePage.jsx', 'PricingPage.jsx']) {
       const source = readFileSync(new URL(`./${page}`, import.meta.url), 'utf8');
       expect(source, page).toMatch(/<DataGlobe\b/);
       expect(source, page).not.toMatch(/AuthEarth|<nter-data-globe/);
+    }
+    for (const page of ['LoginPage.jsx', 'SignupPage.jsx']) {
+      const source = readFileSync(new URL(`./${page}`, import.meta.url), 'utf8');
+      expect(source, page).not.toMatch(/<DataGlobe\b|AuthEarth|<nter-data-globe/);
+      expect(source, page).toMatch(/<HeroVideo\b/);
     }
   });
 });

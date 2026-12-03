@@ -82,11 +82,13 @@ describe('free signup', () => {
 });
 
 // F141 (owner 2026-10-14): the globe shows data labels now; the persona is chosen in the form only.
-it('keeps the persona choice in the form, with the data globe beside it', () => {
+it('keeps the persona choice in the form, with the hero video beside it (and after the form on phones)', () => {
   fake.states = []; const tree = render(vi.fn());
   expect(find(tree, node => node.props?.onPersona)).toBeNull();
   expect(find(tree, node => node.props?.role === 'radiogroup').props['aria-label']).toBe('Working as');
-  expect(find(tree, node => node.props?.className === 'mkt-signup-illustration mkt-globe-slot')).not.toBeNull();
+  // 2026-12-03 (client): the Live TV video replaced the globe; one copy beside the form, one after it for phones.
+  expect(find(tree, node => node.props?.className === 'mkt-signup-video')).not.toBeNull();
+  expect(find(tree, node => node.props?.className === 'mkt-signup-video-below')).not.toBeNull();
 });
 
 it('tells new users which Terms and Privacy Policy they accept, without a pre-ticked box', () => {

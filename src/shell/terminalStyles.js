@@ -23,6 +23,7 @@ import './credits/billingWorkspace.css';
 import './credits/creditsPage.css';
 import './usage/creditsUsage.css';
 import '../fileManager/fileManager.css';
+import './liveTv/hlsControls.css';
 import './liveTv.css';
 import './upgrade.css';
 import './command-search.css';

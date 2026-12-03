@@ -31,6 +31,8 @@ import { buildEmbedSrc, embedFrameKey } from './liveTv/embed.js';
 import { StopFactCheckDialog, useStopFactCheckGuard } from './liveTv/StopFactCheckGuard.jsx';
 import { phoneNow, PHONE_QUERY } from './backStack.js';
 import { remainingSecondsOf } from './liveTv/position.js';
+import { channelFromHash, readLast, startList, writeLast } from './liveTv/lastChannel.js';
+import { useLandscapePage } from './liveTv/landscapePage.js';
 import { parseYoutubeLink, youtubeEmbedUrl, youtubeWatchUrl, pastedVideoKind, isBlockingPlayerError } from './liveTv/youtubeLink.js';
 import './liveTv.css';
 
@@ -56,6 +58,21 @@ const willPlayLive = (c, listFresh) => listFresh && (listLiveOf(c) || (REAL_VIDE
 // F512: the session states in which Back asks before leaving (see useStopFactCheckGuard below).
 const GUARDED_STATUS = new Set(['sharing', 'starting', 'running']);
 
+// 2026-12-03 round 2 (8): the page's storage, or null where reading it throws (blocked site data).
+function pageStorage() {
+  try { return typeof window !== 'undefined' ? window.localStorage ?? null : null; } catch { return null; }
+}
+// The channel the page first opens on: one named in the address (#/livetv?channel=<id>) wins; on a phone, else the one
+// watched last in this browser; else DD News. `list` is the list remembered with it ('' for none). A channel that is not
+// in the catalogue when it arrives gives way to DD News, else the first (useChannelCatalogue).
+function startChannel() {
+  const fromUrl = channelFromHash(typeof window !== 'undefined' ? window.location?.hash : '');
+  const last = phoneNow() ? readLast(pageStorage()) : null;
+  if (fromUrl) return { channelId: fromUrl, list: last?.list || '', restored: true };
+  if (last) return { channelId: last.channelId, list: last.list, restored: true };
+  return { channelId: 'dd-news', list: '', restored: false };
+}
+
 // F500 T2: the width at which the page is a phone (liveTv.css uses the same query). Two choices are made in script
 // from it: where the paste field lives, and which lower tab opens first. Everything else is CSS.
 function usePhone() {
@@ -78,7 +95,10 @@ function usePhone() {
 // F359: a shell page at #/livetv. `open` says whether it is the page being shown; it stays mounted after the
 // first visit and draws nothing while closed. `onClose` is kept for the shell; the page has no Back button of its own (the shell's navigation leaves it).
 export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
-  const [activeChannelId, setActiveChannelId] = useState('dd-news');
+  const start = useRef(null);
+  if (!start.current) start.current = startChannel();
+  const [activeChannelId, setActiveChannelId] = useState(() => start.current.channelId);
+  const [barList, setBarList] = useState(''); // the list the channel bar's strip shows (it says), remembered with the channel
   const [playbackMode, setPlaybackMode] = useState('live'); // 'live' | 'archive'
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
@@ -120,6 +140,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [pasteError, setPasteError] = useState(false); // false | 'invalid' | 'channel'
   const [pasteOpen, setPasteOpen] = useState(false); // phones: the field opens from a button
   const phone = usePhone();
+  const land = useLandscapePage(); // round 2 (3): a phone held sideways shows the video alone until the viewer asks for the page
   const focusPasteRef = useRef(false); // the bar's Paste a link button opened the field: focus goes into it
   const [stageEl, setStageEl] = useState(null); // the player stage (callback ref), for --ltv-stage-h
   // Fix round A: whether the player box can go fullscreen (HlsControls' own test, with no <video>: a YouTube iframe
@@ -752,6 +773,20 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     setStreamError(false);
     setReloadKey((k) => k + 1);
   };
+  // 2026-12-03 round 2 (8): the channel and list on screen are remembered once the catalogue says the channel exists.
+  useEffect(() => {
+    if (!open || channelsLoading || !channels.some((c) => c.id === activeChannelId)) return;
+    writeLast(pageStorage(), { channelId: activeChannelId, list: barList });
+  }, [open, channelsLoading, channels, activeChannelId, barList]);
+  // A later visit to #/livetv?channel=<id> (the page stays mounted) plays that channel; the first visit already did.
+  const openedOnce = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    if (!openedOnce.current) { openedOnce.current = true; return; }
+    const id = channelFromHash(typeof window !== 'undefined' ? window.location?.hash : '');
+    if (id && id !== activeChannelId && !sessionHeld.current) selectChannel({ id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     if (!reopenChoose.current) return;
     reopenChoose.current = false;
@@ -786,9 +821,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const factCheckOffered = factCheck.view?.flag?.available === true;
   // F500 T2: what the stage shows. A YouTube player is the iframe branch of the chain above (the same conditions, in
   // the same order); the stream has its own bar; anything else is a card with no video.
+  const preChannelStage = channelsLoading && !activeChannel;
   const showIframe = !(channelsLoading && !activeChannel) && !ytOnly && !hlsDown && !hlsMode && !channelCard
     && !(streamError || !embedSrc) && !linkBlocked && isPlaying;
   const playerKind = showIframe ? 'iframe' : hlsMode && !hlsDown ? 'hls' : 'card';
+  // 2026-12-03 round 2 (5): the stage shows a stream error card with its own Try again (the stream failed, or the embed did).
+  const cardRetry = hlsDown || (!preChannelStage && !ytOnly && !hlsMode && !channelCard && (streamError || !embedSrc));
   // The layout must not regrid when the flag arrives. Until the flag read is over (the controller says so; a view
   // that does not say is taken as known) the layout follows the answer remembered for this account in this tab,
   // if there is one; with none, the paste-link row is a neutral placeholder and the single column is kept. The
@@ -797,7 +835,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const offerHint = typeof factCheck.offerHint === 'boolean' ? factCheck.offerHint : null;
   const panelLayout = flagKnown ? factCheckOffered : offerHint === true;
   const linkPending = !flagKnown && offerHint === null;
-  // Over the video only while a session runs: the "Fact-check on" pill and the newest claim with a verdict.
+  // Only while a session runs: the "Fact-check on" pill and the newest claim with a verdict (where: claimsUnder below).
   const sessionRunning = factCheckOffered && factCheck.view?.session?.status === 'running';
   // F424: the pill says when nothing is heard: the video is muted, or no speech for longer than the silence notice.
   // Same words as the panel's Claims tab: muted, or silent for longer than the notice (muted wins).
@@ -808,6 +846,13 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const latestClaim = sessionRunning
     ? latestVerdictClaim(factCheck.view.session.claims, { rechecks: factCheck.view.rechecks || {}, price: factCheck.view.flag.recheckCredits ?? null })
     : null;
+  // 2026-12-03: YouTube's embedded-player policy forbids anything displayed in front of any part of its player, so for
+  // a YouTube player the pill and the strip are not drawn in the video container (which is also the fullscreen element,
+  // so in fullscreen they are not shown at all; the panel still lists every claim). The strip is drawn under the video,
+  // in the stage after the player's own row; the status is the row's chip on phones and, from 769px, a chip beside the
+  // page's own buttons under the video (NowPlaying.jsx). Our own stream keeps both over the video, as before.
+  const claimsUnder = sessionRunning && showIframe;
+  const seeWhyFor = (claimId) => leaveFullscreenThen(document, () => setSeeWhy((r) => ({ claimId, token: (r?.token || 0) + 1 })));
   // The channel bar's place is held while the channels load; the older card only shows when loading is over without lists.
   const barPending = channelsLoading && !lists.length;
   const preChannel = channelsLoading && !activeChannel; // no channel to describe yet: the rows under the video are quiet placeholders
@@ -839,9 +884,12 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   // while a session runs it is the panel's again (its own paste button opens it there, beside Stop). One field, one place.
   const sessionLive = sessionStatus === 'running' || sessionStatus === 'ending';
   const fieldInBar = phone && !sessionLive && !barPending && lists.length > 0;
+  // 2026-12-03 round 2 (8): the list the bar opens on (read by the bar once, when it is first drawn) for a channel
+  // named in the address or remembered; none (the bar's own default) otherwise.
+  const startTop = start.current.restored ? startList({ list: start.current.list, channelId: activeChannelId, lists, channels, following: followIds }) : '';
 
   return (
-    <section className="ltv-page" aria-label="Live TV">
+    <section className="ltv-page" aria-label="Live TV" data-landpage={land.page ? 'page' : undefined}>
       {/* Page body (liveTv.css): .ltv-main is the one scroll container. Below 1081px everything stacks: the channel
           bar, the video, the panel, then the lower tabs. From 1081px the channel bar is a full-width row and the video
           column (stage, now-playing row, lower tabs) and the panel column sit under it. */}
@@ -866,6 +914,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
           pasteOpen={pasteOpen}
           onTogglePaste={() => { focusPasteRef.current = !pasteOpen; setPasteOpen((v) => !v); }}
           pasteSlot={fieldInBar ? linkForm : null}
+          initial={startTop ? { top: startTop } : undefined}
+          onListChange={setBarList}
         />
       ) : (
         <ChannelCard
@@ -900,7 +950,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             ) : ytOnly ? (
               renderYoutubeOnlyCard({ activeChannel, externalWatch, sessionStatus, windowBlocked, knownLiveId, openYoutubeWindow, youtubeOnlyWatchUrl, tabSharing: factCheck.tabSharing !== false })
             ) : hlsDown ? (
-              renderHlsDownCard({ activeChannel, streamError, hlsHintOffline, reloadHls })
+              renderHlsDownCard({ activeChannel, streamError, hlsHintOffline, reloadHls, phone })
             ) : hlsMode ? (
               <video
                 key={frameKey}
@@ -925,7 +975,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             ) : channelCard === 'notlive' ? (
               renderNotLiveCard({ activeChannel, latestUpload, handlePlayVideo, externalWatchUrl, retryChannel })
             ) : streamError || !embedSrc ? (
-              renderStreamOfflineCard({ playbackMode, selectedArchiveItem, activeChannel, externalWatchUrl, setStreamError, setReloadKey })
+              renderStreamOfflineCard({ playbackMode, selectedArchiveItem, activeChannel, externalWatchUrl, setStreamError, setReloadKey, phone })
             ) : linkBlocked ? (
               renderLinkBlockedCard({ playerError, externalWatchUrl })
             ) : isPlaying ? (
@@ -954,25 +1004,35 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 reloadArmed={reloadArmed}
               />
             ) : null}
-            {sessionRunning ? (
+            {sessionRunning && !showIframe ? (
+              // Over our own stream (and over a card) only: never over a YouTube player (see claimsUnder).
               <>
                 <span className={notHearing ? 'ltv-fcpill ltv-fcpill--quiet' : 'ltv-fcpill'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span>
-                <LatestClaimStrip latest={latestClaim} onSee={(claimId) => leaveFullscreenThen(document, () => setSeeWhy((r) => ({ claimId, token: (r?.token || 0) + 1 })))} />
+                <LatestClaimStrip latest={latestClaim} onSee={seeWhyFor} />
               </>
+            ) : null}
+            {land.sideways && !land.page ? (
+              // Round 2 (3): only on a phone held sideways, in the strip left of the picture (liveTv.css), never over it.
+              <button type="button" className="ltv-landexit" aria-label="Show the whole page" title="Show the whole page" onClick={land.showPage}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z" /></svg>
+              </button>
             ) : null}
           </div>
           {showIframe ? (
             // F500 T2, phones: a YouTube player draws its own bar along its bottom and its icons along its top, so
             // nothing of ours goes over it: Unmute, Reload feed, Fullscreen and the fact-check status sit in a slim row
             // under the video (hidden from 769px, where the page's own buttons under the video do the same).
+            // 2026-12-03: compact and right-aligned (liveTv.css); the status chip comes first, at the left. Unmute keeps
+            // its word while muted; unmuted, Mute is the icon with its word for screen readers only.
             <div className="ltv-ytbar" role="group" aria-label="Player controls">
+              {pillText ? <span className={notHearing ? 'ltv-ytbar-chip ltv-ytbar-chip--quiet' : 'ltv-ytbar-chip'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span> : null}
               <button type="button" className={`ltv-ytbar-btn ltv-ytbar-mute${isMuted ? ' is-muted' : ''}`} title={isMuted ? 'Unmute Player' : 'Mute Player'} onClick={() => applyMute(!isMuted)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
                   {isMuted
                     ? <path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12a7 7 0 0 1-.8 3.2l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-6-8.5v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3a8 8 0 0 1-2.3 1.2v2.1a10 10 0 0 0 3.7-1.9l2 2 1.3-1.3L4.3 3zM12 4 9.9 6.1 12 8.2z" />
                     : <path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />}
                 </svg>
-                <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+                <span className={isMuted ? 'ltv-ytbar-label' : 'ltv-ytbar-label ltv-sr-only'}>{isMuted ? 'Unmute' : 'Mute'}</span>
               </button>
               <button
                 type="button" className={`ltv-ytbar-btn${reloadArmed ? ' is-armed' : ''}`} data-armed={reloadArmed ? 'true' : undefined}
@@ -986,15 +1046,16 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
                 </button>
               ) : null}
-              {pillText ? <span className={notHearing ? 'ltv-ytbar-chip ltv-ytbar-chip--quiet' : 'ltv-ytbar-chip'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span> : null}
             </div>
           ) : null}
+          {claimsUnder ? <LatestClaimStrip under latest={latestClaim} onSee={seeWhyFor} /> : null}
 
           </section>
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
           {renderNowPlaying({
-            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed: pressReload, reloadArmed, playerKind, phone,
+            preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed: pressReload, reloadArmed, playerKind, phone, cardRetry,
+            fcStatus: claimsUnder ? { text: pillText, quiet: notHearing } : null,
           })}
         </div>
 

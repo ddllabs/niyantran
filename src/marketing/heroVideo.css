@@ -1,0 +1,67 @@
+/* The marketing hero video (HeroVideo.jsx), replacing the globe on the sign-up and sign-in pages. A 9:16 frame
+   with rounded corners; its width is set by each page (--hero-video-w), its height follows. The control bar is the
+   Live TV one (liveTv/hlsControls.css), white on its own dark gradient at the bottom of the frame. */
+.mkt-hero-video {
+  position: relative;
+  width: var(--hero-video-w, 320px);
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  margin-inline: auto;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0b2a8f;
+  box-shadow: 0 24px 60px rgba(19, 19, 19, 0.18);
+  isolation: isolate;
+}
+.mkt-hero-video-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #0b2a8f;
+}
+.mkt-hero-video-el:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+
+/* Sign-in, wide screens: beside the card, centred in the free space to its right, as tall as the screen allows. */
+.mkt-login-video {
+  --hero-video-w: min(360px, calc((100vw - 420px) / 2 - 48px), calc((100dvh - 72px - 64px) * 9 / 16));
+  position: absolute;
+  top: 50%;
+  right: calc(((100vw - 420px) / 2 - var(--hero-video-w)) / 2);
+  transform: translateY(-50%);
+  z-index: 2;
+}
+.mkt-login-video > .mkt-hero-video { margin: 0; }
+
+/* Sign-up, wide screens: in the context column above the headline; tall screens give it more room. */
+.mkt-signup-video { --hero-video-w: min(300px, 100%, calc((100dvh - 72px - 280px) * 9 / 16)); margin: 0 auto 24px; }
+.mkt-signup-video-below { display: none; }
+
+
+@media (max-width: 999px) {
+  /* Sign-in stacks: the video sits under the card. */
+  .mkt-login-video {
+    position: relative;
+    top: auto;
+    right: auto;
+    transform: none;
+    order: 2;
+    width: 100%;
+    --hero-video-w: min(320px, calc(100vw - 32px));
+    margin: 20px auto 0;
+  }
+  .mkt-login-video > .mkt-hero-video { margin: 0 auto; }
+}
+
+@media (max-width: 850px) {
+  /* Sign-up on phones: the context stays compact above the form, and the video comes after the form, so the first
+     field is still on the first screen (F514). */
+  .mkt-signup-video { display: none; }
+  .mkt-signup-video-below { display: block; --hero-video-w: min(320px, calc(100vw - 32px)); margin: 8px auto 24px; }
+  /* The page is a flex column there and the card has `order: 1 !important` (marketing.css): the video goes after it. */
+  .mkt-login-globe .mkt-signup-video-below { order: 3; width: 100%; }
+  /* The compact context had a 90 px column for the globe; with the globe gone the headline takes the full width.
+     Doubled class: this file loads before marketing.css, whose phone rule would otherwise win. */
+  .mkt-signup .mkt-signup-context { grid-template-columns: minmax(0, 1fr); }
+}
+

@@ -593,11 +593,13 @@ describe('F349: no sources found', () => {
 
 describe('F349: starting again is plainly a new paid session', () => {
   const ended = view({ status: 'ended', endReason: 'time', claims: [claim()] });
-  it('the ended view says it is a new session, shows the price and that the list is cleared', () => {
+  // F549 (approved 2026-12-03): the ended bar says "New session"; its price is on the length picker it opens (the start
+  // screen, which shows each length's price before anything is charged), so the bar carries no price or note.
+  it('the ended view offers a new session, priced on the length picker it opens', () => {
     const html = render(ended);
-    expect(html).toMatch(/<button[^>]*data-fc="again"[^>]*>Start a new session · from 500 credits</);
-    expect(text(html)).toContain('A new session is charged separately and clears the claims above. You choose the length first.');
+    expect(html).toMatch(/<button[^>]*data-fc="again"[^>]*>New session</);
     expect(text(html)).not.toContain('Run again');
+    expect(text(html)).not.toContain('clears the claims');
   });
   it('does not show the note after an error (there is no list to clear on a plain failure)', () => {
     const html = render(view({ status: 'error', error: { source: 'capture', reason: 'failed', status: 0 } }));

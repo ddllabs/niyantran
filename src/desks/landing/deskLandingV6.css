@@ -787,3 +787,13 @@
   .desk-v6.desk-v6.desk-v6 .stat:nth-child(-n+2){border-top:0}
   .desk-v6.desk-v6.desk-v6 .stat:last-child:nth-child(odd){grid-column:1/-1;border-right:0}
 }
+
+/* ===== F543 (a): the module-details dialog's Close and source chips, 44 px hit areas on phones ===== */
+@media(max-width:768px){
+  /* Close keeps its 36 px look; the ::after reaches 44 px (4 px each side) and nothing sits beside it. */
+  .desk-v6.desk-v6 .dialog-x{width:36px;height:36px}
+  .desk-v6.desk-v6 .dialog-x::after{content:"";position:absolute;inset:-4px}
+  /* Chips have neighbours 7 px away: tall enough to be the hit area themselves rather than overlap them. */
+  .desk-v6.desk-v6 .source-links a{min-height:var(--btn-height);padding:0 12px;font-size:var(--fs-meta)}
+}
+/* ===== end F543 (a) ===== */

@@ -818,15 +818,29 @@
    wrapping inside. The message box is 44 px. Delete's x was #9ca3af (2.54:1); it is the app's muted text colour.
    -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
+  /* F551 (the developer's review, 2026-12-03): wrapped, three long follow-ups stacked into a column that took a third of
+     the screen. They are one row again, swiped sideways: each chip at most 80% of the row so the next one shows at the
+     edge, its text on up to two lines (the rest ellipsised), snapping to a chip's start. The row's 4px padding keeps
+     the 44px hit areas (::after) inside the scroller, which clips them otherwise. */
   .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
-    overflow: visible;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding: 4px 0;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest::-webkit-scrollbar {
+    display: none;
   }
 
   .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest button {
     position: relative;
-    max-width: 100%;
+    flex: none;
+    max-width: 80%;
     min-height: var(--chip-height);
     padding: 6px 14px;
     white-space: normal;
@@ -834,6 +848,15 @@
     text-align: left;
     font-size: var(--fs-meta);
     line-height: var(--lh-meta);
+    scroll-snap-align: start;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest .ai-suggest-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
 
   .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-suggest button::after {

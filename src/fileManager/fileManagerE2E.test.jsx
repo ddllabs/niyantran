@@ -253,7 +253,8 @@ describe('Feature F341 — Full Multi-Tenant E2E User Journey & Release Gate', (
 
     // 1. Initial state verification: Quota is 500 MB Free, 0 used
     const quota0 = await getStorageQuota();
-    expect(quota0.plan).toBe('explorer');
+    // F541: 'explorer' is the free plan's name before 20261012120000_inr_plans.sql; the gauge names it 'free'.
+    expect(quota0.plan).toBe('free');
     expect(quota0.quota_bytes).toBe(STORAGE_TIER_QUOTA_BYTES.free);
     expect(quota0.used_bytes).toBe(0);
     expect(formatBytes(quota0.quota_bytes)).toBe('500 MB');

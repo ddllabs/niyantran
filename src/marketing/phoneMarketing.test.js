@@ -13,8 +13,10 @@ describe('DSN-1 sign-up globe', () => {
     expect(flat(block)).toMatch(/@media \(max-width: 850px\) \{ \.mkt-signup-illustration \.data-orbit-labels, \.mkt-signup-illustration \.data-globe-pause \{ display: none; \}/);
     expect(flat(block)).toMatch(/\.mkt-signup-illustration\.mkt-globe-slot > \.nter-globe-scene \{ width: 100%; \}/);
   });
-  it('starts the sign-up globe paused (a still Earth) on those widths', () => {
-    expect(read('./SignupPage.jsx')).toMatch(/<DataGlobe [^>]*stillBelow=\{850\}/);
+  // 2026-12-03 (client): the sign-up page shows the Live TV video, not the globe; on phones it comes after the form.
+  it('no longer renders the globe on sign-up; the video follows the form on phones', () => {
+    expect(read('./SignupPage.jsx')).not.toMatch(/<DataGlobe\b/);
+    expect(read('./SignupPage.jsx')).toMatch(/mkt-signup-video-below/);
   });
 });
 

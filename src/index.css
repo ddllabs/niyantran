@@ -31,6 +31,9 @@
   --warn-bg: #fdf3e3;
   --live: #21c49a;
   --crit: #d91f45;
+  /* F549: a pale red for a box or chip with text on it (the text stays --fg); --crit itself is too dark for that
+     (near-black on it is 3.7:1). The dark theme's --crit is already a dark red under light text, so it is reused. */
+  --crit-soft: #fdecec;
   --high: #f3e6d0;
   --med: #ead0af;
   --low: #d7ebe3;
@@ -112,6 +115,7 @@
   --warn-bg: #3a342c;
   --live: #3dbe86;
   --crit: #4a2428;
+  --crit-soft: #4a2428;
   --high: #3a3228;
   --med: #353028;
   --low: #1f3a2a;
@@ -3974,7 +3978,7 @@ button.live-feed:hover { color: var(--fg); }
 .ai-msg > span { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
 .ai-msg-user { background: var(--accent-soft); }
 .ai-msg-sys { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
-.ai-msg.err { background: var(--crit); }
+.ai-msg.err { background: var(--crit-soft); } /* F549: was --crit, near-black text on it at 3.7:1 */
 .ai-md { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .ai-md h3, .ai-md h4, .ai-md h5, .ai-md h6 { margin: 4px 0 0; font-size: 13px; letter-spacing: 0.02em; color: var(--fg); }
 .ai-md h3 { font-size: 15px; }
@@ -4550,6 +4554,9 @@ button.live-feed:hover { color: var(--fg); }
 .nh-moves .spk .nh-spark { display: block; width: 100%; max-width: 56px; }
 .nh-moves .up, .nh-latest .up { color: #15803d; text-align: right; white-space: nowrap; width: 18%; }
 .nh-moves .dn { color: #b91c1c; text-align: right; white-space: nowrap; width: 18%; }
+/* F545 follow-up: the light-theme rise and fall greens and reds read at about 2:1 on the dark theme. */
+.theme-dark .nh-q .up, .theme-dark .nh-moves .up, .theme-dark .nh-latest .up { color: #4ade80; }
+.theme-dark .nh-q .dn, .theme-dark .nh-moves .dn { color: #f87171; }
 
 .nh-latest, .nh-pulse { list-style: none; margin: 0; padding: 0; }
 .nh-latest li, .nh-pulse li {
@@ -8145,3 +8152,84 @@ a.ai-web-entry:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* ==== F536: begin ==== */
 /* Credits, billing, Files and Live TV phone rules. */
 /* ==== F536: end ==== */
+
+/* ==== F545: begin ==== */
+/* The signed-in Home on phones as a landing page (developer, 2026-12-03): a greeting and what Home is for, the desks as
+   cards, the watchlist as chips, the quote strip with a round pause button, and one news section with story cards.
+   From 769 px this block only hides the phone-only parts, so the desktop Home is unchanged. */
+.nh-launch, .nh-phone-news { display: none; }
+@media (max-width: 768px) {
+  /* The landing top. */
+  .nh .nh-launch { display: block; padding: 20px var(--gutter-phone) 24px; }
+  .nh .nh-launch-eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: var(--fw-semibold); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text); }
+  .nh .nh-launch-eyebrow::before { content: ""; width: 24px; height: 1px; background: currentColor; }
+  .nh .nh-launch-title { margin: 0; font-size: var(--fs-display); line-height: var(--lh-display); font-weight: var(--fw-bold); letter-spacing: -0.02em; color: var(--fg); }
+  .nh .nh-launch-lede { margin: 8px 0 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text); }
+  .nh .nh-launch-h { margin: 20px 0 10px; font-size: var(--fs-meta); line-height: var(--lh-meta); font-weight: var(--fw-bold); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .nh .nh-launch-desks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .nh .nh-desk-card { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: var(--btn-height); padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); color: var(--fg); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .nh .nh-desk-card:active, .nh .nh-watch-chip:active, .nh .nh-pn-card:active { border-color: var(--accent); }
+  .nh .nh-desk-card:focus-visible, .nh .nh-watch-chip:focus-visible, .nh .nh-pn-card:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+  .nh .nh-desk-icon, .nh .nh-watch-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent); }
+  .nh .nh-desk-copy, .nh .nh-watch-copy { display: grid; gap: 2px; min-width: 0; }
+  .nh .nh-desk-copy b { font-size: var(--fs-body); line-height: var(--lh-meta); font-weight: var(--fw-semibold); color: var(--fg); }
+  .nh .nh-desk-copy small, .nh .nh-watch-copy small { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: var(--fw-regular); color: var(--muted); }
+  .nh .nh-launch-watch { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .nh .nh-launch-watch li { min-width: 0; max-width: 100%; }
+  .nh .nh-watch-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: var(--btn-height); padding: 4px 16px 4px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: var(--panel); color: var(--fg); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .nh .nh-watch-chip .nh-watch-icon { width: 34px; height: 34px; }
+  .nh .nh-watch-copy b { font-size: var(--fs-meta); line-height: var(--lh-meta); font-weight: var(--fw-semibold); color: var(--fg); }
+  .nh .nh-launch-empty { margin: 0; font-size: var(--fs-meta); color: var(--muted); }
+
+  /* The quote strip: no edge fade over the pause button, which is a round 44 px icon button inside the strip. */
+  .nh .nh-strip { position: relative; mask-image: none; -webkit-mask-image: none; border-top: 1px solid var(--line); background: var(--bg); }
+  .nh .nh-q { min-width: 112px; padding: 10px 16px; }
+  .nh .nh-q b { font-size: var(--fs-caption); }
+  .nh .nh-q span { font-size: var(--fs-body); }
+  .nh .nh-q .up, .nh .nh-q .dn, .nh .nh-q .nh-q-asof { font-size: var(--fs-caption); }
+  .nh .nh-strip-pause { position: absolute; top: 50%; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: var(--btn-height); height: var(--btn-height); min-height: var(--btn-height); padding: 0; transform: translateY(-50%); border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: var(--panel); color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  /* A fade from the moving quotes into the button's corner, so the button reads as the strip's own control. */
+  .nh .nh-strip::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; width: 76px; background: linear-gradient(90deg, transparent, var(--bg) 40%); pointer-events: none; }
+  .nh .nh-strip-pause[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .nh .nh-strip-pause:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+
+  /* One news section: the desktop hero, list, hot topics and publisher picks give way to the phone section. */
+  .nh .nh-topics, .nh .nh-hero, .nh .nh-news, .nh .nh-rail-latest-box, .nh .nh-rail-watchlist-box { display: none; }
+  .nh .nh-grid { padding-top: 24px; gap: 28px; }
+  .nh .nh-phone-news { display: block; }
+  .nh .nh-pn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+  .nh .nh-pn-heading { min-width: 0; }
+  .nh .nh-pn-heading h2 { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); font-weight: var(--fw-bold); color: var(--fg); }
+  .nh .nh-pn-source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+  .nh .nh-pn-status { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--muted); }
+  .nh .nh-pn-open { flex: none; display: inline-flex; align-items: center; min-height: var(--btn-height); padding: 0 4px; font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--accent); text-decoration: none; }
+  .nh .nh-pn-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--btn-height); margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text); box-sizing: border-box; }
+  .nh .nh-pn-notice.is-down, .nh .nh-pn-notice.is-saved { padding-right: 0; }
+  .nh .nh-pn-retry { flex: none; min-height: var(--btn-height); padding: 0 12px; font-size: var(--fs-meta); }
+  .nh .nh-pn-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .nh .nh-pn-card { display: grid; grid-template-columns: minmax(0, 1fr) 88px; grid-template-areas: "copy img"; gap: 12px; align-items: start; min-height: var(--btn-height); padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); color: var(--fg); text-decoration: none; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  .nh .nh-pn-img { grid-area: img; display: block; width: 88px; height: 66px; border-radius: 8px; object-fit: cover; background: linear-gradient(135deg, var(--accent-soft), var(--line)); }
+  .nh .nh-pn-copy { grid-area: copy; display: grid; gap: 4px; min-width: 0; }
+  .nh .nh-pn-cat { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: var(--fw-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+  .nh .nh-pn-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--fs-body); line-height: var(--lh-meta); font-weight: var(--fw-semibold); color: var(--fg); overflow-wrap: anywhere; }
+  .nh .nh-pn-meta { font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--muted); }
+  .nh .nh-pn-card.is-lead { grid-template-columns: minmax(0, 1fr); grid-template-areas: "img" "copy"; padding: 0; }
+  .nh .nh-pn-card.is-lead .nh-pn-img { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
+  .nh .nh-pn-card.is-lead div.nh-pn-img { display: none; }
+  .nh .nh-pn-card.is-lead .nh-pn-copy { padding: 12px; }
+  .nh .nh-pn-card.is-lead .nh-pn-title { font-size: var(--fs-lead); line-height: var(--lh-lead); -webkit-line-clamp: 4; }
+  .nh .nh-pn-more { width: 100%; margin-top: 8px; }
+
+  /* The rail below the news: markets, then the conflict pulse, then feed health; headings on the 400 to 700 scale. */
+  .nh .nh-rail { gap: 28px; padding-top: 0; }
+  .nh .nh-rail-markets-box { order: 1; }
+  .nh .nh-rail-pulse-box { order: 2; }
+  .nh .nh-rail-health-box { order: 3; }
+  .nh .nh-box > .bh { flex-wrap: wrap; row-gap: 4px; font-size: var(--fs-meta); font-weight: var(--fw-bold); }
+  .nh .nh-rail-pulse-box > .bh { justify-content: flex-start; column-gap: 8px; }
+}
+/* Below 360 px a desk card stacks its icon over its name, so "Entertainment" fits on one line. */
+@media (max-width: 359px) {
+  .nh .nh-desk-card { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+/* ==== F545: end ==== */

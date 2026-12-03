@@ -12,7 +12,7 @@ import {
 } from '../lib/userStore.js';
 import { hydrateUserPrefs } from '../lib/userPrefsSync.js';
 import { supabase } from '../lib/supabaseClient.js';
-import DataGlobe from './DataGlobe.jsx';
+import HeroVideo from './HeroVideoSlot.jsx';
 import { prefetchTerminal } from '../lib/loadTerminal.js';
 import GoogleSignInButton from './GoogleSignInButton.jsx';
 import { trackGaEvent } from '../lib/siteHead.js';
@@ -51,9 +51,6 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
   useEffect(() => {
     if (error) errorBox.current?.scrollIntoView?.({ block: 'nearest' });
   }, [error]);
-
-  // A globe label already stored its destination; the visitor is on sign-in, so bring them to it.
-  const focusSignIn = () => root.current?.querySelector('input[name="user"]')?.focus();
 
   function onMove(e) {
     const el = root.current;
@@ -158,7 +155,8 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
         <span className="sh sand" />
         <span className="sh red" />
       </div>
-      <div className="mkt-login-earth-visual mkt-globe-slot"><DataGlobe onLogin={focusSignIn} /></div>
+      {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe. */}
+      <div className="mkt-login-video"><HeroVideo /></div>
       <main className="mkt-login-card">
         <p className="live">
           <i /> SYS/READY

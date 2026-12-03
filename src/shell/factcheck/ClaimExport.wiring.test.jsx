@@ -36,10 +36,10 @@ describe('Export in the ended panel', () => {
   it('is there once the session ended with claims', () => {
     expect(render(view()).match(/data-fc="export"/g)).toHaveLength(1);
   });
-  it('Download PDF sits beside it, once', () => {
+  it('the PDF sits beside it in the one Download list, once', () => {
     const html = render(view());
     expect(html.match(/data-fc="pdf"/g)).toHaveLength(1);
-    expect(html).toContain('Download PDF');
+    expect(html.match(/data-fc="download"/g)).toHaveLength(1);
   });
   it('and is absent while running or with no claims', () => {
     expect(render(view({ status: 'running' }))).not.toContain('data-fc="pdf"');
