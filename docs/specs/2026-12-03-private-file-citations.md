@@ -69,7 +69,7 @@ for 20261203120000.
 
 ## Implementation (2026-12-03)
 
-Built on local `task/f552-private-citations`; nothing deployed.
+Built on `task/f552-private-citations`; merged in PR #314 (`3e0de214`) and released on NTER on 2026-12-03 (migration `20261204100000`, `ingest-worker` v26, `research-chat` v124, `document-file` v13, all from `3e0de214`; record in `docs/plans/open-work.md`, F552). Not yet run end to end with a real upload.
 
 | Step | Change | Evidence |
 |---|---|---|
