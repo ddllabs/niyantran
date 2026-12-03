@@ -11,16 +11,24 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const fc = strip(read('../factcheck/factCheck.css'));
 const live = strip(read('../liveTv.css'));
-const media = (src, query) => {
-  const at = src.lastIndexOf(`@media ${query} {`);
-  expect(at, query).toBeGreaterThan(-1);
-  let depth = 0;
-  for (let i = src.indexOf('{', at); i < src.length; i += 1) {
-    if (src[i] === '{') depth += 1;
-    if (src[i] === '}' && (depth -= 1) === 0) return src.slice(at, i + 1);
+// Every block of one media query, joined (F549 added a second portrait block to factCheck.css).
+const blocks = (src, query) => {
+  const out = [];
+  for (let at = src.indexOf(`@media ${query} {`); at > -1; at = src.indexOf(`@media ${query} {`, at + 1)) {
+    let depth = 0;
+    for (let i = src.indexOf('{', at); i < src.length; i += 1) {
+      if (src[i] === '{') depth += 1;
+      if (src[i] === '}' && (depth -= 1) === 0) { out.push(src.slice(at, i + 1)); break; }
+    }
   }
-  return '';
+  return out;
 };
+const media = (src, query) => {
+  const found = blocks(src, query);
+  expect(found.length, query).toBeGreaterThan(0);
+  return found.join('\n');
+};
+const outsideOf = (src, query) => blocks(src, query).reduce((rest, b) => rest.replace(b, ''), src);
 const rule = (src, selector) => {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = new RegExp(`(?:^|[\\s,{}])${esc}\\s*\\{([^}]*)\\}`).exec(src);
@@ -47,10 +55,9 @@ describe('the Fact-check start button stays above the bottom bar on a portrait p
     expect(r).not.toMatch(/padding-bottom/);
   });
   it('desktop and landscape phones keep the button in the panel', () => {
-    const portrait = media(fc, q);
-    const outside = fc.replace(portrait, '');
+    const outside = outsideOf(fc, q);
     expect(outside).not.toMatch(/\.fc-entry[^{]*\{[^}]*position:\s*fixed/);
     expect(media(live, q)).toContain('.ltv-page:has(#fc-entry) .ltv-main');
-    expect(live.replace(media(live, q), '')).not.toContain('#fc-entry');
+    expect(outsideOf(live, q)).not.toContain('#fc-entry');
   });
 });

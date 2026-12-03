@@ -92,10 +92,21 @@ describe('claim cards', () => {
   });
   it('have "See in transcript" when the claim has a line, and not when it has none', () => {
     const withLine = part(render(view()), 'claims');
-    expect(withLine).toMatch(/<button[^>]*data-fc="see-transcript"[^>]*data-claim="c1"[^>]*>See in transcript</);
+    // F549: an icon button in the card's foot, named by its label and titled "See in transcript".
+    expect(withLine).toMatch(/<button[^>]*class="fc-toolbtn fc-see-btn"[^>]*data-fc="see-transcript"[^>]*data-claim="c1"[^>]*title="See in transcript"[^>]*><svg/);
     expect(withLine).toMatch(/aria-label="See in transcript: GDP grew 7 percent"/);
     expect(part(render(view({ claims: [claim({ lineSeqs: [99] })] })), 'claims')).not.toContain('see-transcript');
     expect(part(render(view({ claims: [claim({ lineSeqs: undefined })] })), 'claims')).not.toContain('see-transcript');
+  });
+  // F549: a card with nothing for its foot (Not checkable: no sources, no time checked, no Copy) keeps See in transcript
+  // beside the claim, so the icon takes no row of its own; a checked card keeps it in the foot.
+  it('sit beside the claim on a card that has no foot, and in the foot otherwise', () => {
+    const quiet = part(render(view({ claims: [claim({ status: 'not_checkable', verdict: null, reason: null, sources: [], checked_at: null })] })), 'claims');
+    expect(quiet).toMatch(/<div class="fc-claim-row"><p class="fc-claim"[^>]*>GDP grew 7 percent<\/p><button[^>]*data-fc="see-transcript"/);
+    expect(quiet).not.toContain('fc-card-actions');
+    const checked = part(render(view()), 'claims');
+    expect(checked).not.toContain('fc-claim-row');
+    expect(checked.indexOf('data-fc="see-transcript"')).toBeGreaterThan(checked.indexOf('class="fc-card-actions"'));
   });
 });
 
@@ -162,13 +173,20 @@ describe('a session ending does not change the head', () => {
 
 describe('the ended exports', () => {
   const ended = (over = {}) => render(view({ status: 'ended', endReason: 'time', final: { minutes_used: 2 }, ...over }));
-  it('"Include full transcript" is a checked box on its own line after Download PDF', () => {
+  // F549: the box became the first item of the Download list: "PDF with full transcript", then "PDF, claims only".
+  it('Download offers the PDF with the full transcript first, then the claims only, then the text file', () => {
     const html = ended();
-    expect(html).toMatch(/<label class="fc-check fc-check--row"><input type="checkbox" checked=""[^>]*\/?>\s*Include full transcript in the PDF<\/label>|<label class="fc-check fc-check--row"><input[^>]*type="checkbox"[^>]*checked=""[^>]*>Include full transcript in the PDF<\/label>/);
-    expect(html.indexOf('data-fc="pdf"')).toBeLessThan(html.indexOf('Include full transcript'));
+    expect(html).not.toContain('type="checkbox"');
+    const order = ['data-fc="pdf-transcript"', 'data-fc="pdf"', 'data-fc="export"'].map((n) => html.indexOf(n));
+    expect(order.every((i) => i > html.indexOf('data-fc="download"'))).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain('>PDF with full transcript<');
+    expect(html).toContain('>PDF, claims only<');
   });
-  it('is not offered when there is no transcript to include', () => {
-    expect(ended({ transcript: [] })).not.toContain('Include full transcript');
+  it('offers a plain PDF when there is no transcript to include', () => {
+    const html = ended({ transcript: [] });
+    expect(html).not.toContain('full transcript');
+    expect(html).toMatch(/data-fc="pdf">PDF</);
   });
 });
 

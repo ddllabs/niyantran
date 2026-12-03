@@ -11,7 +11,7 @@ vi.mock('../../lib/supabaseClient.js', () => ({ supabase: {}, accessToken: async
 const { PanelBody, Claims, Transcript, ClaimCard, TimeLabel, LineText } = await import('./FactCheckPanel.jsx');
 const { renderToStaticMarkup } = await import('react-dom/server');
 const { RovingTabs } = await import('./FactCheckTabs.jsx');
-const { ExportButton, PdfButton } = await import('./ClaimExport.jsx');
+const { DownloadMenu } = await import('./ClaimExport.jsx');
 const { TranscriptBar, useTranscriptTools, TRANSCRIPT_TEXT } = await import('./TranscriptTools.jsx');
 
 const noop = () => {};
@@ -252,25 +252,18 @@ describe('subtitles', () => {
 
 describe('the ended exports', () => {
   const ended = () => view({ status: 'ended', endReason: 'time', final: { minutes_used: 2 } });
-  const build = (out) => find(out, PdfButton).props.build();
-  it('the PDF gets the lines, the kind, the start and includeTranscript true by default', () => {
+  const menu = (out) => find(out, DownloadMenu).props;
+  it('the PDF gets the lines, the kind and the start; the menu offers it with the transcript when there is one', () => {
     const out = harness.render(PanelBody, props(ended()));
-    expect(build(out)).toMatchObject({ lines, kind: 'recorded', startedAt: START, includeTranscript: true });
+    expect(menu(out).withTranscript).toBe(true);
+    expect(menu(out).buildPdf(true)).toMatchObject({ lines, kind: 'recorded', startedAt: START, includeTranscript: true });
   });
-  it('unticking "Include full transcript" turns includeTranscript off, and ticking it again on', () => {
-    let out = harness.render(PanelBody, props(ended()));
-    const box = () => all(out).find((e) => e.type === 'input' && e.props.type === 'checkbox');
-    expect(box().props.checked).toBe(true);
-    box().props.onChange({ target: { checked: false } });
-    out = harness.render(PanelBody, props(ended()));
-    expect(box().props.checked).toBe(false);
-    expect(build(out).includeTranscript).toBe(false);
-    box().props.onChange({ target: { checked: true } });
-    out = harness.render(PanelBody, props(ended()));
-    expect(build(out).includeTranscript).toBe(true);
+  it('"PDF, claims only" builds it without the transcript (F549: the menu item replaces the box)', () => {
+    const out = harness.render(PanelBody, props(ended()));
+    expect(menu(out).buildPdf(false).includeTranscript).toBe(false);
   });
   it('the text export has the times: video time recorded, clock time live', () => {
-    const exported = (v, extra) => find(harness.render(PanelBody, props(v, extra)), ExportButton).props.build();
+    const exported = (v, extra) => find(harness.render(PanelBody, props(v, extra)), DownloadMenu).props.buildText();
     expect(exported(ended()).text).toContain('0:05');
     harness.reset();
     const live = exported({ ...ended(), session: { ...ended().session, videoKind: 'live' } }, { timeZone: 'Asia/Kolkata' });

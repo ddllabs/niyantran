@@ -53,10 +53,13 @@ describe('nothing changes when the price is unknown', () => {
 });
 
 describe('the button', () => {
-  it('shows "Check again · 100 credits" on a checked card and on a failed one', () => {
+  // F549: an icon button whose name and tooltip carry the price.
+  const named = (html) => html.match(/<button[^>]*data-fc="recheck"[^>]*>/)?.[0] ?? '';
+  it('is named "Check again · 100 credits" on a checked card and on a failed one', () => {
     for (const status of ['checked', 'error']) {
       const html = render(withClaim(claim({ status, verdict: status === 'error' ? null : 'supported' })));
-      expect(text(html)).toContain('Check again · 100 credits');
+      expect(named(html)).toContain('aria-label="Check again · 100 credits"');
+      expect(named(html)).toContain('title="Check again · 100 credits"');
       expect(html).toMatch(/<button[^>]*id="fc-recheck-c1"[^>]*data-fc="recheck"/);
     }
   });
@@ -70,8 +73,8 @@ describe('the button', () => {
     expect(render(view({ status: 'ended', endReason: 'time', claims: [claim()] }))).toMatch(/data-fc="recheck"/);
   });
   it('uses the price formatter', () => {
-    expect(text(render(withClaim(claim(), {}, 1000)))).toContain('Check again · 1,000 credits');
-    expect(text(render(withClaim(claim(), {}, 1)))).toContain('Check again · 1 credit');
+    expect(named(render(withClaim(claim(), {}, 1000)))).toContain('aria-label="Check again · 1,000 credits"');
+    expect(named(render(withClaim(claim(), {}, 1)))).toContain('aria-label="Check again · 1 credit"');
   });
 });
 

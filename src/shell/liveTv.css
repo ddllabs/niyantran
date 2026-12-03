@@ -1433,6 +1433,8 @@
 @media (max-width: 768px) and (orientation: portrait) {
   .ltv-page:has(#fc-entry) .ltv-main { margin-bottom: calc(var(--btn-height, 44px) + 16px); }
   .ltv-panelcol:has(.fc-panel--idle #fc-entry) { margin-top: -12px; }
+  /* F549: the ended bar (factCheck.css) is held in the same place; the scroller ends above it the same way. */
+  .ltv-page:has(.fc-endbar) .ltv-main { margin-bottom: calc(var(--btn-height, 44px) + 16px); }
 }
 /* ===== end F542 ===== */
 

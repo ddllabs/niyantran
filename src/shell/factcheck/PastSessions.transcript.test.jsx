@@ -63,13 +63,14 @@ describe('the transcript of an opened session', () => {
 
   it('claim cards show their time and offer See in transcript when the line is known', () => {
     const html = render(detail());
-    expect(html).toMatch(/At <span class="fc-when-time">12:34<\/span>/);
+    // F549: the time sits in the card's head ("At" read, not shown), See in transcript is an icon in the foot.
+    expect(html).toMatch(/<span class="fc-sr">At <\/span><span class="fc-when-time">12:34<\/span>/);
     expect(html).toContain('data-fc="see-transcript"');
   });
 
   it('a claim with no line has its time but no See in transcript', () => {
     const html = render(detail({ claims: [claim('a', { lineSeqs: [] })] }));
-    expect(html).toMatch(/At <span class="fc-when-time">12:34<\/span>/);
+    expect(html).toMatch(/<span class="fc-sr">At <\/span><span class="fc-when-time">12:34<\/span>/);
     expect(html).not.toContain('data-fc="see-transcript"');
   });
 

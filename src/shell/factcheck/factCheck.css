@@ -905,3 +905,99 @@
   .pst.pst-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 0 12px; border-top: 0; background: none; overscroll-behavior: contain; }
 }
 /* ===== end round 2 (4) ===== */
+
+/* ===== F549 (2026-12-03): compact claim cards, a readable Contradicted label, the ended bar ===== */
+/* Contradicted: white on the deep red (6.5:1; near-black on --crit was 3.7:1), the glyph a white disc with the red
+   cross. Dark theme keeps its own pair (light text on the dark --crit), which already reads. */
+.fc-card--contradicted .fc-badge { background: var(--fc-bad); color: #fff; }
+.fc-card--contradicted .fc-glyph { background: #fff; color: var(--fc-bad); }
+.theme-dark .fc-card--contradicted .fc-badge { background: var(--crit); color: var(--fg); }
+.theme-dark .fc-card--contradicted .fc-glyph { background: var(--fc-bad); color: var(--panel); }
+
+/* The head: verdict, kind, and the claim's time at the right end ("At" is read, not shown). On a card with no foot,
+   See in transcript sits at the right of the claim. */
+.fc-card-head .fc-when { display: inline-flex; align-items: center; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fc-claim-row { display: flex; align-items: flex-start; gap: 8px; }
+.fc-claim-row > .fc-claim { flex: 1 1 auto; min-width: 0; margin: 0; }
+.fc-claim-row > .fc-toolbtn { margin-top: -4px; }
+/* The foot: ONE row. Sources and the time checked at the left, the tools at the right; the sources list, a note and a
+   re-check's confirmation each take a line under it (the tools group and .fc-recheck lend their parts to the row). */
+.fc-card-actions { gap: 4px 8px; }
+.fc-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; flex: 1 1 auto; min-width: 0; }
+.fc-card-meta .fc-sources-toggle { min-height: 32px; }
+.fc-card-actions .fc-card-meta .fc-time { margin-left: 0; }
+.fc-card-meta .fc-sources-toggle + .fc-time::before { content: "·"; margin-right: 8px; }
+.fc-card-tools { display: contents; }
+.fc-card-actions .fc-recheck-note, .fc-card-actions .fc-confirm, .fc-card-actions .fc-rechecking { order: 2; }
+.fc-card-tools > :first-child, .fc-card-tools > .fc-recheck:first-child > .fc-toolbtn { margin-left: auto; }
+.fc-toolbtn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px; padding: 0;
+  color: var(--muted); background: none; border: 0; border-radius: 8px;
+  font: inherit; cursor: pointer;
+}
+.fc-toolbtn.fc-see-btn { min-height: 0; text-decoration: none; color: var(--muted); }
+.fc-toolbtn:hover { color: var(--fg); background: var(--sum); }
+.fc-toolbtn[aria-disabled="true"] { opacity: 0.5; cursor: progress; }
+.fc-toolbtn svg { width: 18px; height: 18px; }
+
+/* The ended bar: [Download ▾] [New session] [✕]. Download opens its short list above itself. */
+.fc-endbar { align-items: center; }
+.fc-endbar [data-fc="again"], .fc-endbar [data-fc="retry"] { flex: 1 1 auto; justify-content: center; }
+.fc-endbar .fc-close { flex: none; width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+.fc-endbar .fc-close svg { width: 18px; height: 18px; }
+.fc-dl { position: relative; flex: none; }
+.fc-dl-toggle { gap: 6px; }
+.fc-dl-list {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 6;
+  display: flex; flex-direction: column; min-width: 220px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+.fc-dl-list[hidden] { display: none; }
+.fc-dl-item {
+  display: flex; align-items: center; min-height: 36px; padding: 0 12px;
+  color: var(--fg); background: none; border: 0; border-radius: 6px;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.fc-dl-item:hover { background: var(--accent-soft); }
+
+@media (max-width: 768px) {
+  /* Tighter cards: 10px by 12px padding, 6px between rows, the claim at 15px. */
+  .fc-panel .fc-card { gap: 6px; padding: 10px 12px; }
+  .fc-panel .fc-claim { font-size: 15px; line-height: 1.35; }
+  /* The time in the head is a 44px seek button on a recorded video; it gives the room back to the row. */
+  .fc-panel .fc-card-head .fc-time-btn { min-height: 44px; margin-block: -10px; padding: 0 4px; font-size: 13px; }
+  .fc-panel .fc-card-head .fc-when { font-size: 13px; }
+  /* The foot row: 44px tap areas drawn as icons, the row giving back what they add above and below. */
+  .fc-panel .fc-card-actions { margin-block: -4px -8px; gap: 0 4px; }
+  .fc-panel .fc-card-meta .fc-sources-toggle { min-height: 44px; margin-top: 0; }
+  /* Measured at 360 and 390: "8 sources · Checked 4:59 PM" and three 44px icons do not fit one line, and the icons
+     wrapped to a row of their own. On a phone the time checked goes under the sources button instead (into the lower
+     padding of its 44px area), so the icons stay on the row. */
+  .fc-panel .fc-card-meta { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 0; }
+  .fc-panel .fc-card-meta .fc-sources-toggle + .fc-time { margin-top: -10px; line-height: 16px; }
+  .fc-panel .fc-card-meta .fc-sources-toggle + .fc-time::before { content: none; }
+  .fc-panel .fc-claim-row > .fc-toolbtn { margin-block: -10px; margin-right: -10px; }
+  .fc-panel .fc-toolbtn { width: 44px; height: 44px; min-height: 44px; }
+  .fc-panel .fc-toolbtn svg { width: 20px; height: 20px; }
+  .fc-panel .fc-endbar .fc-close { width: 44px; min-width: 44px; }
+  .fc-dl-item { min-height: 44px; }
+  /* The ended bar is held above the bottom nav in portrait, as the start button is (F542): one line, full width
+     between the gutters. The page's scroller ends above it (liveTv.css). */
+}
+@media (max-width: 768px) and (orientation: portrait) {
+  .ltv-page .fc-endbar {
+    position: fixed;
+    left: var(--gutter-phone, 16px);
+    right: var(--gutter-phone, 16px);
+    bottom: calc(var(--ltv-bottom, 56px) + 8px);
+    z-index: 4;
+    flex-wrap: nowrap;
+    background: var(--bg);
+    box-shadow: 0 0 0 8px var(--bg), 0 -2px 12px rgba(15, 23, 42, 0.16);
+    border-radius: 10px;
+  }
+  .ltv-page .fc-endbar .fc-btn { min-height: var(--btn-height, 44px); }
+}
+/* ===== end F549 ===== */

@@ -10,6 +10,7 @@ import { CopyClaimButton } from './ClaimExport.jsx';
 import { useAnnounce } from './announce.jsx';
 import { claimCopyText } from './claimExport.js';
 import { TimeLabel } from './Transcript.jsx';
+import { RecheckIcon, TranscriptIcon } from './cardIcons.jsx';
 
 function checkedTime(iso, withDate = false) {
   const d = new Date(iso);
@@ -37,26 +38,29 @@ function SourceList({ result }) {
 
 // F417: on a claim card the sources fold behind a "N sources" button (closed until pressed); a card with none
 // shows no button. The older results under "Earlier result" keep their pills (they are already folded).
-function SourcesDisclosure({ result }) {
+// F549: the button sits in the card's foot row and the list opens under that row, so the two are returned apart.
+function useSourcesDisclosure(result) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const items = sourceItems(result);
-  if (!items.length) return null;
-  return (
-    <div className="fc-sources-fold">
+  if (!items.length) return { toggle: null, list: null };
+  return {
+    toggle: (
       <button type="button" className="fc-sources-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
         {items.length === 1 ? '1 source' : `${items.length} sources`}
         <span className="fc-caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
-      <ul className="fc-sources fc-sources--pills" id={id} aria-label="Sources" hidden={!open}>{items}</ul>
-    </div>
-  );
+    ),
+    list: <ul className="fc-sources fc-sources--pills" id={id} aria-label="Sources" hidden={!open}>{items}</ul>,
+  };
 }
 
 // A re-checked card and its earlier results show the date too: they were checked at different times.
-function CheckedAt({ result, withDate = false }) {
+function CheckedAt({ result, withDate = false, inline = false }) {
   const time = result.checked_at ? checkedTime(result.checked_at, withDate) : null;
-  return time ? <p className="fc-time"><time dateTime={result.checked_at}>{`Checked ${time}`}</time></p> : null;
+  if (!time) return null;
+  const el = <time dateTime={result.checked_at}>{`Checked ${time}`}</time>;
+  return inline ? <span className="fc-time">{el}</span> : <p className="fc-time">{el}</p>;
 }
 
 // The "Earlier result" disclosure: a button that shows or hides the older results, newest first.
@@ -120,17 +124,21 @@ function RecheckControls({ id, price, balance, recheck, onAsk, onConfirm, onCanc
           </div>
         </div>
       ) : (
+        // F549: an icon in the card's tools row; its name and tooltip keep the price ("Check again · 100 credits"),
+        // and pressing it opens the confirmation above with the price and the balance, as before.
         <button
           type="button"
           id={`fc-recheck-${id}`}
-          className="ltv-action-btn fc-btn fc-recheck-btn"
+          className="fc-toolbtn fc-recheck-btn"
           data-fc="recheck"
           data-claim={id}
+          aria-label={`Check again · ${creditsText(price)}`}
+          title={`Check again · ${creditsText(price)}`}
           aria-disabled={phase === 'running' ? 'true' : undefined}
           ref={button}
           onClick={() => { if (phase !== 'running') onAsk(id); }}
         >
-          {`Check again · ${creditsText(price)}`}
+          <RecheckIcon />
         </button>
       )}
     </div>
@@ -154,6 +162,24 @@ export function Card({ claim, price, balance, recheck, onAsk, onConfirm, onCance
   const showRecheck = priced && !noSources && (shown.status === 'checked' || shown.status === 'error');
   const by = [claim.claimant && `Claim by ${claim.claimant}`, claim.reported_by && `reported by ${claim.reported_by}`]
     .filter(Boolean).join(', ');
+  const sources = useSourcesDisclosure(shown);
+  const checked = checkedTime(shown.checked_at, false) ? <CheckedAt result={shown} withDate={chain.length > 1 || Boolean(share)} inline /> : null;
+  // A card with nothing else for the foot (no sources, no time checked, no Copy or Check again: Not checkable, Checking…)
+  // keeps See in transcript beside the claim, at the right, so it takes no row of its own (in the head it wrapped to
+  // a line of its own at 390px beside the verdict, a kind tag and the time).
+  const footless = !sources.toggle && !checked && !showCopy && !showRecheck;
+  const hasTools = (Boolean(onSeeTranscript) && !footless) || showCopy || showRecheck;
+  const seeButton = onSeeTranscript ? (
+    <button
+      type="button" className="fc-toolbtn fc-see-btn" data-fc="see-transcript" data-claim={claim.id}
+      aria-label={`See in transcript: ${String(claim.claim_en ?? '').slice(0, 60)}`} title="See in transcript" onClick={onSeeTranscript}
+    >
+      <TranscriptIcon />
+    </button>
+  ) : null;
+  // F549 (2026-12-03): four rows instead of six. The head holds the verdict, the kind and the claim's time (at the
+  // right); the foot is ONE row: the sources button and the time checked at the left, the tools as icons at the
+  // right (See in transcript, Copy, Check again). The sources list and a re-check's confirmation open under it.
   return (
     <li className={`fc-card fc-card--${badge.key}`} id={anchor ? `fc-claim-${claim.id}` : undefined} tabIndex={anchor ? -1 : undefined}>
       <div className="fc-card-head">
@@ -162,38 +188,34 @@ export function Card({ claim, price, balance, recheck, onAsk, onConfirm, onCance
           {` ${badge.label}`}
         </span>
         {tag ? <span className="fc-kind">{tag}</span> : null}
+        {when.label ? (
+          <span className="fc-by fc-when"><span className="fc-sr">At </span><TimeLabel label={when.label} seconds={when.seconds} seek={timing.seek} className="fc-when-time" say={say} /></span>
+        ) : null}
       </div>
-      <p className="fc-claim" dir="auto">{claim.claim_en}</p>
+      {footless && seeButton ? (
+        <div className="fc-claim-row"><p className="fc-claim" dir="auto">{claim.claim_en}</p>{seeButton}</div>
+      ) : <p className="fc-claim" dir="auto">{claim.claim_en}</p>}
       {by ? <p className="fc-by">{by}</p> : null}
-      {when.label || onSeeTranscript ? (
-        <p className="fc-by fc-when">
-          {when.label ? <span>At <TimeLabel label={when.label} seconds={when.seconds} seek={timing.seek} className="fc-when-time" say={say} /></span> : null}
-          {onSeeTranscript ? (
-            <button
-              type="button" className="fc-see-btn" data-fc="see-transcript" data-claim={claim.id}
-              aria-label={`See in transcript: ${String(claim.claim_en ?? '').slice(0, 60)}`} onClick={onSeeTranscript}
-            >
-              See in transcript
-            </button>
-          ) : null}
-        </p>
-      ) : null}
       {noSources ? <p className="fc-reason fc-nosources" dir="auto">{NO_SOURCES_TEXT}</p> : null}
       {shown.ended_unchecked === true ? <p className="fc-reason" dir="auto">{PAST_TEXT.endedUnchecked}</p> : null}
       {shown.reason ? <p className="fc-reason" dir="auto">{shown.reason}</p> : null}
-      <SourcesDisclosure result={shown} />
-      {/* F417: Copy, Check again and the time checked share one row; it wraps only where there is no room. */}
-      {showCopy || showRecheck || checkedTime(shown.checked_at, false) ? (
+      {sources.toggle || checked || hasTools ? (
         <div className="fc-card-actions">
-          {showCopy ? (
-            <CopyClaimButton dataKey={copyKey} say={say} label={`Copy this claim: ${String(claim.claim_en ?? '').slice(0, 60)}`} text={() => claimCopyText({ claim, shown, source })} />
+          {sources.toggle || checked ? <div className="fc-card-meta">{sources.toggle}{checked}</div> : null}
+          {hasTools ? (
+            <div className="fc-card-tools">
+              {footless ? null : seeButton}
+              {showCopy ? (
+                <CopyClaimButton dataKey={copyKey} say={say} label={`Copy this claim: ${String(claim.claim_en ?? '').slice(0, 60)}`} text={() => claimCopyText({ claim, shown, source })} />
+              ) : null}
+              {showRecheck ? (
+                <RecheckControls id={claim.id} price={price} balance={balance} recheck={recheck} onAsk={onAsk} onConfirm={onConfirm} onCancel={onCancel} />
+              ) : null}
+            </div>
           ) : null}
-          {showRecheck ? (
-            <RecheckControls id={claim.id} price={price} balance={balance} recheck={recheck} onAsk={onAsk} onConfirm={onConfirm} onCancel={onCancel} />
-          ) : null}
-          <CheckedAt result={shown} withDate={chain.length > 1 || Boolean(share)} />
         </div>
       ) : null}
+      {sources.list}
       {claim.reported === true ? <p className="fc-reported">Reported</p> : null}
       {share?.report && claim.reported !== true ? <ReportControls id={claim.id} {...share.report} /> : null}
       {chain.length > 1 ? <Earlier id={claim.id} items={chain.slice(1)} /> : null}
