@@ -156,7 +156,7 @@
 .fc-tile:hover { border-color: var(--v); }
 .fc-tile[aria-pressed="true"] { border-color: var(--v); background: var(--vbg); box-shadow: inset 0 0 0 1px var(--v); }
 .fc-tile--supported { --v: var(--live); --vbg: var(--low); }
-.fc-tile--contradicted { --v: var(--fc-bad); --vbg: var(--crit); }
+.fc-tile--contradicted { --v: var(--fc-bad); --vbg: var(--crit-soft); }
 .fc-tile--partly_true { --v: var(--fc-amber); --vbg: var(--warn-bg); }
 .fc-tile--no_evidence { --v: var(--muted); --vbg: var(--sum); }
 .fc-tile--opinion { --v: var(--accent); --vbg: var(--accent-soft); }
@@ -249,7 +249,7 @@
 
 /* Notices and results */
 .fc-notice { padding: 6px 10px; background: var(--warn-bg); border-left: 3px solid var(--fc-amber); border-radius: 4px; }
-.fc-error { padding: 8px 10px; background: var(--crit); border-left: 3px solid var(--fc-bad); border-radius: 4px; }
+.fc-error { padding: 8px 10px; background: var(--crit-soft); border-left: 3px solid var(--fc-bad); border-radius: 4px; }
 .fc-final { margin: 0; display: grid; gap: 4px; }
 .fc-final div { display: flex; justify-content: space-between; gap: 12px; }
 .fc-final dt { color: var(--muted); }

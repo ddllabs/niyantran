@@ -31,6 +31,9 @@
   --warn-bg: #fdf3e3;
   --live: #21c49a;
   --crit: #d91f45;
+  /* F549: a pale red for a box or chip with text on it (the text stays --fg); --crit itself is too dark for that
+     (near-black on it is 3.7:1). The dark theme's --crit is already a dark red under light text, so it is reused. */
+  --crit-soft: #fdecec;
   --high: #f3e6d0;
   --med: #ead0af;
   --low: #d7ebe3;
@@ -112,6 +115,7 @@
   --warn-bg: #3a342c;
   --live: #3dbe86;
   --crit: #4a2428;
+  --crit-soft: #4a2428;
   --high: #3a3228;
   --med: #353028;
   --low: #1f3a2a;
@@ -3974,7 +3978,7 @@ button.live-feed:hover { color: var(--fg); }
 .ai-msg > span { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
 .ai-msg-user { background: var(--accent-soft); }
 .ai-msg-sys { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
-.ai-msg.err { background: var(--crit); }
+.ai-msg.err { background: var(--crit-soft); } /* F549: was --crit, near-black text on it at 3.7:1 */
 .ai-md { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .ai-md h3, .ai-md h4, .ai-md h5, .ai-md h6 { margin: 4px 0 0; font-size: 13px; letter-spacing: 0.02em; color: var(--fg); }
 .ai-md h3 { font-size: 15px; }

@@ -47,6 +47,32 @@ describe('the Contradicted label (light theme)', () => {
   });
 });
 
+// F549 follow-up (2026-12-03): every box or chip of text on red reads in the light theme: the fact-check error, the AI
+// panel's error message, the pressed Contradicted tile and the Contradicted label in the strip under a YouTube video.
+describe('text on red (light theme), at least 4.5:1', () => {
+  const css = { fc, live, index };
+  const resolve = (v) => {
+    const m = /^var\((--[\w-]+)\)$/.exec(v ?? 'var(--fg)');
+    if (!m) return v;
+    return token(fc, '.fc-panel', m[1]) ?? token(live, '.ltv-claimstrip-live--under', m[1]) ?? token(index, ':root', m[1]);
+  };
+  const cases = [
+    ['fact-check error', 'fc', '.fc-error', 'background', null],
+    ['AI panel error message', 'index', '.ai-msg.err', 'background', null],
+    ['pressed Contradicted tile', 'fc', '.fc-tile--contradicted', '--vbg', null],
+    ['Contradicted in the strip under the video', 'live', '.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted', 'background', 'color'],
+  ];
+  for (const [name, file, selector, bgProp, fgProp] of cases) {
+    it(name, () => {
+      const r = lastRule(css[file], selector);
+      const bg = resolve(decl(r, bgProp));
+      const fg = resolve(fgProp ? decl(r, fgProp) : undefined);
+      expect(bg, `${selector} ${bgProp}`).toMatch(/^#[0-9a-f]{3,6}$/i);
+      expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
 describe('the claim card tools', () => {
   it('are 44px tap areas on a phone', () => {
     const phone = blocks(fc, '(max-width: 768px)');

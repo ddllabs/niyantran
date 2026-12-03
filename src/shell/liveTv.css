@@ -1023,12 +1023,15 @@
 }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge { color: var(--fg); background: var(--sum); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--supported { background: var(--low); }
-.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted { background: var(--crit); }
+/* F549: as on the claim card, white on the deep red (near-black on --crit was 3.7:1); the dark theme keeps its pair. */
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted { color: #fff; background: var(--fc-bad); }
+.theme-dark .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted { color: var(--fg); background: var(--crit); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--partly_true { background: var(--warn-bg); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--opinion { background: var(--accent-soft); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-glyph { color: var(--panel); background: var(--muted); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--supported .fc-glyph { background: var(--live); }
-.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted .fc-glyph { background: var(--fc-bad); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted .fc-glyph { color: var(--fc-bad); background: #fff; }
+.theme-dark .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted .fc-glyph { color: var(--panel); background: var(--fc-bad); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--partly_true .fc-glyph { background: var(--fc-amber); }
 .ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--opinion .fc-glyph { background: var(--accent); }
 .ltv-claimstrip-live--under .ltv-claimstrip-btn { color: var(--fg); border-color: var(--line); }
