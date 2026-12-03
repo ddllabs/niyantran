@@ -4,8 +4,11 @@ import { TABS } from '../../desks/tabs.js';
 import { nowPlayingLine } from './channelView.js';
 import { pastedVideoKind, isBlockingPlayerError } from './youtubeLink.js';
 import { RELOAD_ARMED_TEXT } from './HlsControls.jsx';
+import { channelMark } from './ChannelMark.jsx';
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
+// 2026-12-03: Open Desk names the desk by its tab label ("National"), not its id.
+const TAB_LABEL = new Map(TABS.map((t) => [t.id, t.label]));
 
 // F500 T2: `playerKind` is what the stage shows: 'iframe' (a YouTube player), 'hls' (the stream with its own bar) or
 // 'card' (no video). On phones the page's Pause, Mute, Fullscreen and Reload Feed buttons are replaced by the YouTube
@@ -29,9 +32,9 @@ export function renderNowPlaying({
   ) : null;
   return (
     <div className="ltv-nowplaying" data-pending={preChannel ? 'true' : undefined}>
-      {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : <span className="ltv-np-tile" style={{ background: linkId ? '#c4302b' : activeChannel?.color || '#3b82f6' }} aria-hidden="true">
-        {linkId ? 'YT' : activeChannel ? activeChannel.short || activeChannel.name.slice(0, 3) : ''}
-      </span>}
+      {preChannel ? <span className="ltv-np-tile" aria-hidden="true" /> : linkId
+        ? <span className="ltv-np-tile" style={{ background: '#c4302b' }} aria-hidden="true">YT</span>
+        : channelMark(activeChannel, 'ltv-np-tile', 'ltv-np-logo', { ariaHidden: true })}
       <div className="ltv-program-info">
         <h3 tabIndex={-1} ref={titleRef}>{preChannel ? '\u00a0' : programTitle}</h3>
         {preChannel ? <>
@@ -167,9 +170,9 @@ export function renderNowPlaying({
             type="button"
             className="ltv-action-btn primary"
             onClick={() => handleOpenDesk(activeChannel.deskId)}
-            title={`Open mapped ${activeChannel.deskId} desk`}
+            title={`Open the ${TAB_LABEL.get(activeChannel.deskId)} desk`}
           >
-            Open Desk: {activeChannel.deskId}
+            Open Desk: {TAB_LABEL.get(activeChannel.deskId)}
           </button>
         )}
         {nothingPlaying || hlsMode ? null : (

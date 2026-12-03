@@ -450,6 +450,7 @@ export function clearCache() {
   memoryCache.clear();
   hlsInFlight.clear();
   liveStatusInFlight = null;
+  logosInFlight = null;
   channelInFlight.clear();
   lastLiveId.clear();
   spent = { day: '', units: 0, listFailures: 0 };
@@ -1043,6 +1044,76 @@ async function fetchLiveChannelIds(allChannels) {
   }
 }
 
+// 2026-12-03: each channel's own YouTube avatar, shown in the channel tiles. One channels.list call per 50 channel
+// ids (1 unit each, about two calls for the whole list), asked for the thumbnails only and kept 24 hours; a failure
+// is remembered for LOGO_FAILURE_TTL_MS, so a broken key is not asked on every list request. No key, a refusal or a
+// bad answer: no `logoUrl`, and the page keeps its coloured tag. A stale answer is served while a new one is asked.
+export const LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+export const LOGO_FAILURE_TTL_MS = 30 * 60 * 1000;
+const LOGO_KEY = 'yt-channel-logos';
+const LOGO_FAILED_KEY = 'yt-channel-logos-failed';
+const LOGO_TIMEOUT_MS = 3000;
+const CHANNEL_ID_RE = /^UC[\w-]{22}$/;
+const LOGO_HOSTS = new Set(['yt3.ggpht.com', 'yt3.googleusercontent.com']);
+let logosInFlight = null;
+
+/** An avatar URL YouTube gave, if it is https on one of YouTube's image hosts; '' otherwise (the answer is untrusted). */
+export function safeLogoUrl(raw) {
+  if (typeof raw !== 'string' || raw.length > 2048) return '';
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && LOGO_HOSTS.has(u.hostname) && !u.username && !u.password && !u.port ? u.href : '';
+  } catch { return ''; }
+}
+
+/** { channel id (UC…): avatar URL } for every channel that has one, or null when nothing is known. Never throws. */
+async function fetchChannelLogos(allChannels) {
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) return null;
+  const cached = getCached(LOGO_KEY);
+  if (cached && cached.isFresh) return cached.data;
+  const stale = cached ? cached.data : null;
+  const failed = getCached(LOGO_FAILED_KEY);
+  if ((failed && failed.isFresh) || quotaBlocked()) return stale;
+  // Like the list check, a logo call that keeps failing is not retried all day.
+  if ((spentToday().logoFailures || 0) >= LIST_CHECK_FAILURES_PER_DAY) return stale;
+  if (logosInFlight) return logosInFlight;
+  const ids = [...new Set(allChannels.map((c) => c.channelId).filter((id) => CHANNEL_ID_RE.test(id || '')))];
+  if (!ids.length) return stale;
+  const batches = [];
+  for (let i = 0; i < ids.length; i += LIVE_STATUS_BATCH) batches.push(ids.slice(i, i + LIVE_STATUS_BATCH));
+  if (unitsLeft() < batches.length) return stale;
+
+  const run = (async () => {
+    try {
+      const logos = {};
+      await Promise.all(batches.map(async (batch) => {
+        const url = `https://www.googleapis.com/youtube/v3/channels?part=snippet&id=${encodeURIComponent(batch.join(','))}`
+          + `&maxResults=50&fields=${encodeURIComponent('items(id,snippet/thumbnails)')}&key=${encodeURIComponent(apiKey)}`;
+        const body = await youtubeGet(url, LOGO_TIMEOUT_MS);
+        if (!Array.isArray(body?.items)) throw new YouTubeError('error');
+        for (const it of body.items) {
+          const t = it?.snippet?.thumbnails;
+          const logo = safeLogoUrl(t?.default?.url) || safeLogoUrl(t?.medium?.url);
+          if (logo && batch.includes(it.id)) logos[it.id] = logo;
+        }
+      }));
+      setCached(LOGO_KEY, logos, LOGO_TTL_MS);
+      return logos;
+    } catch {
+      spentToday().logoFailures = (spentToday().logoFailures || 0) + 1;
+      setCached(LOGO_FAILED_KEY, true, LOGO_FAILURE_TTL_MS);
+      return stale;
+    }
+  })();
+  logosInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (logosInFlight === run) logosInFlight = null;
+  }
+}
+
 const embeddableOf = (map, id) => (typeof map?.[id] === 'boolean' ? { embeddable: map[id] } : {});
 /** Whether the live video in a fresh per-channel entry may be embedded, when YouTube said. */
 function cachedEmbeddable(channelId) {
@@ -1089,10 +1160,12 @@ function toListEntry(c) {
 export async function getLiveTvChannels(options = {}) {
   const category = (options.category || 'ALL').toUpperCase();
   const enabledChannels = YOUTUBE_SOURCES.filter((c) => c.enabled !== false);
-  // The playlist checks and the YouTube batched check run together; neither throws.
-  const [found, hlsEntries] = await Promise.all([
+  // The playlist checks, the YouTube batched check and the logos (asked last: the live check takes its units
+  // first) run together; none throws.
+  const [found, hlsEntries, logos] = await Promise.all([
     fetchLiveChannelIds(enabledChannels).catch(() => null),
     Promise.all(enabledChannels.filter(isHlsChannel).map(async (c) => [c.id, await hlsStatusOf(c)])),
+    fetchChannelLogos(enabledChannels).catch(() => null),
   ]);
   const liveIds = new Set(found?.liveIds || []);
   const hints = found?.hints || {};
@@ -1116,7 +1189,11 @@ export async function getLiveTvChannels(options = {}) {
   if (category !== 'ALL') {
     channels = channels.filter((c) => c.category === category);
   }
-  channels = channels.map(toListEntry);
+  channels = channels.map((c) => {
+    const entry = toListEntry(c);
+    const logoUrl = logos && CHANNEL_ID_RE.test(c.channelId || '') ? logos[c.channelId] : '';
+    return logoUrl ? { ...entry, logoUrl } : entry;
+  });
 
   // Active channel defaults to first enabled channel or 'dd-news'
   const activeChannelId = channels.some((c) => c.id === 'dd-news')

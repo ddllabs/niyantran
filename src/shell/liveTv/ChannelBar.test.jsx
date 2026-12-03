@@ -37,7 +37,9 @@ const mount = (props = {}) => expand(harness.render(ChannelBar, { ...base, ...pr
 const find = (out, pred) => [...elements(out)].find(pred);
 const all = (out, pred) => [...elements(out)].filter(pred);
 const text = (node) => (node == null || typeof node === 'boolean' ? '' : Array.isArray(node) ? node.map(text).join('') : typeof node === 'object' ? text(node.props?.children) : String(node));
-const btn = (out, label) => find(out, (e) => e.type === 'button' && text(e).replace(/\s+/g, ' ').trim().startsWith(label));
+// 2026-12-03: the Channels button is the phone's list chip now ("Hindi channels", tooltip "Channels"), so it is found by
+// its tooltip as well as by its words.
+const btn = (out, label) => find(out, (e) => e.type === 'button' && (text(e).replace(/\s+/g, ' ').trim().startsWith(label) || (label === 'Channels' && e.props.title === 'Channels')));
 const dialog = (out) => find(out, (e) => e.props?.role === 'dialog' && e.props['aria-label'] !== 'Channels');
 const tileNames = (node) => all(node, (e) => e.type === 'button' && /ltv-channel-chip/.test(e.props.className || '')).map((e) => text(find(e, (x) => /ltv-chip-name/.test(x.props?.className || ''))));
 const mk = (focus) => ({ focus, currentTarget: null });

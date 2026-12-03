@@ -3,6 +3,7 @@
 // Presentational: the page owns the selection and the filtering, exactly as before.
 import { useRef } from 'react';
 import { channelSubline, channelStatusKey, segmentCounts } from './channelView.js';
+import { channelMark } from './ChannelMark.jsx';
 
 // Moves the strip by most of its width; instant when the reader prefers reduced motion.
 function scrollStrip(el, direction) {
@@ -36,9 +37,7 @@ export function ChannelCard({ channels, visible, categories, selectedCategory, o
                     onClick={() => onSelectChannel(ch)}
                     title={`${ch.name} (${ch.category} • ${ch.lang})`}
                   >
-                    <span className="ltv-chip-tag" style={{ background: ch.color || '#3b82f6' }}>
-                      {ch.short || ch.name.slice(0, 3)}
-                    </span>
+                    {channelMark(ch, 'ltv-chip-tag', 'ltv-chip-logo')}
                     <span className="ltv-chip-text">
                       <span className="ltv-chip-name">{ch.name}</span>
                       {channelSubline(ch) ? <span className={`ltv-chip-status ltv-chip-status-${channelStatusKey(ch)}`}>{channelSubline(ch)}</span> : null}

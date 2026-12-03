@@ -965,14 +965,17 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             // F500 T2, phones: a YouTube player draws its own bar along its bottom and its icons along its top, so
             // nothing of ours goes over it: Unmute, Reload feed, Fullscreen and the fact-check status sit in a slim row
             // under the video (hidden from 769px, where the page's own buttons under the video do the same).
+            // 2026-12-03: compact and right-aligned (liveTv.css); the status chip comes first, at the left. Unmute keeps
+            // its word while muted; unmuted, Mute is the icon with its word for screen readers only.
             <div className="ltv-ytbar" role="group" aria-label="Player controls">
+              {pillText ? <span className={notHearing ? 'ltv-ytbar-chip ltv-ytbar-chip--quiet' : 'ltv-ytbar-chip'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span> : null}
               <button type="button" className={`ltv-ytbar-btn ltv-ytbar-mute${isMuted ? ' is-muted' : ''}`} title={isMuted ? 'Unmute Player' : 'Mute Player'} onClick={() => applyMute(!isMuted)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
                   {isMuted
                     ? <path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12a7 7 0 0 1-.8 3.2l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-6-8.5v2.1A7 7 0 0 1 19 12zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3a8 8 0 0 1-2.3 1.2v2.1a10 10 0 0 0 3.7-1.9l2 2 1.3-1.3L4.3 3zM12 4 9.9 6.1 12 8.2z" />
                     : <path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />}
                 </svg>
-                <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+                <span className={isMuted ? 'ltv-ytbar-label' : 'ltv-ytbar-label ltv-sr-only'}>{isMuted ? 'Unmute' : 'Mute'}</span>
               </button>
               <button
                 type="button" className={`ltv-ytbar-btn${reloadArmed ? ' is-armed' : ''}`} data-armed={reloadArmed ? 'true' : undefined}
@@ -986,7 +989,6 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
                 </button>
               ) : null}
-              {pillText ? <span className={notHearing ? 'ltv-ytbar-chip ltv-ytbar-chip--quiet' : 'ltv-ytbar-chip'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span> : null}
             </div>
           ) : null}
 

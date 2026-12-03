@@ -83,18 +83,32 @@
   /* Two classes: .ltv-row (display: flex, in liveTv.css, which imports this sheet first) would win a tie. */
   .ltv-channelbar .ltv-seg-row { display: none; }
   .ltv-pop { display: none; }
-  /* F500 T2: the selector row. The three segments take the left; Channels and Paste a link are 44px icon buttons at the
-     right; the paste field (when open) and then the strip are rows of their own. DOM order is this order. */
-  .ltv-channelbar .ltv-row-head { flex: 1 1 0; min-width: 0; }
-  .ltv-channelbar .ltv-toptabs { display: flex; box-sizing: border-box; width: 100%; padding: 0 3px; overflow-x: auto; scrollbar-width: none; }
+  /* 2026-12-03 (was F500 T2's two rows): ONE switching row. The list chip ("Hindi ▾", .ltv-sheet-open) opens the
+     Channels sheet, whose first view holds the list tabs (My list, Hindi, English), the segments, All and the search;
+     then the strip, which shares the line and gives way; then Paste a link (44px icon). The paste field, when open,
+     takes a line of its own under them. DOM order is this order. The row's own tabs are the desktop's. */
+  .ltv-channelcard.ltv-channelbar { padding: 8px 10px; }
+  .ltv-channelbar .ltv-row-head { display: none; }
+  /* The tabs in the sheet scroll sideways: 3px all round, so the selected tab's 1px ring is not cut off (it was, top
+     and bottom, with no vertical padding: the developer's 360x740 screenshot). */
+  .ltv-channelbar .ltv-toptabs { display: flex; box-sizing: border-box; width: 100%; padding: 3px; overflow-x: auto; scrollbar-width: none; }
   .ltv-channelbar .ltv-toptabs::-webkit-scrollbar { display: none; }
   .ltv-channelbar .ltv-toptab { flex: 1 0 auto; min-height: 44px; padding: 0 6px; font-size: 12px; }
-  .ltv-channelbar .ltv-sheet-open { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; padding: 0; }
+  .ltv-channelbar .ltv-sheet-open {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-width: 44px; min-height: 44px;
+    padding: 0 10px; white-space: nowrap; font-size: 13px; font-weight: 700;
+  }
+  .ltv-channelbar .ltv-sheet-open .ltv-seg-caret { margin-left: 0; }
   .ltv-channelbar .ltv-paste-open { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; padding: 0; }
   .ltv-channelbar .ltv-paste { flex: 1 0 100%; }
   .ltv-channelbar .ltv-paste:not(.is-open) { display: none; }
   .ltv-channelbar .ltv-paste .ltv-paste-toggle { display: none; }
-  .ltv-channelbar .ltv-strip-wrap { flex: 1 0 100%; }
+  .ltv-channelbar .ltv-strip-wrap { flex: 1 1 0; min-width: 0; }
+  /* The first tile snaps inside the strip's 3px padding, so the selected tile's 2px ring shows on its left too. */
+  .ltv-channelbar .ltv-strip { scroll-padding-inline: 3px; }
+  /* Tiles one 44px tap tall (a 32px tag), so the row is the height of one control. */
+  .ltv-channelbar .ltv-channel-chip { min-height: var(--btn-height); min-width: 132px; gap: 8px; padding: 3px 12px 3px 5px; }
+  .ltv-channelbar .ltv-chip-tag { width: 32px; height: 32px; border-radius: 7px; font-size: 11px; }
   /* F519 (NAV-3): full screen above the phone header (500) and the bottom nav (900); the stack is listed in
      mobileNav.css. Its padding clears the notch and the home indicator. */
   .ltv-sheet {
@@ -107,7 +121,8 @@
   .ltv-sheet-head .ltv-arrow, .ltv-sheet-head .ltv-action-btn { flex: none; min-width: 44px; min-height: 44px; }
   .ltv-sheet-title { flex: 1; margin: 0; font-size: 18px; font-weight: 800; outline: none; }
   .ltv-sheet-find { flex: none; min-width: 0; }
-  .ltv-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  /* 3px padding: the selected tile's 2px ring is not cut off at the scrolling body's sides (2026-12-03). */
+  .ltv-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 3px; }
   .ltv-sheet-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--muted); }
   .ltv-sheet-segs { display: flex; flex-wrap: wrap; gap: 8px; }
   .ltv-pop-grid { grid-template-columns: 1fr; }
