@@ -439,7 +439,7 @@ export default function DriveBrowser({
         <div className="fm-empty-desc">
           {hasOccupiedStorage
             ? 'Your storage is occupied by files or pending uploads that are not currently visible in this folder.'
-            : 'Drag and drop files here to upload, or use the Upload Here button in the toolbar.'}
+            : 'Upload files with the button below, or drag them here.'}
         </div>
         {onUploadClick && (
           <button type="button" className="fm-btn fm-btn-primary" onClick={onUploadClick}>
