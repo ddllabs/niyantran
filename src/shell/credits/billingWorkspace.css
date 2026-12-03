@@ -191,3 +191,27 @@
   .billing-transaction-details dd, .billing-table small, .billing-modern .plan-up-plan em, .plan-context-tag { font-size: var(--fs-caption); }
   .billing-policy-note a { display: inline-flex; align-items: center; min-height: var(--btn-height); }
 }
+
+/* ===== F543 (b): billing history as row cards on phones ===== */
+/* Each purchase or invoice is a card: the description first, then Date, Amount, Status and Invoice as label/value lines
+   (the cell's data-label), the invoice button a 44px hit area. The table markup stays; the header is kept for screen
+   readers only. No sideways scroll (the 610px minimum of the older 560px rule is lifted). */
+@media (max-width: 768px) {
+  .billing-table-scroll { overflow-x: visible; }
+  .billing-table.billing-table { display: block; width: 100%; min-width: 0; font-size: var(--fs-meta); }
+  .billing-table.billing-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .billing-table.billing-table tbody { display: block; }
+  .billing-table.billing-table tbody tr { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .billing-table.billing-table tr:last-child td, .billing-table.billing-table td { border-bottom: 0; }
+  .billing-table.billing-table tbody td, .billing-table.billing-table td:first-child, .billing-table.billing-table td:last-child { display: block; padding: 0; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-meta); }
+  .billing-table.billing-table td:nth-child(2) { order: -1; }
+  .billing-table.billing-table td:nth-child(2) strong { font-size: var(--fs-body); }
+  .billing-table.billing-table td[data-label] { display: grid; grid-template-columns: minmax(5.5em, 32%) minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .billing-table.billing-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-weight: var(--fw-medium); }
+  .billing-table.billing-table td.billing-number { text-align: left; }
+  .billing-table.billing-table td[data-label] > * { justify-self: start; }
+  .billing-table.billing-table td[data-label] > small { grid-column: 2; margin: 0; white-space: nowrap; }
+  .billing-table.billing-table td:nth-child(2) .billing-transaction-details { margin-top: 0; }
+  .billing-table.billing-table .billing-text-button { min-height: var(--btn-height); padding: 0 12px 0 0; }
+}
+/* ===== end F543 (b) ===== */

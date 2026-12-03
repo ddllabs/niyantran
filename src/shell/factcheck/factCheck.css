@@ -837,3 +837,26 @@
   .pst, .pst-subhead { font-size: var(--fs-body); }
 }
 /* ===== end F536 ===== */
+
+/* ===== F542: the start button above the bottom bar on a portrait phone ===== */
+/* The button is the last thing of a scroller only as tall as the window between the bars; on a small phone the channel
+   selector, the pinned video, now-playing and the intro come first and the button first paints under the bottom nav
+   (360 by 740: y 716 to 760, the nav from 684). In portrait it is held just above the bar, full width between the
+   gutters and 44px tall, and liveTv.css leaves room below the page's content for it. The pinned stage (z-index 5),
+   the sheets and the bars are above it. A phone held sideways has too little height to give a strip to it: there
+   it stays in the panel, as before. */
+@media (max-width: 768px) and (orientation: portrait) {
+  .fc-idle-entry .fc-entry {
+    position: fixed;
+    left: var(--gutter-phone, 16px);
+    right: var(--gutter-phone, 16px);
+    bottom: calc(var(--ltv-bottom, 56px) + 8px);
+    z-index: 4;
+    width: auto;
+    min-height: var(--btn-height, 44px);
+    box-shadow: 0 0 0 8px var(--bg), 0 -2px 12px rgba(15, 23, 42, 0.16);
+  }
+  /* The slot in the panel keeps no height: the page's bottom padding (liveTv.css) is the room. */
+  .fc-idle-entry:has(> #fc-entry) { min-height: 0; }
+}
+/* ===== end F542 ===== */

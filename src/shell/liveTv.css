@@ -1339,3 +1339,11 @@
   .ltv-tab-btn { font-size: var(--fs-body); }
 }
 /* ===== end F536 ===== */
+
+/* ===== F542: room for the held Fact-check start button ===== */
+/* factCheck.css holds the start button above the bottom bar in portrait; the page's last content scrolls clear of it
+   (its 44px, the 8px gap above the bar and 8px of the ring around it). */
+@media (max-width: 768px) and (orientation: portrait) {
+  .ltv-page:has(#fc-entry) .ltv-main { padding-bottom: calc(24px + var(--btn-height, 44px) + 16px); }
+}
+/* ===== end F542 ===== */

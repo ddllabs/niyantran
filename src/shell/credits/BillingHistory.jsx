@@ -44,11 +44,11 @@ export function BillingHistoryTable({ orders, invoices, invoiceError = '', onOpe
       <caption className="billing-sr-only">Payments and invoices</caption>
       <thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col" className="billing-number">Amount</th><th scope="col">Status</th><th scope="col">Invoice</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
-        <td><time dateTime={row.date}>{date(row.date)}</time></td>
+        <td data-label="Date"><time dateTime={row.date}>{date(row.date)}</time></td>
         <td><strong>{row.title}</strong>{row.reference ? <TransactionDetails reference={row.reference} providerOrder={row.providerOrder} /> : null}</td>
-        <td className="billing-number">{Number.isFinite(row.amount) ? formatInr(row.amount) : '—'}</td>
-        <td><span className={`billing-status-pill ${row.status === 'fulfilled' ? 'is-paid' : ['refunded','partial_refund','invoiced'].includes(row.status) ? 'is-neutral' : 'is-pending'}`}>{({fulfilled:'Paid',invoiced:'Invoice issued',refunded:'Refund recorded',partial_refund:'Partial refund recorded',review:'Support review'}[row.status] || 'Confirming')}</span>{row.refundReviewPending ? <small>Credit adjustment under review</small> : null}</td>
-        <td>{row.invoice ? <><button type="button" className="billing-text-button" onClick={() => onOpenInvoice(row.invoice.id)}>View invoice</button><small>{row.invoice.invoiceNo}</small></> : <span className="billing-muted">{invoiceError ? 'Unavailable' : 'Pending'}</span>}</td>
+        <td className="billing-number" data-label="Amount">{Number.isFinite(row.amount) ? formatInr(row.amount) : '—'}</td>
+        <td data-label="Status"><span className={`billing-status-pill ${row.status === 'fulfilled' ? 'is-paid' : ['refunded','partial_refund','invoiced'].includes(row.status) ? 'is-neutral' : 'is-pending'}`}>{({fulfilled:'Paid',invoiced:'Invoice issued',refunded:'Refund recorded',partial_refund:'Partial refund recorded',review:'Support review'}[row.status] || 'Confirming')}</span>{row.refundReviewPending ? <small>Credit adjustment under review</small> : null}</td>
+        <td data-label="Invoice">{row.invoice ? <><button type="button" className="billing-text-button" onClick={() => onOpenInvoice(row.invoice.id)}>View invoice</button><small>{row.invoice.invoiceNo}</small></> : <span className="billing-muted">{invoiceError ? 'Unavailable' : 'Pending'}</span>}</td>
       </tr>)}</tbody>
     </table></div> : <p className="billing-empty">No completed purchases yet. Your payments and invoices will appear here.</p>}
   </>;
