@@ -39,9 +39,12 @@ describe('the Fact-check start button stays above the bottom bar on a portrait p
     expect(r).toMatch(/min-height:\s*var\(--btn-height, 44px\)/);
     expect(r).toMatch(/z-index:\s*4;/); // under the pinned stage (5), the sheets and the bars
   });
-  it('the scroller leaves room under its content for the held button', () => {
+  // 2026-12-03 round 2 (2): the room is now a margin under the scroller, not padding inside it, so nothing of the page
+  // can rest under the held button (the padding left Follow/Open Desk under it at 320x568 until the page was scrolled).
+  it('the scroller ends above the held button', () => {
     const r = rule(media(live, q), '.ltv-page:has(#fc-entry) .ltv-main');
-    expect(r).toMatch(/padding-bottom:\s*calc\(24px \+ var\(--btn-height, 44px\) \+ 16px\)/);
+    expect(r).toMatch(/margin-bottom:\s*calc\(var\(--btn-height, 44px\) \+ 16px\)/);
+    expect(r).not.toMatch(/padding-bottom/);
   });
   it('desktop and landscape phones keep the button in the panel', () => {
     const portrait = media(fc, q);

@@ -1384,9 +1384,140 @@
 /* ===== end F536 ===== */
 
 /* ===== F542: room for the held Fact-check start button ===== */
-/* factCheck.css holds the start button above the bottom bar in portrait; the page's last content scrolls clear of it
-   (its 44px, the 8px gap above the bar and 8px of the ring around it). */
+/* factCheck.css holds the start button above the bottom bar in portrait. 2026-12-03 round 2 (2): the scroller itself
+   ends above the button (its 44px, the 8px gap above the bar and 8px of the ring around it), so nothing of the page,
+   at rest or scrolled, is ever under the button (it was padding, so a control could rest under the button until the
+   page was scrolled). While the panel is idle its column holds only the held button, so it takes no gap. */
 @media (max-width: 768px) and (orientation: portrait) {
-  .ltv-page:has(#fc-entry) .ltv-main { padding-bottom: calc(24px + var(--btn-height, 44px) + 16px); }
+  .ltv-page:has(#fc-entry) .ltv-main { margin-bottom: calc(var(--btn-height, 44px) + 16px); }
+  .ltv-panelcol:has(.fc-panel--idle #fc-entry) { margin-top: -12px; }
 }
 /* ===== end F542 ===== */
+
+/* ===== 2026-12-03 round 2: phone Live TV (items 3, 5, 6 and 7). Phones only; from 769px nothing here applies but the
+   hidden phone-only pieces (the meta line and the landscape way out). ===== */
+.ltv-np-meta { display: none; }
+.ltv-landexit { display: none; }
+@media (max-width: 768px) {
+  /* (7) The page body takes the phone gutter (16px; it was 12px) at both sides; the keyboard's scroll padding follows
+     the narrower video. */
+  .ltv-main {
+    padding-left: var(--gutter-phone);
+    padding-right: var(--gutter-phone);
+    scroll-padding-top: calc(var(--ltv-stage-h, calc((100vw - 2 * var(--gutter-phone)) * 9 / 16 + 10px)) + 12px);
+  }
+  /* (7) Running text takes the body size (14px). */
+  .ltv-offline-card p, .ltv-empty-msg, .ltv-loading-spinner, .ltv-strip-loading, .ltv-pop-note, .ltv-follow-note, .ltv-refused-note, .ltv-stopped-note, .ltv-np-note, .ltv-video-card-content h4, .pst .pst-note, .ltv-find-input {
+    font-size: var(--fs-body);
+  }
+
+  /* (6) Now playing is one block: the logo, the name, one meta line ("Curated feed · Hindi · News", NowPlaying.jsx)
+     in place of the badge row and the old line, the Follow star, and Open desk as a compact text button. */
+  .ltv-nowplaying .ltv-np-badges, .ltv-nowplaying .ltv-np-line {
+    display: none;
+  }
+  .ltv-nowplaying .ltv-np-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: var(--fs-body);
+    line-height: 1.4;
+  }
+  /* The dot in the badge's own colour (.ltv-live-dot, .ltv-recent-dot, .ltv-offline-dot). */
+  .ltv-np-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .ltv-np-dot--live { background: #22c55e; }
+  .ltv-np-dot--offline { background: #ef4444; }
+  .ltv-nowplaying .ltv-action-btn.ltv-np-desk {
+    flex: 0 0 auto;
+    min-height: var(--btn-height);
+    margin-left: -10px;
+    padding: 0 10px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* (5) A stream that fails: one card in the app's colours, one plain sentence and one Try again. */
+  /* The dark card's own palette (.ltv-offline-card) gives way to the app's: its tokens inherit from the page again. */
+  .ltv-offline-card.ltv-errcard {
+    --fg: inherit;
+    --muted: inherit;
+    --line: inherit;
+    --panel: inherit;
+    --accent-soft: inherit;
+    gap: 14px;
+    padding: 16px var(--gutter-phone);
+    border: 1px solid var(--line);
+    border-radius: inherit;
+    background: var(--panel);
+    color: var(--fg);
+    text-align: center;
+  }
+  .ltv-errcard .ltv-errcard-text { margin: 0; max-width: 30ch; color: var(--fg); font-size: var(--fs-body); line-height: 1.45; }
+  .ltv-errcard .ltv-errcard-btn { min-height: var(--btn-height); }
+}
+
+/* (3) A phone held sideways shows only the video: the container covers the screen above the bars and the sheets
+   (900 < 940 < 950), black around the picture, and the rest of the page is hidden, so it is neither seen nor reached
+   by the keyboard. Layout only: nothing asks for fullscreen on rotating (a browser needs a tap for that). The player's
+   own controls stay (YouTube's bar on its player; the stream's own bar on our video). Nothing of ours lies over a
+   YouTube player: our row under it is hidden here, and the way back to the page (.ltv-landexit, LiveTvPage.jsx) sits
+   in a strip at the left, outside the picture. After that tap (data-landpage) the page is as before until the phone is
+   turned upright. A coarse pointer and a short window: a phone, not a desktop window made short. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .ltv-page:not([data-landpage]) {
+    visibility: hidden;
+  }
+  .ltv-page:not([data-landpage]) .ltv-player-stage {
+    position: static;
+    z-index: auto;
+  }
+  .ltv-page:not([data-landpage]) .ltv-video-container {
+    position: fixed;
+    inset: 0;
+    z-index: 940;
+    box-sizing: border-box;
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) calc(56px + env(safe-area-inset-left, 0px));
+    border-radius: 0;
+    box-shadow: none;
+    visibility: visible;
+  }
+  .ltv-page:not([data-landpage]) .ltv-ytbar {
+    display: none;
+  }
+  .ltv-page:not([data-landpage]) .ltv-video-frame ~ .ltv-fcpill, .ltv-page:not([data-landpage]) .ltv-video-frame ~ .ltv-claimstrip-live {
+    display: none;
+  }
+  .ltv-page:not([data-landpage]) .ltv-landexit {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: calc(6px + env(safe-area-inset-left, 0px));
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    cursor: pointer;
+  }
+  .ltv-landexit:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .ltv-sheet, .pst-sheet, .ltv-stopask-scrim {
+    visibility: visible;
+  }
+}
+/* In fullscreen the browser's own way out applies. Two rules: a browser drops a whole rule whose selector it does not know. */
+:fullscreen > .ltv-landexit { display: none !important; }
+:-webkit-full-screen > .ltv-landexit { display: none !important; }
+/* ===== end round 2 ===== */
