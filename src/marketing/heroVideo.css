@@ -1,4 +1,4 @@
-/* The marketing hero video (HeroVideo.jsx), replacing the globe on the home, sign-up and sign-in pages. A 9:16 frame
+/* The marketing hero video (HeroVideo.jsx), replacing the globe on the sign-up and sign-in pages. A 9:16 frame
    with rounded corners; its width is set by each page (--hero-video-w), its height follows. The control bar is the
    Live TV one (liveTv/hlsControls.css), white on its own dark gradient at the bottom of the frame. */
 .mkt-hero-video {
@@ -37,8 +37,6 @@
 .mkt-signup-video { --hero-video-w: min(300px, 100%, calc((100dvh - 72px - 280px) * 9 / 16)); margin: 0 auto 24px; }
 .mkt-signup-video-below { display: none; }
 
-/* Home: in the hero's right column, over the colour clouds the globe had. */
-.nd-hero-video-column { --hero-video-w: min(360px, 100%, calc((100svh - 200px) * 9 / 16)); }
 
 @media (max-width: 999px) {
   /* Sign-in stacks: the video sits under the card. */
@@ -67,6 +65,3 @@
   .mkt-signup .mkt-signup-context { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 700px) {
-  .nd-hero-video-column { --hero-video-w: min(340px, calc(100vw - 40px)); }
-}

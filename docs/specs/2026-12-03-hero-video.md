@@ -1,16 +1,17 @@
-# Hero video in place of the globe (F540)
+# Hero video in place of the globe on sign-in and sign-up (F540)
 
 > **Status: Living (2026-12-03).** Tracked as F540 in [open-work-done.md](../plans/open-work-done.md).
 
 ## Current state and request
 
-The home, sign-in and sign-up pages showed the interactive data globe (`DataGlobe.jsx`). The client asked for it to be
-replaced, on phones and desktops, by their vertical Live TV fact-check promo video (2160 by 3840, 51.3 s, H.264 with a
+The home, sign-in, sign-up and pricing pages showed the interactive data globe (`DataGlobe.jsx`). The client asked for
+it to be replaced on the sign-in and sign-up pages, on phones and desktops, by their vertical Live TV fact-check promo video (2160 by 3840, 51.3 s, H.264 with a
 stereo soundtrack, 71 MB), supplied through a draft GitHub release.
 
 ## Decisions (developer, 2026-12-03)
 
-- Pages: home, sign-up and sign-in. The pricing page keeps the globe.
+- Pages: sign-up and sign-in. The home and pricing pages keep the globe (the client first asked for home too, then
+  withdrew it the same day).
 - The video autoplays muted and loops, with an Unmute button.
 - Reuse the Live TV player's control bar rather than a new player.
 
@@ -25,7 +26,7 @@ stereo soundtrack, 71 MB), supplied through a draft GitHub release.
   WebP 35 KB. Both are Vite assets (hashed names, cached for a year).
 - Placement: sign-in, beside the card on wide screens (centred in the free space, height-limited) and under it from
   999 px down; sign-up, above the headline on wide screens and after the form from 850 px down (the first control stays
-  on the first screen); home, in the hero column over the existing colour clouds.
+  on the first screen).
 - `HlsControls` gains two props, both off by default (Live TV unchanged); its base styles move to
   `src/shell/liveTv/hlsControls.css`, written with `:where()` so Live TV's overrides in `liveTv.css` always win.
 
@@ -38,4 +39,4 @@ checked on a real phone or in Safari.
 
 ## Exclusions
 
-The pricing page's globe; captions (none were supplied); the unused older `public/niyantran-hero.mp4` (left in place).
+The home and pricing pages' globe; captions (none were supplied); the unused older `public/niyantran-hero.mp4` (left in place).

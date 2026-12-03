@@ -4,7 +4,7 @@ import { PERSONAS } from '../lib/personas.js';
 import BillAiDropDemo from './BillAiDropDemo.jsx';
 import SegmentCarousel from './SegmentCarousel.jsx';
 import NterLatestRail from './NterLatestRail.jsx';
-import HeroVideo from './HeroVideoSlot.jsx';
+import DataGlobe from './DataGlobe.jsx';
 import HeroPersonas from './HeroPersonas.jsx';
 import './homeHero.css';
 import { figure } from '../lib/siteFigures.js';
@@ -259,9 +259,8 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
               View data coverage <span aria-hidden="true">↓</span>
             </button>
           </div>
-          {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe; the column keeps its colour clouds. */}
-          <div className="nd-globe-column nd-hero-video-column">
-            <HeroVideo />
+          <div className="nd-globe-column">
+            <DataGlobe onLogin={onLogin} />
           </div>
           <HeroPersonas onExplore={openPersona} />
           {/* F212: the reference's coverage box, every figure from our own sources and no date line. */}

@@ -5,7 +5,7 @@ import heroPoster from './media/hero-video-poster.webp';
 import './heroVideo.css';
 
 /**
- * The marketing hero video (2026-12-03, replacing the globe on the home, sign-up and sign-in pages): the client's
+ * The marketing hero video (2026-12-03, replacing the globe on the sign-up and sign-in pages; home and pricing keep it): the client's
  * vertical Live TV fact-check promo, 720 by 1280, 51 s, 3.6 MB. It autoplays muted and loops, inline on iPhone, with
  * the Live TV control bar (play, unmute, fullscreen; no LIVE), pinned while muted so Unmute can be found.
  *
