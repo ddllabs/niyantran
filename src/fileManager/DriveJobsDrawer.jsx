@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient.js';
+import { phoneNow, useBackClose } from '../shell/backStack.js';
 import {
   listIndexJobs,
   retryIndexJob,
@@ -160,6 +161,9 @@ export default function DriveJobsDrawer({ isOpen, onClose, onJobUpdated }) {
       return true;
     });
   }, [jobs, activeTab]);
+
+  // LNK-6 (F536): on a phone Back closes the drawer instead of leaving the page (docs/design.md, the Back stack).
+  useBackClose(Boolean(isOpen) && phoneNow(), onClose);
 
   if (!isOpen) return null;
 

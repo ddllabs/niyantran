@@ -41,6 +41,38 @@ function pageFromRoute() {
 
 const AUTH_PATHS = ['/forgot-password', '/reset-password'];
 
+// F534 (LNK-17): /pricing, /login and /signup rendered the marketing home (the pages live at hash routes).
+// The path is replaced by its hash route at start-up, keeping any query string.
+const PATH_TO_HASH = { '/pricing': '#/pricing', '/login': '#/login', '/signup': '#/signup' };
+export function hashRouteForPath(pathname, search = '', hash = '') {
+  // An address that already has a hash (an auth redirect's #access_token=...) is left alone, so nothing it holds is lost.
+  if (hash && hash !== '#') return null;
+  const target = PATH_TO_HASH[String(pathname || '').replace(/\/+$/, '')];
+  return target ? `/${search || ''}${target}` : null;
+}
+if (typeof location !== 'undefined' && typeof history !== 'undefined' && history.replaceState) {
+  const next = hashRouteForPath(location.pathname, location.search, location.hash);
+  if (next) history.replaceState(null, '', next);
+}
+
+// F534 (LNK-7): the footer shows a social icon only for a profile URL that is set here. None is supplied yet, so
+// none is shown; adding a URL shows its icon.
+export const SOCIAL_LINKS = { x: '', linkedin: '', youtube: '' };
+const SOCIAL_ICONS = [['x', '𝕏', 'X'], ['linkedin', 'in', 'LinkedIn'], ['youtube', '▶', 'YouTube']];
+export function configuredSocials(links = SOCIAL_LINKS) {
+  return SOCIAL_ICONS.filter(([key]) => /^https:\/\//i.test(String(links[key] || '').trim()))
+    .map(([key, text, label]) => ({ key, text, label, href: String(links[key]).trim() }));
+}
+
+/** Signed in means the session flag is set and a signed-in user is stored (as App and Pricing decide). */
+const signedInNow = () => {
+  try {
+    return sessionStorage.getItem('niyantranAuthed') === '1' && sessionUser() !== null;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Where a marketing link goes from `path`: `push` a new address (a legal page's clean path, or a hash route at the
  * root when leaving a clean path), set `hash`, or `stay` on the page already shown.
@@ -138,7 +170,10 @@ export default function MarketingSite({ onAuthed }) {
   }
 
   const year = new Date().getFullYear();
+  const socials = configuredSocials();
   const short = site.shortName || 'TERMINAL';
+  // F534 (LNK-13): a signed-in reader of a policy or Pricing page is offered the terminal, not the sign-in forms.
+  const signedIn = signedInNow();
   const auth = page === 'login' || page === 'signup' || page === 'forgot-password' || page === 'reset-password';
 
   return (
@@ -162,12 +197,20 @@ export default function MarketingSite({ onAuthed }) {
               Pricing
             </button>
             <span className="mkt-nav-actions">
-              <button type="button" className={`mkt-sign-in${page === 'login' ? ' on' : ''}`} onClick={() => go('login')}>
-                Sign in
-              </button>
-              <button type="button" className={`mkt-cta mkt-start${page === 'signup' ? ' on' : ''}`} onClick={() => go('signup')}>
-                Get started
-              </button>
+              {signedIn ? (
+                <button type="button" className="mkt-cta mkt-start" onClick={() => go('home')}>
+                  Open terminal
+                </button>
+              ) : (
+                <>
+                  <button type="button" className={`mkt-sign-in${page === 'login' ? ' on' : ''}`} onClick={() => go('login')}>
+                    Sign in
+                  </button>
+                  <button type="button" className={`mkt-cta mkt-start${page === 'signup' ? ' on' : ''}`} onClick={() => go('signup')}>
+                    Get started
+                  </button>
+                </>
+              )}
             </span>
           </nav>
           <button
@@ -227,24 +270,22 @@ export default function MarketingSite({ onAuthed }) {
               {short}
             </div>
             <p>{site.tagline}</p>
-            <div className="mkt-soc">
-              <a href="https://x.com" target="_blank" rel="noreferrer">
-                𝕏
-              </a>
-              <a href="https://www.linkedin.com" target="_blank" rel="noreferrer">
-                in
-              </a>
-              <a href="https://www.youtube.com" target="_blank" rel="noreferrer">
-                ▶
-              </a>
-            </div>
+            {socials.length > 0 && (
+              <div className="mkt-soc">
+                {socials.map((soc) => (
+                  <a key={soc.key} href={soc.href} target="_blank" rel="noreferrer" aria-label={soc.label}>
+                    {soc.text}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <h4>Product</h4>
             <ul>
               <li>
-                <button type="button" onClick={() => go('login')}>
-                  Live Terminal
+                <button type="button" onClick={() => go(signedIn ? 'home' : 'login')}>
+                  {signedIn ? 'Open terminal' : 'Live Terminal'}
                 </button>
               </li>
               <li>
@@ -257,11 +298,6 @@ export default function MarketingSite({ onAuthed }) {
           <div>
             <h4>Resources</h4>
             <ul>
-              <li>
-                <button type="button" onClick={onCoverage}>
-                  Documentation
-                </button>
-              </li>
               <li>
                 <button type="button" onClick={() => go('pricing')}>
                   Pricing
@@ -306,8 +342,8 @@ export default function MarketingSite({ onAuthed }) {
           </div>
           <div className="mkt-box">
             <p>Ready to power your decisions with real-time intelligence?</p>
-            <button type="button" className="mkt-cta" onClick={() => go('signup')}>
-              Request Access →
+            <button type="button" className="mkt-cta" onClick={() => go(signedIn ? 'home' : 'signup')}>
+              {signedIn ? 'Open terminal →' : 'Request Access →'}
             </button>
           </div>
         </div>

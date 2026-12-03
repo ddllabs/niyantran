@@ -9,7 +9,7 @@ const TAB_IDS = new Set(TABS.map((t) => t.id));
 
 // F500 T2: `playerKind` is what the stage shows: 'iframe' (a YouTube player), 'hls' (the stream with its own bar) or
 // 'card' (no video). On phones the page's Pause, Mute, Fullscreen and Reload Feed buttons are replaced by the YouTube
-// row under the video or by the stream bar; they stay in the markup (CSS hides them under 601px, class
+// row under the video or by the stream bar; they stay in the markup (CSS hides them up to 768px, class
 // ltv-act--replaced) so the desktop row is exactly what it was.
 const STAR = (
   <svg className="ltv-follow-star" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -21,7 +21,7 @@ export function renderNowPlaying({
   preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false,
 }) {
   // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
-  // is first in the keyboard order as well. From 601px it keeps its old place, after Return to Live Feed.
+  // is first in the keyboard order as well. From 769px (601px before F527 (1)) it keeps its old place, after Return to Live Feed.
   const follow = !linkId && activeChannel ? (
     <button type="button" className="ltv-action-btn ltv-follow-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
       {STAR}<span className="ltv-follow-label">{followed ? 'Following' : 'Follow'}</span>

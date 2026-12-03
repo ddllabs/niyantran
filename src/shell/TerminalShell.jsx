@@ -117,6 +117,12 @@ export default function TerminalShell({ onLogout }) {
   const [aiBarSlot, setAiBarSlot] = useState(null);
   // F511: the bottom nav's Account button, where focus returns when the account sheet closes.
   const accountButtonRef = useRef(null);
+  // F525 (2): the record panel's phone sheet is open (SidePanel reports it). The workspace gets a class for it, so the
+  // sheet's layer rule does not depend on :has(), which Chrome before 105 and Safari before 15.4 lack.
+  const [recordSheet, setRecordSheet] = useState(false);
+  // Review fix 1: the sheet is the phone's (it holds focus and makes the page inert); on a desktop the avatar's
+  // popover is the account menu, so the sheet is not rendered there at all.
+  const phoneLayout = typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY)?.matches);
   const [userTick, setUserTick] = useState(0);
   const typeId = userTypeOf(user?.type).id;
   const typeMeta = userTypeOf(typeId);
@@ -283,10 +289,12 @@ export default function TerminalShell({ onLogout }) {
       const node = path ? path.split('.').reduce((parent, index) => parent?.children[Number(index)], pane) : pane;
       if (node) { node.scrollTop = position.top; node.scrollLeft = position.left; }
     }
+    // F527 (2): on phones a selected row is the record sheet, full screen; a reload does not open it again by itself.
+    if (phoneLayout) return;
     const key = readWorkspace(workspace, 'selected', '');
     const row = feed.rows?.find(row => deskRowKey(row) === key);
     if (row) setSelected(row);
-  }, [workspace, feed, loading, featureName]);
+  }, [workspace, feed, loading, featureName, phoneLayout]);
 
   // A cited desk row's "Open in desk" (src/ai/openRowSource.js) routes here
   // through the hash and asks for the row to be selected once its feed lands.
@@ -334,6 +342,8 @@ export default function TerminalShell({ onLogout }) {
     if (parseAccountHash(hash)) return;
     const emptyHash = !hash || hash === '#' || hash === '#/';
     if (parseLiveTvHash(hash)) return; // likewise on Live TV
+    // LNK-3: and on the file manager, which has its own address too; rewriting it to the desk's lost it on a reload.
+    if (hash === '#/files') return;
     let r = parseDeskHash();
     if (land && canAccessDesk(user, land) && emptyHash) {
       r = resolveDeskRoute(land, intendedFeat || '');
@@ -447,25 +457,24 @@ export default function TerminalShell({ onLogout }) {
   // F511 (SHELL-1): the phone tools (account sheet) use the top bar's own controls and state.
   const refreshLabel = v6Landing ? 'Refresh desk summaries' : 'Refresh feed';
   const openCatalogueSearch = () => { if (typeof document !== 'undefined') openCatalogueSearchSoon(document); };
-  // Review fix 1: the sheet is the phone's (it holds focus and makes the page inert); on a desktop the avatar's
-  // popover is the account menu, so the sheet is not rendered there at all.
-  const phoneLayout = typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY)?.matches);
   // F512 (NAV-5): on phones the chat and the persona chooser are overlays with a history entry each, so Android Back
   // closes them (the chat through the panel's own dismiss) and the desk underneath stays as it was (backStack.js keeps
   // that Back from the routers, onPop above included).
   useBackClose(phoneLayout && chatShown, () => panel.act({ type: 'dismiss-ai' }));
   useBackClose(phoneLayout && personaOpen, () => setPersonaOpen(false));
   // F526: on phones the chat is a full-screen page, so leaving it for another page (Live TV or the credits page, which
-  // only hide it, or the file manager) closes it; otherwise it came back over the next workspace page (Files). Only the
-  // moment that page opens counts, so Ask AI from there still opens the chat. Desktop keeps its side panel open.
-  const pageCoversChat = pageOverWorkspace || Boolean(filesOpen);
-  const pageCoveredChat = useRef(pageCoversChat);
+  // only hide it, or the file manager) closes it; otherwise it came back over the next workspace page (Files). Only a
+  // change of that page counts, so Ask AI from there still opens the chat. Desktop keeps its side panel open.
+  // F529: a change from one covering page to another counts too (Files > Ask AI > Live TV > Files showed the chat
+  // over Files again, because the page never went from none to one).
+  const coveringPage = filesOpen ? 'files' : liveTvOpen ? 'livetv' : account ? 'account' : '';
+  const lastCoveringPage = useRef(coveringPage);
   const { act: panelAct, aiOpen: panelAiOpen } = panel;
   useEffect(() => {
-    const entered = pageCoversChat && !pageCoveredChat.current;
-    pageCoveredChat.current = pageCoversChat;
-    if (entered && phoneLayout && panelAiOpen) panelAct({ type: 'dismiss-ai' });
-  }, [pageCoversChat, phoneLayout, panelAiOpen, panelAct]);
+    const changed = coveringPage !== lastCoveringPage.current;
+    lastCoveringPage.current = coveringPage;
+    if (changed && coveringPage && phoneLayout && panelAiOpen) panelAct({ type: 'dismiss-ai' });
+  }, [coveringPage, phoneLayout, panelAiOpen, panelAct]);
 
   function doLogout() {
     clearWorkspace();
@@ -699,7 +708,7 @@ export default function TerminalShell({ onLogout }) {
         desksOpen={railOpen}
         onOpenDesks={() => setRailOpen((open) => !open)}
       />}
-      <div className={`workspace${restricted ? ' restricted-workspace' : ''}${tab === 'home' ? ' home' : ''}${guideMode ? ' desk-guide-mode' : ''}${isConflictsFeature(featureName) ? ' conflicts-holistic' : ''}${isChokepointsFeature(featureName) || isEnergyFeature(featureName) || isNationalFullscreen(featureName) ? ' choke-holistic' : ''}${isTransitFeature(featureName) ? ' transit-map' : ''}${isNationalFullscreen(featureName) ? ' pig-holistic' : ''}${billRecordOpen ? ' bill-record' : ''}${panel.aiOpen ? ' ai-open' : ''}${panel.collapsed ? ' panel-collapsed' : ''}`} style={panel.width ? { '--panel-chosen': `${panel.width}px` } : undefined} hidden={account || liveTvOpen ? true : undefined}>
+      <div className={`workspace${restricted ? ' restricted-workspace' : ''}${tab === 'home' ? ' home' : ''}${guideMode ? ' desk-guide-mode' : ''}${isConflictsFeature(featureName) ? ' conflicts-holistic' : ''}${isChokepointsFeature(featureName) || isEnergyFeature(featureName) || isNationalFullscreen(featureName) ? ' choke-holistic' : ''}${isTransitFeature(featureName) ? ' transit-map' : ''}${isNationalFullscreen(featureName) ? ' pig-holistic' : ''}${billRecordOpen ? ' bill-record' : ''}${panel.aiOpen ? ' ai-open' : ''}${panel.collapsed ? ' panel-collapsed' : ''}${recordSheet ? ' has-record-sheet' : ''}`} style={panel.width ? { '--panel-chosen': `${panel.width}px` } : undefined} hidden={account || liveTvOpen ? true : undefined}>
         <main className="main-col">
           {restricted ? (
             <RestrictedDeskRoute desk={hi ? active.labelHi : active.label} feature={featureName} lang={lang}
@@ -745,6 +754,10 @@ export default function TerminalShell({ onLogout }) {
           tab={tab}
           featureName={featureName}
           phoneBarSlot={aiBarSlot}
+          // F525 (1): Live TV and the credits page hide the workspace; the record sheet under them is not shown, so
+          // it does not keep the page inert and unscrollable.
+          covered={pageOverWorkspace}
+          onSheetChange={setRecordSheet}
         />}
       </div>
       {!restricted && !account && !liveTvOpen && (tab === 'home' ? <OnboardingTour kind="home" /> : <OnboardingTour kind="desk" deskId={tab} />)}

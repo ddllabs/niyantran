@@ -217,7 +217,7 @@ describe('auto-hide', () => {
   });
 });
 
-// F500 T2: a phone-only Reload feed button on the bar (CSS hides it from 601px, where the page's own Reload Feed
+// F500 T2: a phone-only Reload feed button on the bar (CSS hides it from 769px, where the page's own Reload Feed
 // button under the video stays). Same page handler; nothing is reloaded by the bar itself.
 describe('Reload feed (phones)', () => {
   it('is drawn only when the page gives a handler, as a named icon button before Fullscreen', () => {

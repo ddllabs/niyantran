@@ -196,7 +196,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
   return (
     <div className="mkt-login mkt-login-globe mkt-signup" ref={root} onMouseMove={onMove}>
       <aside className="mkt-signup-context" aria-labelledby="signup-context-title">
-        <div className="mkt-signup-illustration mkt-globe-slot"><DataGlobe onLogin={focusSignUp} /></div>
+        <div className="mkt-signup-illustration mkt-globe-slot"><DataGlobe onLogin={focusSignUp} stillBelow={850} /></div>
         <h2 id="signup-context-title">A world of records.<br />Your own perspective.</h2>
         <p>Explore legislation, global affairs, markets and the courts with the source always in view.</p>
         <div className="mkt-signup-context-desks">Eight desks · One research workspace</div>
@@ -245,7 +245,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
                     gap: '6px',
                     minHeight: '44px',
                     boxSizing: 'border-box',
-                    background: mailProvider.name === 'Gmail' ? '#ea4335' : '#012ea1',
+                    background: mailProvider.name === 'Gmail' ? '#ea4335' : 'var(--brand-blue)',
                     color: '#ffffff',
                     padding: '12px 16px',
                     borderRadius: '6px',
@@ -262,7 +262,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
           </div>
 
           <div style={{ margin: '20px 0', padding: '14px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px', color: '#3d3a36', fontSize: '13px', lineHeight: '1.6', textAlign: 'left' }}>
-            <strong style={{ color: '#012ea1', display: 'block', marginBottom: '4px' }}>Check your inbox:</strong>
+            <strong style={{ color: 'var(--brand-blue)', display: 'block', marginBottom: '4px' }}>Check your inbox:</strong>
             A verification link was sent. Click the direct link in the email to activate your account, then sign in.
           </div>
 
@@ -280,7 +280,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
               type="button"
               onClick={handleResend}
               disabled={cooldown > 0 || resending}
-              style={{ background: 'none', border: 'none', color: cooldown > 0 ? '#64748b' : '#012ea1', cursor: cooldown > 0 ? 'default' : 'pointer', padding: 0, minHeight: '44px', textDecoration: 'underline' }}
+              style={{ background: 'none', border: 'none', color: cooldown > 0 ? '#64748b' : 'var(--brand-blue)', cursor: cooldown > 0 ? 'default' : 'pointer', padding: 0, minHeight: '44px', textDecoration: 'underline' }}
             >
               {resending ? 'Resending…' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend verification email'}
             </button>

@@ -116,7 +116,7 @@
 .nd-btn-primary {
   background: var(--nd-blue);
   color: #fff;
-  box-shadow: 0 5px 15px #293fa51a;
+  box-shadow: 0 5px 15px color-mix(in srgb, var(--brand-blue) 10%, transparent);
 }
 .nd-btn-primary:hover { background: var(--nd-purple); }
 .nd-btn-primary > span {
@@ -146,7 +146,7 @@
   font: inherit;
   font-size: 12px;
   font-weight: 600;
-  color: #726482;
+  color: #6a5c78;
   cursor: pointer;
 }
 .nd-coverage-link span { color: var(--nd-blue); }
@@ -171,7 +171,7 @@
   background:
     radial-gradient(ellipse at 65% 29%, #e5d3bbd9 0%, #e5d3bb66 23%, transparent 58%),
     radial-gradient(ellipse at 73% 65%, #572c917a 0%, #572c9138 25%, transparent 61%),
-    radial-gradient(ellipse at 34% 72%, #293fa566 0%, #293fa52b 23%, transparent 59%),
+    radial-gradient(ellipse at 34% 72%, color-mix(in srgb, var(--brand-blue) 40%, transparent) 0%, color-mix(in srgb, var(--brand-blue) 17%, transparent) 23%, transparent 59%),
     radial-gradient(ellipse at 33% 31%, #c2353d52 0%, #c2353d1f 23%, transparent 57%);
   mask-image: radial-gradient(ellipse closest-side, #000 24%, rgba(0, 0, 0, 0.85) 45%, rgba(0, 0, 0, 0.44) 63%, rgba(0, 0, 0, 0.1) 81%, transparent 100%);
 }
@@ -190,7 +190,7 @@
 }
 .nd-persona-heading { padding: 0 0 20px 8px; }
 .nd-persona-overline {
-  color: #82708f;
+  color: #6f6179;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 1.4px;
@@ -292,13 +292,13 @@
   /* Keep the existing line box while making the descriptions easier to read. */
   font-size: 11px;
   line-height: 15px;
-  color: #96899f;
+  color: #6f6179;
 }
 .nd-persona-hint {
   margin-top: 14px;
   font-size: 10px;
   text-align: center;
-  color: #a291ae;
+  color: #6f6179;
 }
 
 /* The popover opens to the left of the cards, pointing at them. */
@@ -440,7 +440,7 @@
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 1.5px;
-  color: #746580;
+  color: #6a5c78;
 }
 .nd-coverage-grid {
   display: grid;
@@ -468,7 +468,7 @@
   display: block;
   margin-top: 5px;
   font-size: 10px;
-  color: #7c7185;
+  color: #6f6179;
 }
 
 /* —— Layouts —— */
@@ -566,12 +566,12 @@
   .nd-container { padding-inline: 20px; }
   .nd-hero { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 26px 30px; }
   .nd-hero-copy { width: auto; max-width: none; }
-  .nd-eyebrow { font-size: 9px; letter-spacing: 1.3px; }
+  .nd-eyebrow { font-size: var(--fs-caption); letter-spacing: 1.3px; }
   .nd-hero h1 { font-size: clamp(38px, 10vw, 50px); letter-spacing: -2.6px; }
   .nd-promise { margin-top: 18px; font-size: 16px; }
   .nd-description { font-size: 15px; max-width: 490px; }
-  .nd-btn { min-height: 43px; padding: 12px 20px; gap: 20px; font-size: 12px; }
-  .nd-coverage-link { margin-top: 16px; font-size: 11px; }
+  .nd-btn { min-height: var(--btn-height); padding: 12px 20px; gap: 20px; font-size: var(--fs-meta); }
+  .nd-coverage-link { margin-top: 4px; min-height: var(--btn-height); font-size: var(--fs-caption); }
   .nd-globe-column { width: 105%; max-width: calc(520px * 1.05); }
   /* F214: the phone globe already spans the screen; 5% more would push its labels off the edge. */
   .nd-globe-column .nter-globe-scene { scale: none; }
@@ -591,9 +591,9 @@
   .nd-persona-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nd-persona-choice { min-height: 68px; gap: 8px; padding: 10px; }
   .nd-persona-choice strong { font-size: 11px; }
-  .nd-persona-choice small { font-size: 10.5px; }
+  .nd-persona-choice small { font-size: var(--fs-caption); }
   .nd-persona-icon { width: 27px; }
-  .nd-persona-hint { font-size: 10.5px; }
+  .nd-persona-hint { font-size: var(--fs-caption); }
   .nd-persona-popover {
     position: relative;
     top: auto;
@@ -615,8 +615,8 @@
 }
 @media (max-width: 370px) {
   .nd-persona-choice { gap: 6px; padding: 9px 7px; }
-  .nd-persona-choice strong { font-size: 10px; }
-  .nd-persona-choice small { font-size: 9.5px; }
+  .nd-persona-choice strong { font-size: var(--fs-caption); }
+  .nd-persona-choice small { font-size: var(--fs-caption); }
   .nd-persona-icon { width: 23px; }
   .nd-btn { padding-inline: 13px; font-size: 11px; gap: 13px; }
 }

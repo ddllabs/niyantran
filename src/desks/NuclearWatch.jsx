@@ -103,7 +103,7 @@ export default function NuclearWatch({ workspaceScope = '', feed, selected, onSe
       </div>
       <div className="nww-feednote">
         <span>Public facility and country-resource records</span>
-        <span>Click for Event Analytics</span>
+        <span>Select a row for Event Analytics</span>
       </div>
       <div className="nww-tablewrap">
         <table className="nww-table">
@@ -138,18 +138,18 @@ export default function NuclearWatch({ workspaceScope = '', feed, selected, onSe
                     </div>
                   </div>
                 </td>
-                <td>
+                <td data-label="Class / region">
                   <div className="nww-cell">
                     <strong title={p.facilityKind}>{p.facilityKind}</strong>
                     <small>{p.region}</small>
                   </div>
                 </td>
-                <td>
+                <td data-label="Recorded status">
                   <span className="nww-status" data-tone={tone(p.status, p.facilityKind)}>
                     {p.status}
                   </span>
                 </td>
-                <td>
+                <td data-label="Latest source record">
                   <div className="nww-record">
                     <strong>{p.sourceLabel}</strong>
                     <span title={p.note}>{p.note}</span>

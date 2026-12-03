@@ -338,6 +338,7 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
   }, [latest, meta.latest, meta.pulse, onFeed, onSelect]);
 
   const [mobileTab, setMobileTab] = useState('news');
+  const [stripPaused, setStripPaused] = useState(false);
   const quotes = prepareHomeMarketQuotes(markets.length ? markets : TICKER_PLACEHOLDERS);
 
   return (
@@ -370,7 +371,7 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
         </div>
       ) : null}
       <div className="nh-strip" aria-label="Market quotes">
-        <div className="nh-strip-track">
+        <div className={`nh-strip-track${stripPaused ? ' is-paused' : ''}`}>
           {[0, 1].map((copy) =>
             quotes.map((q) => (
               <div key={`${copy}-${q.name}`} className="nh-q" aria-hidden={copy === 1 || undefined}>
@@ -380,7 +381,7 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
                   {chText(q.chg)}
                 </span>
                 {(q.asOf || q.as_of) && (
-                  <span className="muted" style={{ fontSize: '0.65rem', marginLeft: 4 }} title={`As of ${q.asOf || q.as_of}`}>
+                  <span className="muted nh-q-asof" title={`As of ${q.asOf || q.as_of}`}>
                     as of {String(q.asOf || q.as_of).slice(0, 10)}
                   </span>
                 )}
@@ -388,6 +389,10 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
             )),
           )}
         </div>
+        {/* DSN-24: the strip paused only on hover; a touch screen has no hover, so phones get a button (see index.css). */}
+        <button type="button" className="nh-strip-pause" aria-pressed={stripPaused} aria-label={stripPaused ? 'Resume the moving quotes' : 'Pause the moving quotes'} onClick={() => setStripPaused((v) => !v)}>
+          <span aria-hidden="true">{stripPaused ? '▶' : '❚❚'}</span>
+        </button>
       </div>
 
       <div className="home-mobile-tabs" role="tablist" aria-label="Home mobile views">
@@ -611,7 +616,7 @@ export default function HomeDesk({ onOpen, onFeed, onSelect, onLoading, reload }
                 <SnapshotBadge ageH={meta.markets?.ageH} archive={Boolean(meta.markets?.archive)} />
               </span>
               <button type="button" className="nh-link" onClick={() => onOpen({ tab: 'economics', feature: 'NSE/BSE Delayed Market Feed' })} {...aiDragProps({ kind: 'feature', tab: 'economics', feature: 'NSE/BSE Delayed Market Feed', title: 'NSE/BSE Delayed Market Feed' })}>
-                Economics desk →
+                NSE/BSE market feed →
               </button>
             </div>
             <p className="nh-asof muted" style={{ margin: '0 0 0.5rem', fontSize: '0.75rem' }}>

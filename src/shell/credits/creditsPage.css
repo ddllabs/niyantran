@@ -336,3 +336,19 @@
 .plan-periods-list { list-style: none; padding: 0; display: grid; gap: 12px; }
 .plan-periods-list li { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line, #e4dfd7); border-radius: 10px; overflow-wrap: anywhere; }
 .plan-periods-list .plan-up-inv-link { justify-self: start; }
+
+/* F536 (DSN-14, LNK-20, DSN-15): the credits page on phones. The four tabs fit the row at 320px and wider: "Plan and
+   invoices" reads "Plan" (the link keeps its full name for assistive technology), the padding is smaller and the tabs
+   share the row. Links and answer rows have a 44px hit area; side padding is the phone gutter. */
+.cp-menu-short { display: none; }
+@media (max-width: 768px) {
+  .cp-page { padding-left: var(--gutter-phone); padding-right: var(--gutter-phone); padding-bottom: 20px; } /* the terminal ends at the nav (close-out review) */
+  .cp-menu-full { display: none; }
+  .cp-menu-short { display: inline; }
+  .cp-menu-list > li { flex: 1 1 auto; }
+  .cp-menu-item { justify-content: center; padding: 0 8px; font-size: var(--fs-body); }
+  .cp-link { display: inline-flex; align-items: center; min-height: var(--btn-height); padding: 0 4px; font-size: var(--fs-body); }
+  .cp-row-link { box-sizing: border-box; min-height: var(--btn-height); -webkit-box-pack: center; }
+  .cp-row-main { grid-template-columns: var(--btn-height) minmax(0, 1fr) 56px; }
+  .cp-rows-compact .cp-row-main { grid-template-columns: minmax(0, 1fr) 60px; }
+}

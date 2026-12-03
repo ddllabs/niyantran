@@ -27,21 +27,21 @@ const rule = (source, selector) => {
   if (at < 0) return '';
   return source.slice(at, source.indexOf('}', at));
 };
-const phone = strip(media(block, '(max-width: 600px)'));
-const base = strip(block.replace(media(block, '(max-width: 600px)'), ''));
+const phone = strip(media(block, '(max-width: 768px)'));
+const base = strip(block.replace(media(block, '(max-width: 768px)'), ''));
 
 describe('the T2 block', () => {
   it('exists and sits at the end of the sheet', () => {
     expect(block.length).toBeGreaterThan(200);
     expect(page.indexOf(END)).toBeGreaterThan(page.indexOf(START));
   });
-  it('shows the phone-only elements nowhere outside the 600px query', () => {
+  it('shows the phone-only elements nowhere outside the 768px query', () => {
     for (const sel of ['.ltv-ytbar', '.ltv-hlsbar-reload', '.ltv-follow-star']) {
       expect(rule(base, sel), sel).toMatch(/display:\s*none/);
       expect(rule(phone, sel), sel).not.toMatch(/display:\s*none/);
     }
   });
-  it('hides the replaced old buttons only under 601px', () => {
+  it('hides the replaced old buttons only under 769px', () => {
     expect(rule(phone, '.ltv-act--replaced')).toMatch(/display:\s*none/);
     expect(base).not.toMatch(/\.ltv-act--replaced\s*\{[^}]*display:\s*none/);
   });
@@ -96,8 +96,8 @@ describe('the T2 block', () => {
 });
 
 describe('the selector row (channelBar.css)', () => {
-  const small = media(bar, '(max-width: 600px)');
-  it('shows the two icon buttons only up to 600px, 44px square', () => {
+  const small = media(bar, '(max-width: 768px)');
+  it('shows the two icon buttons only up to 768px, 44px square', () => {
     expect(rule(bar, '.ltv-channelbar .ltv-sheet-open')).toMatch(/display:\s*none/);
     expect(rule(bar, '.ltv-channelbar .ltv-paste-open')).toMatch(/display:\s*none/);
     for (const sel of ['.ltv-channelbar .ltv-sheet-open', '.ltv-channelbar .ltv-paste-open']) {
@@ -122,7 +122,7 @@ describe('the selector row (channelBar.css)', () => {
 
 describe('the paste field (pasteLink.css)', () => {
   it('has 44px controls on phones', () => {
-    const small = media(paste, '(max-width: 600px)');
+    const small = media(paste, '(max-width: 768px)');
     expect(rule(small, '.ltv-paste-input')).toMatch(/min-height:\s*44px/);
     expect(rule(small, '.ltv-paste-submit')).toMatch(/min-height:\s*44px/);
   });

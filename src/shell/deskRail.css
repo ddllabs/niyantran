@@ -87,3 +87,14 @@
     height: 44px;
   }
 }
+
+/* DSN-13 (F533): the phone drawer's Close, a row on the desks' grid at its top (DeskRail.jsx renders it while open).
+   The rail above 768 px is a column with its own toggle, so the row is hidden there. */
+.desk-rail-close { display: none; }
+@media (max-width: 768px) {
+  .desk-rail.open .desk-rail-close {
+    display: flex; flex: none; min-height: var(--btn-height); margin-bottom: 4px; color: var(--fg);
+    font: var(--fw-semibold) var(--fs-body) / 1 var(--font-ui);
+  }
+  .desk-rail.open .desk-rail-close .desk-rail-icon { width: var(--btn-height); height: var(--btn-height); }
+}

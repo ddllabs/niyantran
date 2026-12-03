@@ -68,7 +68,7 @@ describe('phone overlay stack', () => {
   });
 
   it('puts the Live TV channel picker sheet above the header and the bottom nav', () => {
-    const phone = media(channelBar, '(max-width: 600px)');
+    const phone = media(channelBar, '(max-width: 768px)');
     const sheet = rule(phone, '.ltv-sheet');
     expect(z(phone, '.ltv-sheet')).toBeGreaterThan(Math.max(header, bottomNav, drawer));
     expect(sheet).toMatch(/padding-top:\s*calc\([^;]*var\(--sat/);

@@ -85,3 +85,14 @@
   .catalogue-modes button, .catalogue-records .cmd-retry, .workspace-record-focus button { min-height:44px; }
   .catalogue-field input, .catalogue-records .cmd input { font-size:16px; min-height:44px; }
 }
+
+/* DSN-26 (F533): on phones and touch screens the search's microphone is a 44 px target (dictation.css draws it at
+   32 px), and its close button reads Close: there is no Esc key to press. Desktop keeps Esc. */
+.catalogue-close-word { display:none; }
+@media (max-width:768px), (pointer:coarse) {
+  .catalogue-footer{font-size:var(--fs-caption)}
+  .catalogue-field .dictation-button { width:var(--btn-height); height:var(--btn-height); flex-basis:var(--btn-height); }
+  .catalogue-modes .catalogue-close { min-width:var(--btn-height); min-height:var(--btn-height); font-size:var(--fs-body); }
+  .catalogue-close-key { display:none; }
+  .catalogue-close-word { display:inline; }
+}

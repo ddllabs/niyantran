@@ -23,13 +23,28 @@ const rule = (source, selector) => {
   return source.slice(at, source.indexOf('}', at));
 };
 
-describe('phone layout (up to 600px)', () => {
-  const phone = media(page, '(max-width: 600px)');
+// The query is now the shell's 768px, which liveTv.css also used for its older tablet block (F527 (1)): the phone
+// rules are every block with that query, joined.
+const mediaAll = (source, query) => {
+  const parts = [];
+  for (let from = 0; ;) {
+    const at = source.indexOf(`@media ${query} {`, from);
+    if (at < 0) break;
+    const block = media(source.slice(at), query);
+    parts.push(block);
+    from = at + block.length;
+  }
+  expect(parts.length, query).toBeGreaterThan(0);
+  return parts.join('\n');
+};
+
+describe('phone layout (up to 768px)', () => {
+  const phone = mediaAll(page, '(max-width: 768px)');
   // F500 T1 moved the pinned-video rules (the sticky stage, the dissolved columns, .ltv-main's padding and scroll
   // padding) out of the F366 phone block into the anchored F500 T1 block at the end of the sheet, where they come with
   // the bounded page height that makes the pin work (liveTvPhonePin.test.js). These two tests read that block now.
   const t1 = page.slice(page.indexOf('/* ===== F500 T1:'), page.indexOf('/* ===== end F500 T1 ===== */'));
-  const pinned = media(t1, '(max-width: 600px)');
+  const pinned = media(t1, '(max-width: 768px)');
   it('keeps the video at the top of the screen while the panel scrolls under it', () => {
     expect(rule(pinned, '.ltv-player-stage')).toMatch(/position:\s*sticky/);
     // F500 T1: no longer `top: 0`: sticky offsets count from inside the scroller's padding, so the stage sticks at
@@ -142,7 +157,7 @@ describe('verdict tiles', () => {
     expect(rule(panelCss, '.fc-tile-label')).toMatch(/overflow-wrap:\s*normal/);
     expect(rule(panelCss, '.fc-tile-label')).not.toMatch(/anywhere|break-all|break-word/);
     expect(rule(panelCss, '.fc-tiles')).toMatch(/minmax\((9\d|1\d\d)px, 1fr\)/);
-    expect(media(panelCss, '(max-width: 600px)')).not.toMatch(/\.fc-tiles/);
+    expect(media(panelCss, '(max-width: 768px)')).not.toMatch(/\.fc-tiles/);
   });
 });
 
@@ -193,8 +208,8 @@ describe('the channel bar keeps the panel\'s foot in the window (B6 review)', ()
   it('shows the "Paste a link" and "Channels" buttons on phones only, with a selector that beats liveTv.css', () => {
     expect(outsideMedia(paste)).toMatch(/\.ltv-paste \.ltv-paste-toggle\s*\{\s*display:\s*none/);
     expect(outsideMedia(bar)).toMatch(/\.ltv-channelbar \.ltv-sheet-open\s*\{\s*display:\s*none/);
-    expect(paste).toMatch(/@media \(max-width: 600px\)[\s\S]*\.ltv-paste \.ltv-paste-toggle\s*\{\s*display:\s*inline-flex/);
-    expect(bar).toMatch(/@media \(max-width: 600px\)[\s\S]*\.ltv-channelbar \.ltv-sheet-open\s*\{\s*display:\s*inline-flex/);
+    expect(paste).toMatch(/@media \(max-width: 768px\)[\s\S]*\.ltv-paste \.ltv-paste-toggle\s*\{\s*display:\s*inline-flex/);
+    expect(bar).toMatch(/@media \(max-width: 768px\)[\s\S]*\.ltv-channelbar \.ltv-sheet-open\s*\{\s*display:\s*inline-flex/);
   });
   it('puts the paste form in the panel (or its own row), wide enough to fill it', () => {
     expect(paste).toMatch(/\.ltv-paste-input\s*\{[^}]*flex:\s*1 1 0/);

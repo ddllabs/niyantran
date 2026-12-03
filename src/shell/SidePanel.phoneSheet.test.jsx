@@ -53,6 +53,47 @@ describe('NAV-2: the record panel on a phone', () => {
   });
 });
 
+describe('F525: the phone sheet', () => {
+  it('(3) has no Expand: it already fills the screen; the docked panel keeps it', () => {
+    fake.phone = true;
+    expect(render({})).not.toMatch(/side-panel-expand/);
+    fake.phone = false;
+    expect(render({})).toMatch(/class="side-panel-expand"/);
+  });
+
+  it('(1) is not a sheet while a page covers the workspace (Live TV, the credits page)', () => {
+    fake.phone = true;
+    expect(sheetShown({ phone: true, hasRail: true, open: true, collapsed: false, active: 'record', covered: true })).toBe(false);
+    expect(aside(render({}, { covered: true }))).not.toMatch(/is-sheet|role=/);
+    expect(aside(render({}, { covered: false }))).toMatch(/is-sheet/);
+  });
+
+  it('(2) tells the shell when it opens and closes, so the workspace class does not need :has()', async () => {
+    vi.resetModules();
+    const { harness } = await import('./hookHarness.js');
+    vi.doMock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
+    globalThis.window = { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} };
+    globalThis.document = { activeElement: null, body: {}, addEventListener() {}, removeEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
+    try {
+      fake.phone = true;
+      harness.reset();
+      const { default: Panel } = await import('./SidePanel.jsx');
+      const reports = [];
+      const props = { panel: panel({}), hasRail: true, feed: { feature: 'Open Fronts' }, selected: { id: 1 }, lang: 'en', onSheetChange: (v) => reports.push(v) };
+      harness.render(Panel, props);
+      expect(reports).toEqual([true]);
+      harness.render(Panel, { ...props, covered: true });
+      expect(reports).toEqual([true, false]);
+      harness.unmount();
+      expect(reports.at(-1)).toBe(false);
+    } finally {
+      vi.doUnmock('react');
+      vi.resetModules();
+      delete globalThis.window; delete globalThis.document;
+    }
+  });
+});
+
 describe('NAV-2: focus and the page behind the sheet', () => {
   // A minimal element: children, parent, inert, focus.
   const el = (name, parent = null) => {
@@ -160,6 +201,10 @@ describe('NAV-2: the sheet in the phone stylesheet', () => {
     expect(decls(sheet, 'padding-bottom').join()).toMatch(/--sab/);
     // The workspace is its own stacking context (index.css, z-index: 0); while the sheet is open it gives that up.
     expect(decls(phoneRule('.workspace:has(> .side-panel.is-sheet)'), 'z-index')).toEqual(['auto']);
+  });
+
+  it('F525 (2): the workspace class the shell sets does what the :has() rule does, without :has()', () => {
+    expect(decls(phoneRule('.workspace.has-record-sheet'), 'z-index')).toEqual(['auto']);
   });
 
   it('its Close is a 44 by 44 px target', () => {

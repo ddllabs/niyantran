@@ -124,6 +124,56 @@ describe('F526: on a phone, leaving the chat for another page closes it', () => 
   });
 });
 
+describe('F529: a change from one covering page to another closes the chat too', () => {
+  /** Files (bottom nav) > Ask AI: the chat opens over the file manager, which stays at #/files. */
+  function askAiOverFiles(options) {
+    install('#/', options);
+    let tree = bottomFiles(shell());
+    expect(b.location.hash).toBe('#/files');
+    find(tree, MobileBottomNav).onOpenAi();
+    tree = shell();
+    expect(panel.aiOpen).toBe(true);
+    expect(chatShown(tree)).toBe(true);
+    return tree;
+  }
+
+  it('Files > Ask AI > drawer Live TV > Files: the chat is closed and the bottom nav is back', () => {
+    let tree = drawerLiveTv(askAiOverFiles());
+    expect(panel.aiOpen).toBe(false);
+    tree = bottomFiles(tree);
+    expect(b.location.hash).toBe('#/files');
+    expect(panel.aiOpen).toBe(false);
+    expect(chatShown(tree)).toBe(false);
+    expect(find(tree, MobileBottomNav).aiOpen).toBe(false);
+    expect(find(tree, MobileBottomNav).filesOpen).toBe(true);
+  });
+
+  it('Files > Ask AI > the credits page > Files: likewise', () => {
+    let tree = askAiOverFiles();
+    b.dispatchEvent({ type: OPEN_BILLING_EVENT, detail: {} });
+    tree = shell();
+    expect(b.location.hash).toMatch(/^#\/account\/billing/);
+    expect(panel.aiOpen).toBe(false);
+    tree = bottomFiles(tree);
+    expect(chatShown(tree)).toBe(false);
+  });
+
+  it('Ask AI from a covering page still opens the chat (Files, and Files again after Live TV)', () => {
+    let tree = bottomFiles(drawerLiveTv(askAiOverFiles()));
+    find(tree, MobileBottomNav).onOpenAi();
+    tree = shell();
+    expect(panel.aiOpen).toBe(true);
+    expect(chatShown(tree)).toBe(true);
+  });
+
+  it('on a desktop the side panel stays open across the same pages', () => {
+    const tree = drawerLiveTv(askAiOverFiles({ phone: false }));
+    bottomFiles(tree);
+    expect(panel.aiOpen).toBe(true);
+    expect(panel.act).not.toHaveBeenCalledWith({ type: 'dismiss-ai' });
+  });
+});
+
 describe('F526: on a desktop the chat is a side panel and stays open across pages', () => {
   it('Home > Ask AI > Live TV > Files keeps the panel open', () => {
     const tree = drawerLiveTv(openChatOnHome({ phone: false }));

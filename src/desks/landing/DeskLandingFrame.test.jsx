@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import DeskLandingFrame, { ModuleDetail, DataBreakdown, groupsWithSources } from './DeskLandingFrame.jsx';
 import { deskHash, parseDeskHash } from '../../lib/deskRoute.js';
-import { NATIONAL_PRESENTATION } from './deskPresentation.js';
+import { NATIONAL_PRESENTATION, isPlannedDeskModule } from './deskPresentation.js';
 import { DESK_CATALOGUE } from './deskCatalogue.js';
 import { GLOBAL_PRESENTATION } from './globalPresentation.js';
 import { LAW_PRESENTATION } from './lawPresentation.js';
@@ -84,6 +84,7 @@ describe('sector flip discovery', () => {
   const presentations = [NATIONAL_PRESENTATION, GLOBAL_PRESENTATION, LAW_PRESENTATION, ECONOMICS_PRESENTATION, CARBON_PRESENTATION, SPORTS_PRESENTATION, ENTERTAINMENT_PRESENTATION, STATE_PRESENTATION];
   it('puts every module inside its sector reverse and starts every reverse inert', () => {
     let links = 0;
+    let plannedSeen = 0;
     for (const presentation of presentations) {
       const html = renderToStaticMarkup(<DeskLandingFrame presentation={presentation} onFeature={() => {}} />);
       expect(html).not.toContain('class="explorer');
@@ -91,13 +92,19 @@ describe('sector flip discovery', () => {
       expect((html.match(/class="sector-back"/g) || []).length).toBe(presentation.groups.length);
       expect((html.match(/class="sector-card sector-front"[^>]*aria-expanded="false"/g) || []).length).toBe(presentation.groups.length);
       expect((html.match(/inert=""/g) || []).length).toBe(presentation.groups.length);
+      // LNK-9 (F535): a planned module is marked and is not a link; the other 114 are links.
+      const planned = new Set(presentation.groups.flatMap(group => group.modules).filter(isPlannedDeskModule).map(module => module.feature));
       for (const module of DESK_CATALOGUE.filter(item => item.tab === presentation.id)) {
-        expect(html).toContain(`href="/${deskHash(module.tab, module.feature).replaceAll("'", "&#x27;")}"`);
-        links++;
+        const href = `href="/${deskHash(module.tab, module.feature).replaceAll("'", "&#x27;")}"`;
+        if (planned.has(module.feature)) expect(html).not.toContain(href);
+        else { expect(html).toContain(href); links++; }
       }
+      expect((html.match(/class="module-item module-planned"/g) || []).length).toBe(planned.size);
+      plannedSeen += planned.size;
       expect(html).toContain('Choose a module to open in Terminal');
       expect(html).toContain('Back to sector');
     }
-    expect(links).toBe(120);
+    expect(links).toBe(114);
+    expect(plannedSeen).toBe(6);
   });
 });

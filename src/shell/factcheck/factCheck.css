@@ -58,7 +58,7 @@
 .fc-panel > .fc-linkslot:not(.fc-linkslot--live) { order: -1; }
 
 /* F417: while a session runs the head is ONE row (tabs, time left, Stop, the link button) and a 3px progress line
-   under it. The row does not wrap above 600px: the tabs take what is left and scroll sideways before anything
+   under it. The row does not wrap above 768px: the tabs take what is left and scroll sideways before anything
    else moves. On phones it wraps (the phone block at the end).
    The 36px floor applies on fine pointers above 1080px; at 1080px and below or on touch the page's rule
    (liveTv.css, 40px) is the only one, so nothing here may beat it there. */
@@ -603,7 +603,7 @@
 
 /* F366 slice C: on a phone the panel is full width and natural height; its tabs scroll sideways if they must
    (.fc-tabs). Long Hindi/Devanagari text wraps. */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .fc-panel { padding: 12px; border-radius: 12px; }
   /* F417: on phones the top row wraps: the tabs take the first line (measured at 375px: in one row the Summary
      tab was 67px off to the side), the dot, clock, Stop and link button the second, at its right. */
@@ -660,7 +660,7 @@
    and becomes a modal sheet from under the pinned video (--ltv-top: the top bar, --ltv-stage-h: the pinned stage's
    height, both set by the page; the fallbacks are the bar's height and a 16:9 video) down to the bottom bar
    (--ltv-bottom). It is its own scroller, so the sticky Start and Cancel row stays at its foot. */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   /* Two classes: T4's phone `.fc-panel { gap: 12px }` comes later in this file and must not win here. */
   .fc-panel.fc-panel--idle { gap: 8px; }
   .fc-panel--idle .fc-headtext { display: flex; align-items: center; gap: 8px; }
@@ -714,7 +714,7 @@
   /* F495's hidden microphone check: its raw text is no smaller than 11px on a phone. */
   .fc-mic-check-text pre { font-size: 11px; }
 }
-@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
   .fc-choose--sheet { animation: fc-sheet-in 180ms ease-out; }
 }
 @keyframes fc-sheet-in {
@@ -724,12 +724,12 @@
 /* ===== end F500 T3 ===== */
 
 /* ===== F500 T4: phone running panel (status row, tabs, tally tiles, now hearing, claim cards). Task T4 edits only between these two comments. ===== */
-/* Phones only (up to 600px); from 601px nothing here applies. One scale: body 14px (claim text 16px), secondary 12-13px,
+/* Phones only (up to 768px); from 769px nothing here applies. One scale: body 14px (claim text 16px), secondary 12-13px,
    nothing under 11px, every control a 44px tap area (the visible part may be smaller). Colours are the app's tokens, so
    light and dark both follow them. On a phone the markup is already in visual order (T3): the dot, time, Stop and
    the link button (or the ended tag) come first in .fc-toprow, then the tabs, and the microphone label follows the
    row inside .fc-head. Nothing here reorders with CSS `order`. */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .fc-panel { font-size: 14px; gap: 12px; }
 
   /* Every button of the panel is at least a 44px tap area. */
@@ -829,3 +829,11 @@
   .fc-panel .fc-head .fc-toprow .fc-tab { padding: 0 6px; font-size: 13px; }
 }
 /* ===== end F500 T4 ===== */
+
+/* ===== F536: running text on phones takes the body size (DSN-16). Phone only, outside the F500 T4 block so that block's own
+   size test is unchanged. The status line, notices, the microphone label and the saved-session rows (13px before). ===== */
+@media (max-width: 768px) {
+  .fc-panel p.fc-status, .fc-panel .fc-mic-label, .fc-panel .fc-notice, .fc-panel .fc-error, .fc-panel .fc-warning, .fc-panel p.fc-live-note,
+  .pst, .pst-subhead { font-size: var(--fs-body); }
+}
+/* ===== end F536 ===== */

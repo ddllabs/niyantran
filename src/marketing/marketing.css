@@ -38,7 +38,7 @@ html.mkt-doc #root {
   --mkt-canvas: #f8f5f0;
   --mkt-surface: #ffffff;
   --mkt-sand: #ead0af;
-  --mkt-blue: #012ea1;
+  --mkt-blue: var(--brand-blue); /* F537: one brand blue, was #012ea1 */
   --mkt-purple: #4f1d90;
   --mkt-red: #c81322;
   --mkt-success: #176b55;
@@ -74,7 +74,7 @@ html.mkt-doc #root {
    72px. Brand with "BY NTER.PRO"; links Home · Data coverage · Pricing, the current one blue with a
    red dash; Sign in beside a "Get started ↗" button. */
 .mkt {
-  --nd-blue: #293fa5;
+  --nd-blue: var(--brand-blue); /* F537: was #293fa5 */
   --nd-purple: #572c91;
   --nd-red: #c2353d;
   --nd-sand: #e5d3bb;
@@ -134,7 +134,7 @@ html.mkt-doc #root {
   font-size: 7px;
   font-weight: 400;
   letter-spacing: 2.3px;
-  color: #837689;
+  color: var(--mkt-muted); /* was #837689, 4.27:1 on white (close-out re-audit) */
 }
 .mkt-nav-links {
   display: flex;
@@ -194,7 +194,7 @@ html.mkt-doc #root {
   gap: 18px;
   border-radius: 8px;
   background: var(--nd-blue);
-  box-shadow: 0 5px 15px #293fa51a;
+  box-shadow: 0 5px 15px color-mix(in srgb, var(--brand-blue) 10%, transparent);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
@@ -508,7 +508,7 @@ html.mkt-doc #root {
   padding: 28px;
   text-align: center;
   background:
-    radial-gradient(circle at 30% 20%, rgba(1, 46, 161, 0.35), transparent 45%),
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--brand-blue) 35%, transparent), transparent 45%),
     #101826;
   color: #e8eefc;
 }
@@ -613,7 +613,7 @@ html.mkt-doc #root {
   font-weight: 750;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #9a9388;
+  color: #6b665d;
   line-height: 1.45;
 }
 .mkt-proof-aside ul {
@@ -665,7 +665,7 @@ html.mkt-doc #root {
   position: absolute;
   inset: 8%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(1, 46, 161, 0.18) 0%, rgba(1, 46, 161, 0.06) 42%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-blue) 18%, transparent) 0%, color-mix(in srgb, var(--brand-blue) 6%, transparent) 42%, transparent 70%);
   animation: mktHalo 4.2s ease-in-out infinite;
 }
 .mkt-ring {
@@ -768,9 +768,9 @@ html.mkt-doc #root {
   50% { opacity: 0.45; }
 }
 @keyframes mktCtaGlow {
-  0% { box-shadow: 0 0 0 0 rgba(1, 46, 161, 0.45); }
-  70% { box-shadow: 0 0 0 12px rgba(1, 46, 161, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(1, 46, 161, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-blue) 45%, transparent); }
+  70% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--brand-blue) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-blue) 0%, transparent); }
 }
 @keyframes mktIn {
   from { opacity: 0; transform: translateY(18px); }
@@ -894,19 +894,19 @@ html.mkt-doc #root {
 .mkt-intro-orbit {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(1, 46, 161, 0.12);
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 12%, transparent);
   border-radius: 50%;
 }
 .mkt-intro-orbit.o1 { inset: 6% 10%; }
-.mkt-intro-orbit.o2 { inset: -4% 0%; border-color: rgba(1, 46, 161, 0.08); }
-.mkt-intro-orbit.o3 { inset: 18% 18%; border-color: rgba(1, 46, 161, 0.1); }
+.mkt-intro-orbit.o2 { inset: -4% 0%; border-color: color-mix(in srgb, var(--brand-blue) 8%, transparent); }
+.mkt-intro-orbit.o3 { inset: 18% 18%; border-color: color-mix(in srgb, var(--brand-blue) 10%, transparent); }
 .mkt-intro-node {
   position: absolute;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--mkt-blue);
-  box-shadow: 0 0 0 4px rgba(1, 46, 161, 0.12);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-blue) 12%, transparent);
 }
 .mkt-intro-node.n1 { top: 18%; right: 22%; }
 .mkt-intro-node.n2 { bottom: 28%; left: 16%; }
@@ -1168,7 +1168,7 @@ html.mkt-doc #root {
   padding: 28px;
   text-align: center;
   background:
-    radial-gradient(circle at 30% 20%, rgba(1, 46, 161, 0.35), transparent 45%),
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--brand-blue) 35%, transparent), transparent 45%),
     radial-gradient(circle at 80% 70%, rgba(200, 19, 34, 0.2), transparent 40%),
     #101826;
   color: #e8eefc;
@@ -1288,7 +1288,7 @@ html.mkt-doc #root {
   opacity: 0.85;
 }
 .mkt-prev-nav button.on {
-  background: #012ea1;
+  background: var(--brand-blue);
   color: #fff;
 }
 .mkt-prev-all {
@@ -1614,7 +1614,7 @@ html.mkt-doc #root {
 }
 .mkt-caps-head h2 em {
   font-style: normal;
-  background: linear-gradient(90deg, #4f1d90 0%, #6b93ff 42%, #012ea1 100%);
+  background: linear-gradient(90deg, #4f1d90 0%, #6b93ff 42%, var(--brand-blue) 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -1641,7 +1641,7 @@ html.mkt-doc #root {
 .mkt-card {
   --px: 50%;
   --py: 0%;
-  --glow: #012ea1;
+  --glow: var(--brand-blue);
   position: relative;
   isolation: isolate;
   background: #fff;
@@ -1819,7 +1819,7 @@ html.mkt-doc #root {
 .mkt-persona-card.on,
 .mkt-persona-card:hover {
   border-color: var(--mkt-blue);
-  box-shadow: 0 10px 28px rgba(1, 46, 161, 0.1);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--brand-blue) 10%, transparent);
 }
 .mkt-persona-card.tone-red { --persona-accent: var(--mkt-red); }
 .mkt-persona-card.tone-sand { --persona-accent: #a16207; }
@@ -2031,7 +2031,7 @@ html.mkt-doc #root {
   padding: 22px 20px;
   border-radius: 18px;
   background:
-    radial-gradient(120% 80% at 12% 20%, rgba(1, 46, 161, 0.06), transparent 55%),
+    radial-gradient(120% 80% at 12% 20%, color-mix(in srgb, var(--brand-blue) 6%, transparent), transparent 55%),
     linear-gradient(165deg, #fff 0%, #f4f1eb 100%);
   border: 1px solid #e2dcd2;
   box-shadow: 0 18px 40px rgba(19, 19, 19, 0.06);
@@ -2093,7 +2093,7 @@ html.mkt-doc #root {
   top: 38%;
   height: 26%;
   z-index: 1;
-  color: rgba(1, 46, 161, 0.28);
+  color: color-mix(in srgb, var(--brand-blue) 28%, transparent);
   pointer-events: none;
   opacity: 0;
   animation: mktBillTrail var(--bill-cycle) ease-in-out infinite;
@@ -2401,7 +2401,7 @@ html.mkt-doc #root {
   place-items: center;
   color: #7ea3ff;
   flex-shrink: 0;
-  box-shadow: 0 0 12px rgba(1, 46, 161, 0.35);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand-blue) 35%, transparent);
 }
 .mkt-ribbon-item .n {
   font-size: 22px;
@@ -2560,8 +2560,8 @@ html.mkt-doc #root {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(1, 46, 161, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(1, 46, 161, 0.045) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--brand-blue) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--brand-blue) 4%, transparent) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse 70% 50% at 78% 12%, #000 20%, transparent 72%);
 }
@@ -2585,7 +2585,7 @@ html.mkt-doc #root {
   right: 0;
   width: 340px;
   height: 220px;
-  background: #012ea1;
+  background: var(--brand-blue);
   clip-path: polygon(38% 0, 100% 0, 100% 100%);
   animation: mktPrShard 6s ease-in-out infinite;
 }
@@ -2637,7 +2637,7 @@ html.mkt-doc #root {
   position: absolute;
   inset: 10%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(1, 46, 161, 0.18) 0%, rgba(79, 29, 144, 0.1) 38%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-blue) 18%, transparent) 0%, rgba(79, 29, 144, 0.1) 38%, transparent 70%);
   animation: mktHalo 4.2s ease-in-out infinite;
 }
 .mkt-pr-ring {
@@ -2648,8 +2648,8 @@ html.mkt-doc #root {
 }
 .mkt-pr-ring.r1 {
   inset: 2%;
-  border: 1.5px solid rgba(1, 46, 161, 0.42);
-  box-shadow: 0 0 18px rgba(1, 46, 161, 0.22), inset 0 0 10px rgba(1, 46, 161, 0.08);
+  border: 1.5px solid color-mix(in srgb, var(--brand-blue) 42%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--brand-blue) 22%, transparent), inset 0 0 10px color-mix(in srgb, var(--brand-blue) 8%, transparent);
   transform: rotateX(68deg) rotateZ(12deg);
   animation: mktSpin 18s linear infinite;
 }
@@ -2677,11 +2677,11 @@ html.mkt-doc #root {
   animation: mktSpark 3.6s ease-in-out infinite;
   z-index: 2;
 }
-.mkt-pr-spark.s1 { color: #012ea1; left: 10%; top: 30%; animation-delay: 0s; }
+.mkt-pr-spark.s1 { color: var(--brand-blue); left: 10%; top: 30%; animation-delay: 0s; }
 .mkt-pr-spark.s2 { color: #c81322; right: 14%; top: 20%; animation-delay: 0.6s; }
 .mkt-pr-spark.s3 { color: #ead0af; left: 20%; bottom: 22%; animation-delay: 1.2s; }
 .mkt-pr-spark.s4 { color: #4f1d90; right: 10%; bottom: 28%; animation-delay: 1.8s; }
-.mkt-pr-spark.s5 { color: #012ea1; left: 48%; top: 8%; animation-delay: 0.9s; }
+.mkt-pr-spark.s5 { color: var(--brand-blue); left: 48%; top: 8%; animation-delay: 0.9s; }
 .mkt-pr-orbits {
   position: absolute;
   inset: -4%;
@@ -2755,7 +2755,7 @@ html.mkt-doc #root {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.22em;
-  color: #5b86e5;
+  color: #3a5fc0;
 }
 .mkt-pr-kicker .live {
   color: var(--mkt-blue);
@@ -2778,7 +2778,7 @@ html.mkt-doc #root {
 }
 .mkt-pr-hero h1 em {
   font-style: normal;
-  background: linear-gradient(90deg, #4f1d90 0%, #6b93ff 42%, #012ea1 100%);
+  background: linear-gradient(90deg, #4f1d90 0%, #6b93ff 42%, var(--brand-blue) 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -2912,7 +2912,7 @@ html.mkt-doc #root {
     linear-gradient(currentColor, currentColor) bottom right / 14px 1.5px no-repeat,
     linear-gradient(currentColor, currentColor) bottom right / 1.5px 14px no-repeat;
   opacity: 0.35;
-  color: #012ea1;
+  color: var(--brand-blue);
   z-index: 2;
 }
 .mkt-pr-facts{position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 14px;list-style:none;margin:0 auto 30px;padding:0}
@@ -2929,7 +2929,7 @@ html.mkt-doc #root {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(180px circle at var(--px) var(--py), rgba(1, 46, 161, 0.16), transparent 58%);
+  background: radial-gradient(180px circle at var(--px) var(--py), color-mix(in srgb, var(--brand-blue) 16%, transparent), transparent 58%);
   opacity: 0;
   transition: opacity 0.25s;
   z-index: 0;
@@ -2948,7 +2948,7 @@ html.mkt-doc #root {
 .mkt-pr-card.explorer:hover,
 .mkt-pr-card.explorer.on {
   border-color: #8ea0de;
-  box-shadow: 0 18px 40px rgba(1, 46, 161, 0.16);
+  box-shadow: 0 18px 40px color-mix(in srgb, var(--brand-blue) 16%, transparent);
 }
 .mkt-pr-card.pro:hover,
 .mkt-pr-card.pro.on {
@@ -2958,7 +2958,7 @@ html.mkt-doc #root {
 .mkt-pr-card.enterprise:hover,
 .mkt-pr-card.enterprise.on {
   border-color: #5b86e5;
-  box-shadow: 0 18px 44px rgba(1, 46, 161, 0.22);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--brand-blue) 22%, transparent);
 }
 .mkt-pr-card.gov:hover,
 .mkt-pr-card.gov.on {
@@ -2975,7 +2975,7 @@ html.mkt-doc #root {
 }
 .mkt-pr-card.enterprise {
   border: 1.5px solid #8ea0de;
-  box-shadow: 0 12px 36px rgba(1, 46, 161, 0.1);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--brand-blue) 10%, transparent);
   padding-top: 36px;
 }
 .mkt-pr-pop {
@@ -2983,7 +2983,7 @@ html.mkt-doc #root {
   top: 0;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: #012ea1;
+  background: var(--brand-blue);
   color: #fff;
   font-size: 10px;
   font-weight: 700;
@@ -3216,7 +3216,7 @@ html.mkt-doc #root {
 }
 .mkt-pr-table-wrap.hi-explorer td:nth-child(2),
 .mkt-pr-table-wrap.hi-explorer th.ex {
-  background: rgba(1, 46, 161, 0.08);
+  background: color-mix(in srgb, var(--brand-blue) 8%, transparent);
 }
 .mkt-pr-table-wrap.hi-pro td:nth-child(3),
 .mkt-pr-table-wrap.hi-pro th.pro {
@@ -3224,7 +3224,7 @@ html.mkt-doc #root {
 }
 .mkt-pr-table-wrap.hi-enterprise td:nth-child(4),
 .mkt-pr-table-wrap.hi-enterprise th.ent {
-  background: rgba(1, 46, 161, 0.1);
+  background: color-mix(in srgb, var(--brand-blue) 10%, transparent);
 }
 .mkt-pr-table-wrap.hi-gov td:nth-child(5),
 .mkt-pr-table-wrap.hi-gov th.gov {
@@ -3252,7 +3252,7 @@ html.mkt-doc #root {
   margin: 0 auto;
 }
 .mkt-pr-dash {
-  color: #b9b3aa;
+  color: #756f66;
 }
 .mkt-pr-help {
   margin-top: 36px;
@@ -3399,7 +3399,7 @@ html.mkt-doc #root {
   overflow: hidden;
   box-sizing: border-box;
   background:
-    radial-gradient(ellipse 50% 42% at var(--mx) var(--my), rgba(1, 46, 161, 0.16), transparent 58%),
+    radial-gradient(ellipse 50% 42% at var(--mx) var(--my), color-mix(in srgb, var(--brand-blue) 16%, transparent), transparent 58%),
     radial-gradient(ellipse 40% 36% at 8% 92%, rgba(79, 29, 144, 0.12), transparent 62%),
     linear-gradient(180deg, #f4efe8 0%, #faf7f2 46%, #efe8de 100%);
 }
@@ -3463,8 +3463,8 @@ html.mkt-doc #root {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(1, 46, 161, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(1, 46, 161, 0.07) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--brand-blue) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--brand-blue) 7%, transparent) 1px, transparent 1px);
   background-size: 42px 42px;
   mask-image: radial-gradient(ellipse 80% 70% at 70% 30%, #000 10%, transparent 78%);
   transform: translate3d(var(--px), var(--py), 0);
@@ -3477,7 +3477,7 @@ html.mkt-doc #root {
   left: var(--mx);
   top: var(--my);
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle, rgba(1, 46, 161, 0.22), rgba(79, 29, 144, 0.08) 42%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-blue) 22%, transparent), rgba(79, 29, 144, 0.08) 42%, transparent 70%);
   filter: blur(8px);
   transition: left 0.18s ease-out, top 0.18s ease-out;
 }
@@ -3487,7 +3487,7 @@ html.mkt-doc #root {
   right: 0;
   top: -90px;
   height: 90px;
-  background: linear-gradient(180deg, transparent, rgba(1, 46, 161, 0.16), transparent);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--brand-blue) 16%, transparent), transparent);
   animation: mktLoginSweep 6.5s linear infinite;
 }
 @keyframes mktLoginSweep {
@@ -3502,8 +3502,8 @@ html.mkt-doc #root {
   width: min(380px, 42vw);
   height: min(380px, 42vw);
   border-radius: 50%;
-  border: 1px solid rgba(1, 46, 161, 0.16);
-  box-shadow: inset 0 0 40px rgba(1, 46, 161, 0.08);
+  border: 1px solid color-mix(in srgb, var(--brand-blue) 16%, transparent);
+  box-shadow: inset 0 0 40px color-mix(in srgb, var(--brand-blue) 8%, transparent);
   transform: translate3d(calc(var(--px) * -0.6), calc(var(--py) * -0.4), 0);
 }
 .mkt-login-art .radar::before,
@@ -3512,14 +3512,14 @@ html.mkt-doc #root {
   position: absolute;
   inset: 18%;
   border-radius: 50%;
-  border: 1px dashed rgba(1, 46, 161, 0.18);
+  border: 1px dashed color-mix(in srgb, var(--brand-blue) 18%, transparent);
 }
 .mkt-login-art .radar::after { inset: 36%; }
 .mkt-login-art .radar i {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 78%, rgba(1, 46, 161, 0.28) 88%, transparent 100%);
+  background: conic-gradient(from 0deg, transparent 0 78%, color-mix(in srgb, var(--brand-blue) 28%, transparent) 88%, transparent 100%);
   animation: mktLoginSpin 9s linear infinite;
 }
 .mkt-login-art .ring {
@@ -3555,8 +3555,8 @@ html.mkt-doc #root {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #012ea1;
-  box-shadow: 0 0 0 6px rgba(1, 46, 161, 0.16), 0 0 18px #012ea1;
+  background: var(--brand-blue);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand-blue) 16%, transparent), 0 0 18px var(--brand-blue);
   animation: mktLoginOrbit 14s linear infinite;
   right: calc(9% + min(150px, 17vw));
   top: calc(22% + min(150px, 17vw));
@@ -3583,7 +3583,7 @@ html.mkt-doc #root {
 }
 .mkt-login-art .sh.navy {
   top: 0; right: 0; width: 460px; height: 240px;
-  background: #012ea1;
+  background: var(--brand-blue);
   clip-path: polygon(34% 0, 100% 0, 100% 100%);
   animation: mktLoginPulse 7s ease-in-out infinite;
 }
@@ -3629,7 +3629,7 @@ html.mkt-doc #root {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.22em;
-  color: rgba(1, 46, 161, 0.45);
+  color: color-mix(in srgb, var(--brand-blue) 45%, transparent);
   white-space: nowrap;
 }
 @keyframes mktLoginTicker {
@@ -3652,7 +3652,7 @@ html.mkt-doc #root {
   border: 1px solid rgba(228, 221, 212, 0.9);
   border-radius: 16px;
   padding: 32px 30px 28px;
-  box-shadow: 0 24px 60px rgba(19, 19, 19, 0.14), 0 0 0 1px rgba(1, 46, 161, 0.04);
+  box-shadow: 0 24px 60px rgba(19, 19, 19, 0.14), 0 0 0 1px color-mix(in srgb, var(--brand-blue) 4%, transparent);
   backdrop-filter: blur(16px);
   animation: mktLoginIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -3741,7 +3741,7 @@ html.mkt-doc #root {
 }
 .mkt-field input:focus {
   border-color: var(--mkt-blue);
-  box-shadow: 0 0 0 3px rgba(1, 46, 161, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-blue) 12%, transparent);
 }
 .mkt-types {
   display: flex;
@@ -3842,6 +3842,16 @@ html.mkt-doc #root {
   position: relative;
   width: 100%;
   height: 46px;
+  /* F534 (DSN-9): it is a <button>; without this reset the native grey bevel shows around the facade. */
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  -webkit-appearance: none;
   border-radius: 10px;
   overflow: hidden;
   opacity: 0.55;
@@ -3871,7 +3881,7 @@ html.mkt-doc #root {
     0 1px 0 rgba(20, 16, 12, 0.04),
     0 6px 18px rgba(20, 16, 12, 0.04);
   color: #1f1a14;
-  font: 700 14px/1.2 inherit;
+  font: 700 14px/1.2 var(--font-ui);
   letter-spacing: 0.01em;
   pointer-events: none;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
@@ -4017,7 +4027,7 @@ html.mkt-doc #root {
 }
 .mkt-signup-plan.on {
   border-color: var(--mkt-blue);
-  box-shadow: 0 0 0 2px rgba(1, 46, 161, 0.12);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-blue) 12%, transparent);
   background: #f4f7fd;
 }
 .mkt-signup-plan.is-locked {
@@ -4328,7 +4338,7 @@ html.mkt-doc #root {
   }
   .mkt-walk-video-tags {
     max-width: 48%;
-    font-size: 8px;
+    font-size: var(--fs-caption);
   }
   .mkt-walk-video-tip {
     top: auto;
@@ -4410,7 +4420,7 @@ html.mkt-doc #root {
   z-index: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 48% 36% at 92% 4%, rgba(1, 46, 161, 0.14), transparent 62%),
+    radial-gradient(ellipse 48% 36% at 92% 4%, color-mix(in srgb, var(--brand-blue) 14%, transparent), transparent 62%),
     radial-gradient(ellipse 36% 32% at 6% 88%, rgba(79, 29, 144, 0.1), transparent 60%),
     radial-gradient(ellipse 28% 24% at 88% 92%, rgba(200, 19, 34, 0.08), transparent 58%);
 }
@@ -4418,8 +4428,8 @@ html.mkt-doc #root {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(1, 46, 161, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(1, 46, 161, 0.05) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--brand-blue) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--brand-blue) 5%, transparent) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: linear-gradient(180deg, #000 0%, transparent 78%);
 }
@@ -4429,7 +4439,7 @@ html.mkt-doc #root {
   right: 0;
   top: -80px;
   height: 90px;
-  background: linear-gradient(180deg, transparent, rgba(1, 46, 161, 0.12), transparent);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--brand-blue) 12%, transparent), transparent);
   animation: ppSweep 7s linear infinite;
 }
 @keyframes ppSweep {
@@ -4445,7 +4455,7 @@ html.mkt-doc #root {
   right: 0;
   width: 380px;
   height: 210px;
-  background: #012ea1;
+  background: var(--brand-blue);
   clip-path: polygon(36% 0, 100% 0, 100% 100%);
 }
 .pp-sh.sand {
@@ -4479,7 +4489,7 @@ html.mkt-doc #root {
   top: 86px;
   width: 220px;
   height: 220px;
-  border: 1.5px solid rgba(1, 46, 161, 0.22);
+  border: 1.5px solid color-mix(in srgb, var(--brand-blue) 22%, transparent);
   border-radius: 50%;
   animation: ppSpin 36s linear infinite;
 }
@@ -4649,7 +4659,7 @@ html.mkt-doc #root {
   font-size: 13px;
   font-weight: 700;
   color: #fff;
-  background: #012ea1;
+  background: var(--brand-blue);
 }
 .pp-num.n1 { background: #4f1d90; }
 .pp-num.n2 { background: #c81322; }
@@ -5023,3 +5033,276 @@ html.mkt-doc #root {
  .mkt-signup-context{max-width:none}
  .mkt-signup-illustration{max-width:none;width:100%}
 }
+
+/* ==== F534: begin ==== */
+/* Marketing, sign-in and legal phone rules (docs/plans/2026-12-02-mobile-closeout.md). Tokens: --fs-caption 11 px
+   floor, --btn-height 44 px hit area, --chip-height 36 px (44 px hit through ::after), --gutter-phone. */
+
+/* DSN-18: the walkthrough card stacks its play button, title and chips in one column, so nothing covers the title. */
+@media (max-width: 480px) {
+  .mkt-walk-video { min-height: 0; }
+  .mkt-walk-video-face {
+    position: relative;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 24px var(--gutter-phone);
+  }
+  .mkt-walk-video-brand { margin: 0; }
+  .mkt-walk-video-title { max-width: none; font-size: var(--fs-display); }
+  .mkt-walk-video-play,
+  .mkt-walk-video-face:hover .mkt-walk-video-play {
+    position: relative;
+    left: auto;
+    top: auto;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    transform: none;
+  }
+  .mkt-walk-video-meta,
+  .mkt-walk-video-tags,
+  .mkt-walk-video-tip {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    max-width: none;
+    text-align: left;
+    animation: none;
+  }
+}
+
+/* DSN-10: the persona cards are one column on a phone and two up to 768 px; "Start as ..." has the full width. */
+@media (max-width: 768px) {
+  .mkt-persona-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mkt-persona-card > button { min-height: var(--btn-height); font-size: var(--fs-meta); }
+}
+@media (max-width: 480px) {
+  .mkt-persona-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* DSN-1: from the sign-up page's compact layout down, the globe is a still Earth in its small box: no orbit labels
+   (they crossed each other and the heading) and no pause button (DataGlobe starts it paused). */
+@media (max-width: 850px) {
+  .mkt-signup-illustration .data-orbit-labels,
+  .mkt-signup-illustration .data-globe-pause { display: none; }
+  .mkt-signup-illustration.mkt-globe-slot > .nter-globe-scene { width: 100%; }
+}
+
+/* DSN-21 and DSN-20: nothing under 11 px on a phone, 44 px hit areas. */
+@media (max-width: 768px) {
+  .mkt-brand { min-height: var(--btn-height); }
+  .mkt-brand small { font-size: var(--fs-caption); letter-spacing: 0.14em; }
+  .mkt-walk-video-meta strong,
+  .mkt-walk-video-tags,
+  .mkt-proof-aside > p,
+  .mkt-personas-aside-kicker,
+  .mkt-persona-card li,
+  .mkt-preview-lead p,
+  .mkt-prev-table h3 span,
+  .mkt-prev-cols,
+  .mkt-prev-tabs,
+  .mkt-prev-tabs button,
+  .mkt-prev-tab-static,
+  .mkt-kpi small,
+  .mkt-bar-lab,
+  .mkt-bill-card .tag,
+  .mkt-bill-card .grip,
+  .mkt-trivia-inner span,
+  .mkt-pr-pop,
+  .mkt-login-card .live,
+  .mkt-intro-card-kicker,
+  .mkt-intro-trust-label,
+  .mkt-video-copy p,
+  .mkt-ai-kicker,
+  .pp-toc p,
+  .pp-toc button em,
+  .pp-contact span,
+  .pp-card-k,
+  .nd-persona-overline,
+  .nd-coverage-heading,
+  .nd-coverage-grid span,
+  .nd-persona-hint { font-size: var(--fs-caption); }
+
+  .nd-btn { min-height: var(--btn-height); }
+  .mkt-pr-btn,
+  .mkt-slide-cta { min-height: var(--btn-height); }
+  .mkt-footer li { margin: 0; }
+  .mkt-footer li button,
+  .mkt-footer li a,
+  .mkt-copy-row a,
+  .mkt-copy-row button,
+  .mkt-prev-more,
+  .mkt-persona-all,
+  .nter-rail-external,
+  .nter-retry-btn,
+  .mkt-auth-switch button,
+  .pp-contact a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--btn-height);
+  }
+  .mkt-footer li button,
+  .mkt-footer li a { font-size: var(--fs-body); }
+  .mkt-auth-switch button { min-width: var(--btn-height); justify-content: center; }
+  .mkt-legal-links { flex-wrap: wrap; gap: 0 16px; }
+  .mkt-prev-row { min-height: var(--btn-height); }
+  .mkt-prev-search input { min-height: var(--btn-height); }
+  .mkt-soc a { width: var(--btn-height); height: var(--btn-height); }
+  /* Links inside sentences keep their own text box: WCAG 2.5.8 excepts inline links from the 44 px target size, and an
+     enlarged area covered the neighbouring link when one wrapped (close-out review). */
+  /* The globe's pause control keeps its 32 px look; the touch area is 44 px. */
+  .data-globe-pause::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+}
+
+/* The auto-advancing carousel: chips 36 px (44 px touch), arrows 44 px, dots with a 44 px touch area on a row of
+   their own, and a visible pause control wherever there is no hover (F516 carousel part). */
+.mkt-carousel-pause { display: none; }
+@media (hover: none), (max-width: 768px) {
+  .mkt-carousel-pause {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--btn-height);
+    padding: 0 var(--btn-pad-x);
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+    background: var(--panel);
+    color: var(--fg);
+    font: var(--fw-semibold) var(--fs-meta) var(--font-ui);
+    cursor: pointer;
+  }
+  .mkt-carousel-pause[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+}
+@media (max-width: 768px) {
+  .mkt-carousel-nav-tabs { row-gap: 8px; }
+  .mkt-carousel-nav-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--chip-height);
+    padding: 0 12px;
+    font-size: var(--fs-meta);
+  }
+  .mkt-carousel-nav-btn::after { content: ""; position: absolute; inset: -4px 0; }
+  .mkt-slide-index,
+  .mkt-slide-category,
+  .mkt-slide-status,
+  .mkt-slide-hint,
+  .mkt-metric-hero-label { font-size: var(--fs-caption); }
+  .mkt-carousel-controls { flex-wrap: wrap; row-gap: 8px; }
+  .mkt-carousel-arrow { width: var(--btn-height); height: var(--btn-height); }
+  .mkt-carousel-dots { order: 3; flex: 0 0 100%; justify-content: center; flex-wrap: wrap; gap: 0; }
+  .mkt-carousel-dot,
+  .mkt-carousel-dot.active {
+    position: relative;
+    width: 36px; /* 8 dots x 44 px do not fit a 360 px row; 36 x 44 px touch areas sit side by side */
+    height: var(--btn-height);
+    border-radius: 0;
+    background: transparent;
+  }
+  .mkt-carousel-dot::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--muted) 45%, var(--bg));
+    transition: all 0.2s ease;
+  }
+  .mkt-carousel-dot.active::before { width: 24px; margin-left: -12px; border-radius: 9999px; background: var(--accent); }
+}
+
+/* DSN-22: the legal contents are a collapsible vertical list with 44 px rows (a sideways strip cut its labels). */
+@media (min-width: 601px) {
+  .pp-toc-summary { display: none; }
+}
+@media (max-width: 600px) {
+  .pp-toc { margin: 0 calc(-1 * var(--gutter-phone)); padding: 0; }
+  .pp-toc p { display: none; }
+  .pp-toc-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--btn-height);
+    padding: 0 var(--gutter-phone);
+    font: var(--fw-bold) var(--fs-body) var(--font-ui);
+    color: var(--mkt-black);
+    cursor: pointer;
+    list-style: none;
+  }
+  .pp-toc-summary::-webkit-details-marker { display: none; }
+  .pp-toc-summary span { font: var(--fw-regular) var(--fs-meta) var(--font-ui); color: var(--mkt-muted); }
+  .pp-toc-summary::after { content: "\25BE"; margin-left: 8px; color: var(--mkt-blue); }
+  .pp-toc-details[open] > .pp-toc-summary::after { content: "\25B4"; }
+  .pp-toc ol {
+    display: block;
+    max-height: 60dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 8px 8px;
+  }
+  .pp-toc li { flex: initial; }
+  .pp-toc button {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+    min-height: var(--btn-height);
+    white-space: normal;
+    font-size: var(--fs-meta);
+  }
+}
+
+/* DSN-23: pricing on a phone. The hover hint is for a pointer; the comparison is one card per feature. */
+@media (hover: none) {
+  .mkt-pr-compare-hint { display: none; }
+}
+@media (max-width: 600px) {
+  .mkt-pr-table-wrap { margin: 0; overflow: visible; border: 0; background: transparent; }
+  .mkt-pr-table, .mkt-pr-table tbody { display: block; min-width: 0; }
+  .mkt-pr-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .mkt-pr-table tbody tr {
+    display: block;
+    margin: 0 0 12px;
+    border: 1px solid #e8e2d8;
+    border-radius: 12px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .mkt-pr-table tbody th {
+    display: block;
+    width: auto;
+    padding: 12px 14px;
+    border-bottom: 1px solid #eee9e1;
+    font-size: var(--fs-body);
+  }
+  .mkt-pr-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--btn-height);
+    padding: 6px 14px;
+    text-align: left;
+  }
+  .mkt-pr-table tbody tr:last-child th { border-bottom: 1px solid #eee9e1; }
+  .mkt-pr-table tbody tr:last-child td { border-bottom: 1px solid #eee9e1; }
+  .mkt-pr-table tbody td:last-child { border-bottom: 0 !important; }
+  .mkt-pr-table td::before { content: attr(data-plan); font: var(--fw-semibold) var(--fs-meta) var(--font-ui); color: var(--mkt-muted); }
+  .mkt-pr-table td svg { margin: 0; }
+}
+/* ==== F534: end ==== */

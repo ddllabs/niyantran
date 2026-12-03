@@ -5,11 +5,12 @@
  */
 import { parseDeskHash } from '../../lib/deskRoute.js';
 
+// `short` is the label on phones, where four tabs share one row (creditsPage.css shows it up to 768px).
 export const ACCOUNT_SECTIONS = [
   { id: 'credits', label: 'Overview', question: 'How much do I have, and how fast am I using it?' },
   { id: 'usage', label: 'Usage', question: 'Where did my credits go?' },
   { id: 'activity', label: 'Activity', question: 'What did each answer cost?' },
-  { id: 'billing', label: 'Plan and invoices', question: 'What am I paying for?' },
+  { id: 'billing', label: 'Plan and invoices', short: 'Plan', question: 'What am I paying for?' },
 ];
 const IDS = new Set(ACCOUNT_SECTIONS.map((s) => s.id));
 

@@ -6,6 +6,10 @@
 > [phone chat layout](2026-11-29-phone-chat-layout.md) (F433). Tracked as F500 in
 > [open-work.md](../plans/open-work.md) (F500 to F509 assigned by the developer on 2026-12-02). The
 > implementation plan is [2026-12-02-live-tv-phone-layout.md](../plans/2026-12-02-live-tv-phone-layout.md).
+>
+> **Amended 2026-12-02 (F527 (1), [close-out spec](2026-12-02-mobile-closeout.md)):** the phone layout now applies up to
+> 768 px, the shell's phone width, instead of 600 px; read "600 px" below as 768 px and "601 px" as 769 px. CSS and script
+> share `PHONE_QUERY` from `src/shell/backStack.js`.
 
 The client asked for a different phone layout for Live TV and supplied an inspiration screenshot: the video stays in
 the top half of the screen and the fact-check panel scrolls in the bottom half, as on YouTube. The screenshot and the

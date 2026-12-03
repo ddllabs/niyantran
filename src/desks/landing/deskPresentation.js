@@ -141,7 +141,8 @@ export const NATIONAL_PRESENTATION = {
           "tier": "national",
           "feature": "Central Tender Aggregator + Constituency Filter",
           "title": "Central Tender Aggregator",
-          "configured": true
+          "configured": true,
+          "planned": true
         },
         {
           "tier": "national",
@@ -206,7 +207,11 @@ export function summarizeModules(modules, summaries, { allUnits = false } = {}) 
   return { count: resources.size ? [...resources.values()].reduce((a, b) => a + b, 0) : knownModules ? 0 : null, loaded: resources.size, pending, knownModules };
 }
 
+/** LNK-9 (F535): a module with no data source yet. It is marked Planned on the desk page and is not a link. */
+export const isPlannedDeskModule = module => module?.planned === true || module?.configured === false;
+
 export function moduleAvailability(module, summary) {
+  if (isPlannedDeskModule(module)) return 'Planned';
   if (!summary) return 'Loading summary';
   // F156: a count served from the archive after the live time limit is asked for again.
   if (summary.pending) return 'Loading live count…';

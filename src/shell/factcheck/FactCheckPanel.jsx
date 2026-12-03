@@ -4,7 +4,7 @@
 // Styles: factCheck.css is pulled in by liveTv.css (@import), because a lazy chunk may not carry a
 // stylesheet of its own (scripts/check-bundle.mjs) and terminalStyles.js is generated.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useBackClose } from '../backStack.js';
+import { PHONE_QUERY, useBackClose } from '../backStack.js';
 import { creditsText, formatCredits } from '../../lib/creditsStore.js';
 import {
   BUDGET_ENDED_TEXT, BUDGET_PAUSED_TEXT, COVERS_REST_TEXT, DELAY_SECONDS, OPEN_ENDED_LABEL, OPEN_ENDED_LINES, THREE_HOUR_NOTICE, blockOptions, confirmStart, coverLength, MIC_ENDED_TEXT, MIC_FIXED_TEXT, MIC_LABEL_TEXT, MIC_NOT_SHAREABLE_TEXT, MIC_SILENT_TEXT, MIC_STEPS_TEXT, MIC_WAITING_TEXT, NEEDS_COMPUTER_EXTERNAL_TEXT, NOT_AVAILABLE_HERE_TEXT, NOT_OFFERED_HERE_TEXT, NO_SPEECH_TEXT, NO_SOUND_TEXT, NO_SOUND_YET_TEXT, MIC_GUIDANCE_TEXT, IOS_UNMUTE_TEXT, notHeardText, AUDIO_ENDED_TEXT, STREAM_ENDED_TEXT, STREAM_WAITING_TEXT, micSettingsText, microphoneErrorMessage, defaultBlock, endReasonText, errorMessage, formatClock, lowCreditsNoticeText, minutesText, openEndedOption, silenceNoticeText, reanalyzeIntroText, seekLateText, seekPendingText,
@@ -29,7 +29,7 @@ const LINK_SLOT_ID = 'fc-linkslot';
 // F500 T3: up to this width (a phone, liveTv.css and factCheck.css use the same number) the start screen is a bottom
 // sheet under the pinned video, and a dialog only there. Wider, and wherever the query cannot be read (no window, as in
 // server rendering and the pinned-markup tests), nothing about it changes.
-const SHEET_QUERY = '(max-width: 600px)';
+const SHEET_QUERY = PHONE_QUERY;
 function sheetQuery() {
   try {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
@@ -168,6 +168,9 @@ export function MediaDiagLine({ diag }) {
 
 // F491: the stream route reads the page's own <video>, so tab-sharing advice would be wrong there.
 export const STREAM_RELOADED_TEXT = 'The stream was reloaded, so fact-check stopped. Start again to continue.';
+// F536: on a computer, Chrome keeps a "Sharing this tab" bar on screen while fact-check listens; its Stop sharing button
+// ends the session. Said once on the tab-sharing route's start screen, nowhere else (a phone never shares a tab).
+export const SHARING_BAR_TEXT = 'While it listens, Chrome shows a “Sharing this tab” bar. Its Stop sharing button ends the session.';
 export const STREAM_STEPS_TEXT = 'Audio is read from the stream on this page. Keep the screen on until the session ends.';
 // F492: a microphone track that ended is the browser's 'browser' end; its wording must not speak of sharing.
 // F493: on the stream route the browser ending the capture is the stream's audio stopping, not sharing ending; on a
@@ -349,7 +352,7 @@ export function Choose({ view, isMuted, onUnmute, onConfirm, onCancel, covered, 
         ))}
       </div>
       <ul className="fc-facts">
-        {elementRoute ? <li>{STREAM_STEPS_TEXT}</li> : micRoute ? <><li>{MIC_STEPS_TEXT}</li>{view.capture.platform === 'ios' ? <li>{IOS_UNMUTE_TEXT}</li> : null}<li>{MIC_FIXED_TEXT}</li></> : phone ? null : <li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li>}
+        {elementRoute ? <li>{STREAM_STEPS_TEXT}</li> : micRoute ? <><li>{MIC_STEPS_TEXT}</li>{view.capture.platform === 'ios' ? <li>{IOS_UNMUTE_TEXT}</li> : null}<li>{MIC_FIXED_TEXT}</li></> : phone ? null : <><li>{external ? 'Your browser will ask what to share. Choose the YouTube window’s tab and switch “Also share tab audio” on.' : 'Your browser will ask to share this tab’s audio.'}</li><li>{SHARING_BAR_TEXT}</li></>}
         <li>{chosen?.openEnded ? 'Each block is held from your credits as the check goes on.' : 'The whole block is held from your credits when you start.'}</li>
         <li>Each minute that starts is charged in full, with a one-minute minimum. Silence counts as use.</li>
         <li>Unused whole minutes are released when the session ends.</li>
@@ -578,7 +581,7 @@ export function FactCheckPanel(props) {
 export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop, onRetry, onDismiss, onEndOrphan, onRecheckAsk, onRecheckConfirm, onRecheckCancel, persistent = false, channelName = '', playable = true, pasted = false, loadingChannels = false, onChoose, focusRequest = null, videoTitle = '', remainingSeconds = null, linkForm = null, linkOpen = false, onToggleLink = () => {}, canSeek = false, onSeekTo = null, timeZone = undefined, external = false }) {
   const heading = useRef(null);
   const panel = useRef(null);
-  const phoneLayout = useSheet(); // F500: up to 600px wide (the same query as the start screen's sheet)
+  const phoneLayout = useSheet(); // F500: up to 768px wide (the same query as the start screen's sheet)
   const linkButton = useRef(null);
   // One shared status node for every copy, export and download confirmation of this panel (announce.jsx).
   const announcer = useRef(null);
@@ -807,7 +810,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           running controls change; the row shows wherever the tabs do. */}
       <header className={`fc-head ${compact ? 'fc-head--live' : 'fc-head--stack'}`}>
         <h3 id="fc-title" className={`fc-title${compact ? ' fc-sr' : ''}`} tabIndex={heading ? -1 : undefined} ref={heading}>Fact-check</h3>
-        {/* F503: one shape at every width (a Fragment of the row and the microphone label's slot), so crossing 600px
+        {/* F503: one shape at every width (a Fragment of the row and the microphone label's slot), so crossing 768px
             never remounts the row. */}
         {showWork ? <>{toprow}{micInHead ? <MicLabel /> : null}</> : null}
         <BlockLine session={s} line={compact} />

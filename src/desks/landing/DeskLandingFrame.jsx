@@ -3,7 +3,9 @@ import { ArrowRight, ArrowUpRight, Database, FileText, Network, Newspaper, Pause
 import { DESK_IMAGES, DESK_IMAGE_CREDITS } from './deskImages.js';
 import { deskHash } from '../../lib/deskRoute.js';
 import { isTechnicalNote } from '../../lib/plainSourceNote.js';
-import { RECORD_DESKS, formatCount, moduleAvailability, sourceDate, summarizeModules } from './deskPresentation.js';
+import { RECORD_DESKS, formatCount, isPlannedDeskModule, moduleAvailability, sourceDate, summarizeModules } from './deskPresentation.js';
+import usePhoneLayout from '../../ai/usePhoneLayout.js';
+import { useBackClose } from '../../shell/backStack.js';
 import V6Photo from './V6Photo.jsx';
 import V6Dialog from './V6Dialog.jsx';
 import useDeskLandingMotion, { exploreDeskSectors } from './useDeskLandingMotion.js';
@@ -18,7 +20,7 @@ const ModuleIcon = ({ module, summary }) => {
   const Icon = module.feature.includes('Graph') ? Network : summary?.sourceMode === 'feed-backed' ? Newspaper : /Candidate|Profiles|Heads/.test(module.feature) ? Users : FileText;
   return <Icon aria-hidden="true" />;
 };
-const moduleNote = (module, summary) => `${formatCount(summary?.count)} ${summary?.unit || 'records'} · ${moduleAvailability(module, summary)}`;
+const moduleNote = (module, summary) => isPlannedDeskModule(module) ? 'Planned · no data source yet' : `${formatCount(summary?.count)} ${summary?.unit || 'records'} · ${moduleAvailability(module, summary)}`;
 
 
 export function ModuleDetail({ module, summary, onOpen, retry, titleId, tab = module.tier }) {
@@ -69,7 +71,10 @@ export function SectorCard({ presentation, group, summaries, onFeature, id, inde
         <span className="eyebrow">INSIDE THIS SECTOR</span><h3 id={`${id}-heading`}>{group.name}</h3><p className="sector-instruction">Choose a module to open in Terminal</p>
         <span className="sector-coverage">{group.modules.length} modules · {group.modules.filter(module => hasSource(summaries[module.feature])).length} with sources</span>
         <div className="sector-modules" id={`${id}-module-list`} role="region" aria-label={`${group.name} modules`} tabIndex={0} onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      {group.modules.map((module, index) => <a className="module-item" title={`${module.title}: ${moduleNote(module, summaries[module.feature])}`} key={module.feature} style={{ '--i': index }} href={`/${deskHash(presentation.id, module.feature)}`} aria-label={`${module.title}: ${moduleNote(module, summaries[module.feature])}`} onClick={event => {
+      {group.modules.map((module, index) => isPlannedDeskModule(module)
+        // LNK-9 (F535): a planned module is marked and is not a link; there is no page behind it.
+        ? <div className="module-item module-planned" role="group" aria-disabled="true" title={`${module.title}: ${moduleNote(module, summaries[module.feature])}`} key={module.feature} style={{ '--i': index }} aria-label={`${module.title}: ${moduleNote(module, summaries[module.feature])}`}><span className="module-icon"><ModuleIcon module={module} summary={summaries[module.feature]} /></span><span className="module-copy"><b>{module.title}</b><span>No data source yet</span></span><span className="module-planned-tag">Planned</span></div>
+        : <a className="module-item" title={`${module.title}: ${moduleNote(module, summaries[module.feature])}`} key={module.feature} style={{ '--i': index }} href={`/${deskHash(presentation.id, module.feature)}`} aria-label={`${module.title}: ${moduleNote(module, summaries[module.feature])}`} onClick={event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); onFeature(module.feature);
       }}><span className="module-icon"><ModuleIcon module={module} summary={summaries[module.feature]} /></span><span className="module-copy"><b>{module.title}</b><span>{moduleNote(module, summaries[module.feature])}</span></span></a>)}
@@ -100,11 +105,14 @@ export default function DeskLandingFrame({ presentation, summaries = {}, onFeatu
   // The count-up follows the numbers on screen (the insight and the stat tiles), not the raw summaries.
   const motion = useDeskLandingMotion([insightCount, ...shownMetrics.map(metric => metric.value)].join(','));
   const items = dataHighlight?.items || (national ? bills?.sectors || [] : presentation.groups.map(item => ({ label: item.short, count: summarizeModules(item.modules, summaries, { allUnits: !RECORD_DESKS.has(presentation.id) }).count })).filter(item => item.count != null));
+  // LNK-16 (F535): on a phone Back collapses an expanded sector card before it leaves the desk.
+  const phone = usePhoneLayout();
   const chooseSector = sectorId => {
     setSelected(sectorId);
     const sector = presentation.groups.find(item => item.id === sectorId);
     setAnnouncement(sector ? `${sector.name}: choose one of ${sector.modules.length} modules to open in Terminal.` : 'Sector overview restored.');
   };
+  useBackClose(phone && selected != null, () => chooseSector(null));
 
   return <div ref={motion.ref} className={`desk-v6 ${motion.paused ? 'motion-paused' : ''} ${!['national', 'global', 'law'].includes(presentation.id) ? 'expanded-desk' : ''}`} data-desk={presentation.id} lang={lang}>
     <div className="v6-main"><div className="crumb"><span>INTELLIGENCE DESKS</span><span>/</span><b>{presentation.name}</b><span className="snapshot"><i />{aggregate.pending ? 'Loading summaries' : 'Summary requests complete'}</span>{toolbar}</div>

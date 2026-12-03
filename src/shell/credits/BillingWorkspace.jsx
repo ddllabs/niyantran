@@ -59,7 +59,7 @@ export default function BillingWorkspace({ ent,user,initialPlan,config,credits,c
     {active ? <PlanPeriods revision={revision} compact /> : null}
     <Purchases user={user} onUpdated={onUpdated} revision={revision} showHistory={false} suppliedConfig={config}/>
     <BillingHistory invoices={invoices} invoiceError={invoiceError} revision={revision} onRefresh={onUpdated}/>
-    <p className="billing-policy-note">Prices in INR. No GST is charged. Plans renew manually; top-up credits are valid for 12 months. <a href="/refunds">Refund &amp; cancellation policy</a></p>
+    <p className="billing-policy-note">Prices in INR. No GST is charged. Plans renew manually; top-up credits are valid for 12 months. <a href="/refunds" target="_blank" rel="noopener">Refund &amp; cancellation policy</a></p>
     {user?.role === 'admin' ? <BillingReviews user={user}/> : null}
     </> : <section className="billing-surface billing-options-loading" aria-busy={!config} aria-labelledby="billing-options-loading-title">
       <h3 id="billing-options-loading-title">{config?.unavailable ? 'Billing options could not be loaded' : 'Loading plan options…'}</h3>

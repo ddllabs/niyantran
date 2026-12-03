@@ -78,7 +78,7 @@
 
 .ltv-sheet { display: none; }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   /* The strip stays one scrolling row; the segments and the search live in the Channels sheet. */
   /* Two classes: .ltv-row (display: flex, in liveTv.css, which imports this sheet first) would win a tie. */
   .ltv-channelbar .ltv-seg-row { display: none; }
@@ -115,12 +115,16 @@
 @media (max-width: 1080px), (pointer: coarse) {
   .ltv-toptab, .ltv-find-input, .ltv-pop-close { min-height: 40px; }
 }
+/* F536 (DSN-16): on a phone the channel list's search box and category pills are 44px tap areas, like the buttons. */
+@media (max-width: 768px) {
+  .ltv-toptab, .ltv-find-input, .ltv-pop-close, .ltv-sheet .ltv-category-pill { min-height: var(--btn-height); }
+}
 /* Narrow phones: the segments and two 44px buttons must share 272px at 320px wide; a little less room between them. */
 @media (max-width: 360px) {
   .ltv-channelbar .ltv-row { column-gap: 4px; }
   .ltv-channelbar .ltv-toptab { padding: 0 4px; font-size: 11px; }
 }
-@media (min-width: 601px) {
+@media (min-width: 769px) {
   .ltv-sheet { display: none; }
 }
 

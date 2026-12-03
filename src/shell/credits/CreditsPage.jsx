@@ -135,7 +135,9 @@ export default function CreditsPage({ section = 'credits', user, ent }) {
         <ul className="cp-menu-list">
           {ACCOUNT_SECTIONS.map((s) => (
             <li key={s.id}>
-              <a href={accountHash(s.id)} className={`cp-menu-item${s.id === section ? ' on' : ''}`} aria-current={s.id === section ? 'page' : undefined}>{s.label}</a>
+              <a href={accountHash(s.id)} className={`cp-menu-item${s.id === section ? ' on' : ''}`} aria-current={s.id === section ? 'page' : undefined} aria-label={s.short ? s.label : undefined}>
+                {s.short ? <><span className="cp-menu-full">{s.label}</span><span className="cp-menu-short" aria-hidden="true">{s.short}</span></> : s.label}
+              </a>
               {s.id === section && SECTION_PARTS[s.id].length ? (
                 <ul className="cp-menu-parts">
                   {SECTION_PARTS[s.id].map(([id, label]) => <li key={id}><button type="button" onClick={() => jump(id)}>{label}</button></li>)}

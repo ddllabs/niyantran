@@ -326,3 +326,11 @@ it('never renders a supplied balance belonging to the previous account',()=>{
  expect(text(section(tree))).toContain('Loading credits');
  expect(text(section(tree))).not.toContain('999,999');
 });
+
+// LNK-12 (F536): the refund policy opens in a new tab, so the terminal is not left.
+it('opens the refund and cancellation policy in a new tab', () => {
+  const links = all(render(FREE), n => n.type === 'a' && n.props.href === '/refunds');
+  expect(links).toHaveLength(1);
+  expect(links[0].props.target).toBe('_blank');
+  expect(links[0].props.rel).toMatch(/noopener/);
+});

@@ -151,12 +151,13 @@ describe('B. AI analytics', () => {
 });
 
 describe('the page', () => {
+  // F536: the fourth tab reads "Plan" on phones (both words are in the markup; the stylesheet shows one), and the link keeps its full name.
   it('has a side menu: a balance card, the four sections with the open one marked, and its parts as links', () => {
     store.credits = CREDITS;
     const out = renderToStaticMarkup(<CreditsPage section="usage" user={{ id: 'u1' }} ent={{ plan: 'plus', status: 'active' }} />);
     expect(out).toMatch(/<nav class="cp-menu" aria-label="Credits">/);
     expect(out).toMatch(/<p class="cp-balance-num">1,500<\/p><p class="cp-dim">credits left<\/p>/);
-    expect(out).toMatch(/href="#\/account\/credits" class="cp-menu-item">Overview<\/a>[\s\S]*href="#\/account\/usage" class="cp-menu-item on" aria-current="page">Usage<\/a>[\s\S]*href="#\/account\/activity"[\s\S]*href="#\/account\/billing" class="cp-menu-item">Plan and invoices<\/a>/);
+    expect(out).toMatch(/href="#\/account\/credits" class="cp-menu-item">Overview<\/a>[\s\S]*href="#\/account\/usage" class="cp-menu-item on" aria-current="page">Usage<\/a>[\s\S]*href="#\/account\/activity"[\s\S]*href="#\/account\/billing" class="cp-menu-item" aria-label="Plan and invoices"><span class="cp-menu-full">Plan and invoices<\/span><span class="cp-menu-short" aria-hidden="true">Plan<\/span><\/a>/);
     expect(out).toMatch(/<button type="button">Chart and legend<\/button>[\s\S]*<button type="button">Daily use<\/button>/);
     expect(out).toContain('<h2 id="cp-section-title" class="cp-title" tabindex="-1">Usage</h2>');
     expect(out).toContain('Where did my credits go?');

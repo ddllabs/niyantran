@@ -1,4 +1,4 @@
-// F500 T1 (spec A2, A7): under 601px the Live TV page is as tall as the space between the shell's top bar and bottom
+// F500 T1 (spec A2, A7): under 769px the Live TV page is as tall as the space between the shell's top bar and bottom
 // bar and has one scroller, .ltv-main, in which the whole video stage is pinned. Before F500 the stage was sticky but
 // nothing bounded the page's height, so .ltv-main grew to its content, never scrolled, the document scrolled instead
 // and the video went with it. Node has no layout engine, so these read the stylesheets; the pin itself is measured in
@@ -36,7 +36,7 @@ describe('the phone page is bounded and pins the video (F500 T1)', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
   });
-  const phone = () => media(block, '(max-width: 600px)');
+  const phone = () => media(block, '(max-width: 768px)');
 
   it('defines the two bar heights other tasks read, with 56px fallbacks', () => {
     const r = rule(phone(), '.ltv-page');
@@ -73,7 +73,7 @@ describe('the phone page is bounded and pins the video (F500 T1)', () => {
   it('lets the stage stick across the whole page: no box between it and the scroller ends before the lower tabs', () => {
     expect(rule(phone(), '.ltv-body, .ltv-split, .ltv-videocol')).toMatch(/display:\s*contents/);
   });
-  it('changes nothing from 601px: every rule in the block is inside the phone query', () => {
+  it('changes nothing from 769px: every rule in the block is inside the phone query', () => {
     expect(code(block.replace(phone(), '')).trim()).toBe('');
     expect(code(page.replace(block, ''))).not.toMatch(/--ltv-top|--ltv-bottom/);
   });

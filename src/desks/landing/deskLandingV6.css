@@ -1,7 +1,7 @@
 /* Reference v6 final cascade, isolated to the converted desk frame. */
-.desk-v6{--ink:#131313;--muted:var(--text);--blue:#012ea1;--border:#e4ddd4;--paper:#f8f5f0;--explorer-muted:var(--muted);--ease:cubic-bezier(.2,.75,.25,1)}
+.desk-v6{--ink:#131313;--muted:var(--text);--blue:var(--brand-blue);--border:#e4ddd4;--paper:#f8f5f0;--explorer-muted:var(--muted);--ease:cubic-bezier(.2,.75,.25,1)}
 .desk-v6 *{box-sizing:border-box}
-.desk-v6{margin:0;color:var(--ink);background:var(--paper);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;-webkit-font-smoothing:antialiased}
+.desk-v6{margin:0;color:var(--ink);background:var(--paper);font-family:var(--font-ui);font-size:13px;-webkit-font-smoothing:antialiased}
 .desk-v6 button,.desk-v6 input,.desk-v6 a{-webkit-tap-highlight-color:transparent}
 .desk-v6 button,.desk-v6 input{font:inherit}
 .desk-v6 button,.desk-v6 a{touch-action:manipulation}
@@ -35,7 +35,7 @@
 .desk-v6 h1 span{color:var(--muted)}
 .desk-v6 .hero-copy>p{max-width:440px;font-size:12px;line-height:1.65;color:var(--muted)}
 .desk-v6 .hero-bottom{display:flex;align-items:center;gap:16px;margin-top:18px}
-.desk-v6 .primary{border-radius:7px;background:#012ea1;color:#fff;height:35px;padding:0 14px;font-size:11px;box-shadow:0 3px 7px #012ea126;transition:background .2s,transform .2s}
+.desk-v6 .primary{border-radius:7px;background:var(--brand-blue);color:#fff;height:35px;padding:0 14px;font-size:11px;box-shadow:0 3px 7px rgba(18, 61, 181, 0.15);transition:background .2s,transform .2s}
 .desk-v6 .primary:hover{background:#00247e;transform:translateY(-2px)}
 .desk-v6 .primary svg{width:15px}
 .desk-v6 .hero-meta{font-size:10px;color:var(--muted)}
@@ -80,7 +80,7 @@
 .desk-v6 .card-title-row{display:flex;align-items:flex-start;gap:6px}
 .desk-v6 .card-title-row h3{font-size:12px;font-weight:600;line-height:1.35;letter-spacing:-.15px;min-height:32px;flex:1}
 .desk-v6 .card-title-row svg{width:14px;height:14px;margin-top:2px;color:#8a99ac;transition:transform .25s}
-.desk-v6 .sector-card:hover .card-title-row svg{transform:translate(2px,-2px);color:#012ea1}
+.desk-v6 .sector-card:hover .card-title-row svg{transform:translate(2px,-2px);color:var(--brand-blue)}
 .desk-v6 .card-desc{font-size:8px;line-height:1.4;color:#8b96a4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .desk-v6 .card-bottom{border-top:1px solid #eff1f5;margin-top:11px;padding-top:9px;display:flex;justify-content:space-between;align-items:center;gap:4px}
 .desk-v6 .card-total{font-size:11px;font-weight:650;white-space:nowrap}
@@ -521,7 +521,7 @@
 .desk-v6[data-desk=national] .hero-photo img{object-fit:cover;object-position:100% 50%}
 .desk-v6[data-desk=national] .hero-photo:after{background:linear-gradient(90deg,#f8f5f0 0%,#f8f5f055 5%,transparent 15%,transparent 92%,#f8f5f0 100%),linear-gradient(180deg,#f8f5f0 0%,transparent 5%,transparent 84%,#f8f5f0 100%)}}
 /* Integration: source states may have longer labels than the static reference. */
-.desk-v6{min-width:0;width:100%;font-size:13px;background:var(--paper);color:var(--ink);--paper:#f8f5f0;--ink:#131313;--blue:#012ea1;--border:#e4ddd4;--ease:cubic-bezier(.2,.75,.25,1)}
+.desk-v6{min-width:0;width:100%;font-size:13px;background:var(--paper);color:var(--ink);--paper:#f8f5f0;--ink:#131313;--blue:var(--brand-blue);--border:#e4ddd4;--ease:cubic-bezier(.2,.75,.25,1)}
 .desk-v6 .v6-main{width:100%}
 .desk-v6 .card-total{white-space:nowrap}
 .desk-v6 .card-total small{margin-left:3px}
@@ -645,8 +645,8 @@
 /* Owner 2026-10-13: a picture card only selects its sector, and the chosen card is unmistakable. (A
    blue glow on the explorer was tried and removed the same day at the owner's request.) */
 .desk-v6 .sector-card{cursor:pointer;font:inherit;color:inherit}
-.desk-v6 .sector-card[aria-pressed=true]{border-color:var(--accent,#012ea1);box-shadow:0 0 0 2px var(--accent,#012ea1),0 10px 24px #2b466f1f}
-.desk-v6 .sector-card[aria-pressed=true] .card-number{background:var(--accent,#012ea1);color:#fff;text-shadow:none;padding:2px 7px;border-radius:999px;left:9px;top:8px}
+.desk-v6 .sector-card[aria-pressed=true]{border-color:var(--accent,var(--brand-blue));box-shadow:0 0 0 2px var(--accent,var(--brand-blue)),0 10px 24px #2b466f1f}
+.desk-v6 .sector-card[aria-pressed=true] .card-number{background:var(--accent,var(--brand-blue));color:#fff;text-shadow:none;padding:2px 7px;border-radius:999px;left:9px;top:8px}
 .desk-v6 .explorer{scroll-margin-top:16px}
 
 /* Shared sector discovery: both faces size the same grid cell, with no nested scrolling. */
@@ -734,4 +734,56 @@
 @media(max-width:768px){
   .desk-v6.desk-v6 .segmented button{min-height:44px;min-width:44px}
   .desk-v6.desk-v6 .sector-footer .sector-back-action{min-width:44px}
+}
+
+/* LNK-9 (F535): a planned module is marked and is not a link (there is no page behind it). */
+.desk-v6 .sector-modules .module-item.module-planned{cursor:default;border-style:dashed;border-color:var(--border)}
+.desk-v6 .sector-modules .module-item.module-planned:hover{background:transparent;box-shadow:none;transform:none;border-color:var(--border)}
+.desk-v6 .sector-modules .module-item.module-planned:hover .module-copy b{color:inherit}
+.desk-v6 .module-planned-tag{flex:none;align-self:center;font-size:var(--fs-caption);font-weight:var(--fw-semibold);line-height:1.4;color:var(--text);border:1px solid var(--border);border-radius:999px;padding:2px 8px}
+
+/* F535 (DSN-7): desk front pages on phones. Type from the shared scale, 44 px hit areas, text above the photo, and
+   colours that read on the paper background. The doubled class lifts these over the older per-width cascades. */
+@media(max-width:768px){
+  .desk-v6.desk-v6.desk-v6 .crumb{height:44px;font-size:var(--fs-meta)}
+  .desk-v6.desk-v6.desk-v6 .crumb>span:not(.snapshot),.desk-v6.desk-v6.desk-v6 .crumb .snapshot{display:none}
+  .desk-v6.desk-v6.desk-v6 .crumb b{font-size:var(--fs-body);font-weight:600;color:var(--ink)}
+  .desk-v6.desk-v6.desk-v6 .eyebrow,.desk-v6.desk-v6.desk-v6 .hero-meta,.desk-v6.desk-v6.desk-v6 .insight-top,.desk-v6.desk-v6.desk-v6 .insight-foot{font-size:var(--fs-caption)}
+  .desk-v6.desk-v6.desk-v6 .hero-copy>p{font-size:var(--fs-body);line-height:var(--lh-body);max-width:none}
+  /* Copy first, the photo below it: the text is never drawn over the picture. */
+  .desk-v6.desk-v6.desk-v6[data-desk]:not([data-desk=national]) .hero{height:auto;min-height:0;display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
+  .desk-v6.desk-v6.desk-v6[data-desk]:not([data-desk=national]) .hero-copy{order:1;max-width:none;padding:12px var(--gutter-phone)}
+  .desk-v6.desk-v6.desk-v6[data-desk]:not([data-desk=national]) .hero-photo{order:2;position:relative;inset:auto;left:auto;right:auto;width:100%;height:180px;margin:0;transform:none;z-index:0;background:transparent;aspect-ratio:auto}
+  .desk-v6.desk-v6.desk-v6[data-desk]:not([data-desk=national]) .hero-photo img{position:absolute;inset:0;right:auto;top:auto;width:100%;height:100%;opacity:1;object-fit:cover;mask-image:none;-webkit-mask-image:none;transform:none}
+  .desk-v6.desk-v6.desk-v6[data-desk=global]:not([data-desk=national]) .hero-photo{background:#000}
+  .desk-v6.desk-v6.desk-v6[data-desk=global] .hero-photo img{object-position:50% 42%}
+  .desk-v6.desk-v6.desk-v6[data-desk]:not([data-desk=national]) .hero-photo:after{display:none}
+  .desk-v6.desk-v6.desk-v6[data-desk]:not([data-desk=national]) .hero-insight{display:none}
+  .desk-v6.desk-v6.desk-v6 .photo-label{position:static;order:3;padding:8px var(--gutter-phone);font-size:var(--fs-caption);letter-spacing:.4px;color:var(--muted);text-align:left}
+  .desk-v6.desk-v6.desk-v6 .primary{height:var(--btn-height);min-width:var(--btn-height);padding:0 var(--btn-pad-x);font-size:var(--fs-body);font-weight:var(--fw-semibold);background:var(--blue);color:var(--on-accent)}
+  .desk-v6.desk-v6.desk-v6 .stat-label,.desk-v6.desk-v6.desk-v6 .stat-note{font-size:var(--fs-caption)}
+  .desk-v6.desk-v6.desk-v6 .stat-label{color:var(--muted)}
+  .desk-v6.desk-v6.desk-v6 .stat-value small{font-size:var(--fs-meta);color:var(--muted)}
+  .desk-v6.desk-v6.desk-v6 .card-total small,.desk-v6.desk-v6.desk-v6 .sector-front .card-total small,.desk-v6.desk-v6.desk-v6 .sector-front .card-bottom .status,.desk-v6.desk-v6.desk-v6 .status,.desk-v6.desk-v6.desk-v6 .sector-front .card-bottom{font-size:var(--fs-caption)}
+  .desk-v6.desk-v6.desk-v6 .card-total small{color:var(--muted)}
+  .desk-v6.desk-v6.desk-v6 .status,.desk-v6.desk-v6.desk-v6 .status.planned,.desk-v6.desk-v6.desk-v6 .status.wire,.desk-v6.desk-v6.desk-v6 .status.mixed,.desk-v6.desk-v6.desk-v6 .status.configured{color:var(--text)}
+  .desk-v6.desk-v6.desk-v6 .card-total{font-size:var(--fs-meta)}
+  .desk-v6.desk-v6.desk-v6 .card-number,.desk-v6.desk-v6.desk-v6 .card-count{font-size:var(--fs-caption)}
+  .desk-v6.desk-v6.desk-v6 footer{min-height:0;align-items:center;font-size:var(--fs-caption);color:var(--muted)}
+  .desk-v6.desk-v6.desk-v6 footer>span{max-width:none;flex:1;color:var(--muted)}
+  .desk-v6.desk-v6.desk-v6 footer>div{gap:4px;flex:none}
+  .desk-v6.desk-v6.desk-v6 footer>div>span{display:none}
+  .desk-v6.desk-v6.desk-v6 footer a,.desk-v6.desk-v6.desk-v6 footer button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:var(--btn-height);min-height:var(--btn-height);padding:0 10px;font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--muted)}
+  .desk-v6.desk-v6.desk-v6 footer svg{width:14px;height:14px}
+  /* Captions drawn on the card pictures: the same 11 px floor. */
+  .desk-v6.desk-v6.desk-v6 .image-caption,.desk-v6.desk-v6.desk-v6 .government-name,.desk-v6.desk-v6.desk-v6 .exchange-label,.desk-v6.desk-v6.desk-v6 .growth-glass span{font-size:var(--fs-caption);letter-spacing:.6px}
+  .desk-v6.desk-v6.desk-v6 .growth-glass{width:auto;padding:7px 9px}
+  .desk-v6.desk-v6.desk-v6 .growth-glass>span{white-space:nowrap}
+}
+@media(max-width:480px){
+  .desk-v6.desk-v6.desk-v6 .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .desk-v6.desk-v6.desk-v6 .stat{grid-column:auto;min-height:0;padding:14px var(--gutter-phone);border:0;border-top:1px solid var(--border)}
+  .desk-v6.desk-v6.desk-v6 .stat:nth-child(odd){border-right:1px solid var(--border)}
+  .desk-v6.desk-v6.desk-v6 .stat:nth-child(-n+2){border-top:0}
+  .desk-v6.desk-v6.desk-v6 .stat:last-child:nth-child(odd){grid-column:1/-1;border-right:0}
 }

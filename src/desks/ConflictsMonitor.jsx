@@ -159,7 +159,7 @@ export default function ConflictsMonitor({ workspaceScope = '', feed, selected, 
       <section className="c2-main">
         <div className="c2-map">
           <div className="c2-map-title">Theatre map</div>
-          <div className="c2-map-asof">{view.length} shown · click a marker</div>
+          <div className="c2-map-asof">{view.length} shown · select a marker</div>
           <div className="c2-markers">
             {view.map((c) => {
               const pos = markerPos(c);
@@ -341,7 +341,7 @@ export default function ConflictsMonitor({ workspaceScope = '', feed, selected, 
         <div className="c2-reg-head">
           <b>Theatre register</b>
           <span>{view.length} records</span>
-          <span className="note">Drag a theatre onto AI research · click to inspect</span>
+          <span className="note">Drag a theatre onto AI research · select to inspect</span>
         </div>
         <div className="c2-tablewrap">
           {ranked.length === 0 ? (

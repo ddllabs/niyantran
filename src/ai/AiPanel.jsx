@@ -572,6 +572,13 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [moreOpen]);
+  // DSN-5: the History list and its scrim are portalled to body, so hiding the panel (a page change closes the chat on
+  // phones) did not hide them: they stayed over Live TV, Files or the credits page. Whenever the panel hides, they
+  // close, and so does the More menu that opens them. Set during render, so they are gone in the same commit.
+  if (!open && (historyOpen || moreOpen)) {
+    setHistoryOpen(false);
+    setMoreOpen(false);
+  }
 
   const historyPortalRef = useRef(null);
   // F510 (CHAT-5): on a touch screen Enter adds a new line; the Send button sends.

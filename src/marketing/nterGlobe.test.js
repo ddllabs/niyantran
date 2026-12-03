@@ -25,7 +25,8 @@ describe('nterGlobe module', () => {
       ['global', 'Global affairs'],
     ]);
     ITEMS.forEach(i => {
-      expect(i.color).toMatch(/^#[0-9a-f]{6}$/);
+      // F534: the two blue labels use the one brand blue by its variable.
+      expect(i.color).toMatch(/^(#[0-9a-f]{6}|var\(--brand-blue\))$/);
       expect(i.icon.length).toBeGreaterThan(10);
     });
   });

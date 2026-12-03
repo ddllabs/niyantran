@@ -137,3 +137,27 @@ describe('RecordDetail', () => {
     expect(html).not.toContain('Writing the AI brief…');
   });
 });
+
+// F533 (DSN-8, integration): the record timeline printed the raw value, so an ISO timestamp read
+// "2026-07-15T03:45:00Z". It is shown as the app's date (and IST time where there is one).
+describe('the record timeline', () => {
+  it('shows dates in the app format, not raw ISO timestamps', () => {
+    const row = { id: 'r9', title: 'Ceasefire talks resume', source_url: 'https://example.org/x', published_at: '2026-07-15T03:45:00Z' };
+    const html = renderToStaticMarkup(createElement(RecordDetail, { row, feed: { feature: 'Conflicts', tier: 'global' }, onClear: () => {} }));
+    const when = [...html.matchAll(/class="rd-tl-when">([^<]*)</g)].map((m) => m[1]);
+    expect(when.length).toBeGreaterThan(0);
+    expect(when.join(' ')).not.toMatch(/\dT\d\d:\d\d/);
+    // 03:45 UTC is 09:15 in India; the label must be the true IST time (close-out review).
+    expect(when).toContain('15 Jul 2026 · 09:15 IST');
+  });
+
+  it('leaves values that are not dates or instants as written', () => {
+    const row = { id: 'r10', title: 'A bill', source_url: 'https://example.org/y', session: 'Session 2019', year: '2025', passed_on: '2026-03-04' };
+    const html = renderToStaticMarkup(createElement(RecordDetail, { row, feed: { feature: 'Bills', tier: 'national' }, onClear: () => {} }));
+    const when = [...html.matchAll(/class="rd-tl-when">([^<]*)</g)].map((m) => m[1]);
+    expect(when).toContain('Session 2019');
+    expect(when).toContain('2025');
+    expect(when).toContain('04 Mar 2026');
+    expect(when.join(' ')).not.toMatch(/01 Jan/);
+  });
+});

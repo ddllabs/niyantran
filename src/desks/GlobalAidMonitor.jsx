@@ -190,7 +190,7 @@ export default function GlobalAidMonitor({ workspaceScope = '', feed, selected, 
           <span>
             <b>{view.length}</b> records
           </span>
-          <span>Click a row for event analytics</span>
+          <span>Select a row for event analytics</span>
         </div>
         <div className="alw-tablewrap">
           <table className="alw-table">
@@ -208,14 +208,14 @@ export default function GlobalAidMonitor({ workspaceScope = '', feed, selected, 
               {view.map((p) => (
                 <tr key={p.id} className={p.id === current?.id ? 'alw-row-selected' : ''} onClick={() => pick(p)} {...rowDragProps(p.row || p, { title: p.name, feature: feed?.feature })}>
                   <td title={p.name}>{p.name}<CorpusCapability row={p.row || p} feed={feed} /></td>
-                  <td className="alw-kind">
+                  <td className="alw-kind" data-label="Institution / region">
                     {p.agency}
                     <div className="gaw-sub">{p.region}</div>
                   </td>
-                  <td className="alw-members">{money(p.requirement)}</td>
-                  <td className="alw-members">{compact(p.target)}</td>
-                  <td className="alw-obligation">{p.status}</td>
-                  <td className="alw-date">{p.dataThrough}</td>
+                  <td className="alw-members" data-label="Requirement">{money(p.requirement)}</td>
+                  <td className="alw-members" data-label="People target">{compact(p.target)}</td>
+                  <td className="alw-obligation" data-label="Record status">{p.status}</td>
+                  <td className="alw-date" data-label="Data through">{p.dataThrough}</td>
                 </tr>
               ))}
             </tbody>

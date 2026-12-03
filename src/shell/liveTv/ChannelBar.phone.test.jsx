@@ -1,5 +1,5 @@
 // F500 T2: the phone selector row. Segments on the left, two icon buttons on the right (Channels, Paste a link), the
-// paste field under them and the strip below. The buttons are phone-only (CSS hides them from 601px), so they are in
+// paste field under them and the strip below. The buttons are phone-only (CSS hides them from 769px), so they are in
 // the markup at every width; the order here is the keyboard order, which must equal the visual order.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { harness, elements } from '../hookHarness.js';
