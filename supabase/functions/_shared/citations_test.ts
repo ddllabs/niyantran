@@ -12,6 +12,7 @@ import {
   recoverHandleCitations,
   renumberCitations,
   stripInventedMarkers,
+  textCitation,
 } from './citations.ts';
 
 const fixture = JSON.parse(await Deno.readTextFile(new URL('../../../src/lib/__fixtures__/citations.json', import.meta.url))) as {
@@ -266,8 +267,8 @@ Deno.test('pageEvidenceMaps caps boxes at 20, skips null or out-of-range boxes a
 Deno.test('citedPageRefs: distinct ids of the given chunks only, none for old chunks', () => {
   const a = pageChunk('a', { block_ids: ['b1', 'b2'], image_ids: ['i1'] });
   const b = pageChunk('b', { block_ids: ['b2', 'b3'], image_ids: ['i1', 'i2'] });
-  assertEquals(citedPageRefs([a, b, chunk('old')]), { blockIds: ['b1', 'b2', 'b3'], imageIds: ['i1', 'i2'] });
-  assertEquals(citedPageRefs([chunk('old')]), { blockIds: [], imageIds: [] });
+  assertEquals(citedPageRefs([a, b, chunk('old')]), { blockIds: ['b1', 'b2', 'b3'], imageIds: ['i1', 'i2'], privateBlockIds: [] });
+  assertEquals(citedPageRefs([chunk('old')]), { blockIds: [], imageIds: [], privateBlockIds: [] });
   // Bounded per chunk: all of a chunk's blocks share one page, so a box is null
   // for all of them or none; twice the cap leaves room for missing rows.
   const wide = pageChunk('w', { block_ids: Array.from({ length: 100 }, (_, i) => `w${i}`), image_ids: undefined });
@@ -361,4 +362,29 @@ Deno.test('F455: a private file chunk is cited with its file name, source_origin
   const [shared] = buildSources({ 1: chunk('s') }, [1]) as TextCitation[];
   assertEquals(shared.title, 'T s');
   assertEquals('source_origin' in shared || 'file_id' in shared, false);
+});
+
+Deno.test('F552 citedPageRefs lists a private chunk\'s blocks apart and reads no image for it', () => {
+  const shared = { id: 'c1', document_id: 'd', block_ids: ['b1'], image_ids: ['i1'] } as unknown as Chunk;
+  const own = { id: 'c2', document_id: 'f', source_origin: 'private', file_id: 'f', block_ids: ['p1', 'p2'], image_ids: ['i9'] } as unknown as Chunk;
+  assertEquals(citedPageRefs([shared, own]), { blockIds: ['b1'], imageIds: ['i1'], privateBlockIds: ['p1', 'p2'] });
+});
+
+Deno.test('F552 a private page chunk becomes a pdf_page citation with its span, boxes and extract_hash, still private', () => {
+  const own = {
+    id: 'c2', document_id: 'f-1', file_id: 'f-1', source_origin: 'private', source_kind: 'pdf_page', page_number: 2,
+    char_from: 40, char_to: 90, content: 'x', title: '', file_name: 'Budget.pdf', text_hash: 'h', similarity: 1, chunk_index: 0,
+    block_ids: ['p1'],
+  } as unknown as Chunk;
+  const evidence = pageEvidenceMaps([own], {
+    blocks: [{ id: 'p1', document_id: 'f-1', extract_hash: 'xh', page_number: 2, x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.3 }],
+    images: [],
+  });
+  const c = textCitation(1, own, evidence);
+  assertEquals([c.source_kind, c.page_number, c.char_from, c.char_to, c.extract_hash, c.source_origin, c.file_id, c.title],
+    ['pdf_page', 2, 40, 90, 'xh', 'private', 'f-1', 'Budget.pdf']);
+  assertEquals(c.boxes, [{ page: 2, x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.3 }]);
+  // A block of another file is not boxed on this one.
+  const other = pageEvidenceMaps([own], { blocks: [{ id: 'p1', document_id: 'f-2', extract_hash: 'xh', page_number: 2, x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.3 }], images: [] });
+  assertEquals(other.boxesByChunk.size, 0);
 });

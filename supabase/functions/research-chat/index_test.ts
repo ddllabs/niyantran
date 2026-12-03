@@ -733,6 +733,31 @@ Deno.test('page evidence: one bounded service read per table, by id, never a sto
   await assertRejects(() => d.pageEvidence({ blockIds: ['b1'], imageIds: [] }));
 });
 
+Deno.test('F552 page evidence: a private file\'s blocks are read as the reader, file_id as document_id, never by the service', async () => {
+  const f = fixture();
+  f.setReply((_side, table, _op, _value, filters = []) => {
+    const ids = (filters.find(([op]) => op === 'in')?.[2] ?? []) as string[];
+    if (table === 'user_file_page_blocks' || table === 'document_page_blocks') {
+      return { data: ids.map((id) => ({ id, document_id: table === 'user_file_page_blocks' ? 'file-1' : 'd', extract_hash: 'x', page_number: 2, x0: 0, y0: 0, x1: 1, y1: 1 })), error: null };
+    }
+    return { data: [], error: null };
+  });
+  const d = createDependencies(request(), f.runtime);
+  await d.requireUser(request());
+  const rows = await d.pageEvidence({ blockIds: ['b1'], imageIds: [], privateBlockIds: ['p1', 'p2'] });
+  assertEquals(rows.blocks.map((b: { id: string; document_id: string }) => [b.id, b.document_id]), [['b1', 'd'], ['p1', 'file-1'], ['p2', 'file-1']]);
+  const own = f.calls.filter((c) => c.table === 'user_file_page_blocks');
+  assertEquals(own.map((c) => c.side), ['caller']);
+  assertEquals(own[0].columns, 'id,document_id:file_id,extract_hash,page_number,x0,y0,x1,y1');
+  assertEquals(own[0].filters, [['in', 'id', ['p1', 'p2']]]);
+  assert(own[0].signal, 'bounded');
+
+  // No private ids, no read of the private table (it may not exist yet).
+  const before = f.calls.length;
+  await d.pageEvidence({ blockIds: ['b1'], imageIds: [] });
+  assertEquals(f.calls.slice(before).filter((c) => c.table === 'user_file_page_blocks').length, 0);
+});
+
 // Last in the file on purpose: the module list is cached for the isolate, and
 // this is the test that fills the cache.
 Deno.test('document modules come from document_modules() pairs, not a capped per-document read', async () => {

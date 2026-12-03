@@ -381,6 +381,12 @@ chain() {
     storage_quota_standard)
       USER_FILES_FULL=1 chain user_files_quota_complete
       FILES+=("$(as_non_superuser 20261203120000_storage_quota_standard.sql)") ;;
+    # F552: a private PDF's pages, blocks and chunk spans. file_manager_upload_sweep's chain (the whole file-manager
+    # chain), then the migration, as a non-superuser. The vacuity check drops the last: public.user_file_pages is missing
+    # and check 1 fails.
+    user_file_pages)
+      chain file_manager_upload_sweep
+      FILES+=("$(as_non_superuser 20261204100000_user_file_pages.sql)") ;;
     factcheck_session_record)
       chain factcheck_capture_route
       FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)"

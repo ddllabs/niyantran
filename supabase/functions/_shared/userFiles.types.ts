@@ -319,10 +319,22 @@ export interface UserFileChunkCommitRow {
   metadata: Record<string, unknown>;
   block_ids: string[];
   image_ids: string[];
+  /** F552: 'pdf_page' for a PDF chunk that stays on one page (chunkPages); absent for DOCX, TXT and spreadsheets. */
+  source_kind?: 'pdf_page';
+}
+
+/** F552: Mistral's block, table and image metadata kept with a checkpointed page (no image bytes). */
+export interface UserFileOcrBoxFields {
+  top_left_x?: number | null;
+  top_left_y?: number | null;
+  bottom_right_x?: number | null;
+  bottom_right_y?: number | null;
 }
 
 /**
  * Checkpointed Mistral OCR page data for an in-flight user file job.
+ * F552: blocks, tables and image ids are kept too (pages read before F552 have none), so the page can be composed and
+ * chunked exactly as a library page is.
  */
 export interface UserFileOcrPageCheckpoint {
   page_number: number;
@@ -331,6 +343,45 @@ export interface UserFileOcrPageCheckpoint {
   footer: string | null;
   width_px: number | null;
   height_px: number | null;
+  blocks?: Array<UserFileOcrBoxFields & { type: string; content: string }>;
+  tables?: Array<{ id: string; content: string; format?: string }>;
+  images?: Array<UserFileOcrBoxFields & { id: string }>;
+}
+
+/** F552: a row of public.user_file_pages (mirrors document_pages). */
+export interface UserFilePageRow {
+  user_id: string;
+  file_id: string;
+  extract_hash: string;
+  page_number: number;
+  text: string;
+  char_from: number;
+  char_to: number;
+  header: string | null;
+  footer: string | null;
+  header_in_text: boolean;
+  footer_in_text: boolean;
+  width_px: number | null;
+  height_px: number | null;
+  dpi: number | null;
+}
+
+/** F552: a row of public.user_file_page_blocks (mirrors document_page_blocks); the id is chosen by the worker. */
+export interface UserFileBlockRow {
+  id: string;
+  user_id: string;
+  file_id: string;
+  extract_hash: string;
+  page_number: number;
+  block_index: number;
+  type: string;
+  x0: number | null;
+  y0: number | null;
+  x1: number | null;
+  y1: number | null;
+  char_from: number | null;
+  char_to: number | null;
+  content: string | null;
 }
 
 /**
@@ -355,6 +406,8 @@ export interface UserFileIngestDb {
   getOcrPages?(fileId: string): Promise<UserFileOcrPageCheckpoint[]>;
   saveOcrPages?(fileId: string, pages: UserFileOcrPageCheckpoint[]): Promise<void>;
   updateFileIndexStatus?(fileId: string, status: UserFileIndexStatus, error?: string | null): Promise<void>;
+  /** F552: replaces a file's pages and blocks (all extract hashes) with these, before its chunks are committed. */
+  replacePages?(fileId: string, pages: UserFilePageRow[], blocks: UserFileBlockRow[]): Promise<void>;
 }
 
 export interface UserFileStepDeps {

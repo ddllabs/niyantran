@@ -279,7 +279,8 @@ export interface HandlerDeps {
    * and document_page_images rows by id. Called at most once per turn, only
    * when a cited chunk links blocks or images; a rejection costs the citations
    * their boxes and images, never the turn. */
-  pageEvidence(ids: { blockIds: string[]; imageIds: string[] }, signal?: AbortSignal): Promise<PageEvidenceRows>;
+  /** F552: privateBlockIds are blocks of the reader's own files (user_file_page_blocks), read under the reader's RLS. */
+  pageEvidence(ids: { blockIds: string[]; imageIds: string[]; privateBlockIds?: string[] }, signal?: AbortSignal): Promise<PageEvidenceRows>;
   repairModel: string;
   /** answer-speed spec §1: search with the question before the first model call. On in
    * production (index.ts); the scripted handler tests opt in, since their model scripts are
@@ -1688,7 +1689,7 @@ async function citedPageEvidence(
     if (e.kind === 'text' && citedIds.has(e.chunk.id) && !cited.includes(e.chunk)) cited.push(e.chunk);
   }
   const refs = citedPageRefs(cited);
-  if (!refs.blockIds.length && !refs.imageIds.length) return undefined;
+  if (!refs.blockIds.length && !refs.imageIds.length && !refs.privateBlockIds.length) return undefined;
   try {
     return pageEvidenceMaps(cited, await deps.pageEvidence(refs, signal));
   } catch (error) {

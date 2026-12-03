@@ -21,6 +21,10 @@
  *
  * Errors carry a fixed message and a `code`. Neither the server's text nor the URL is ever
  * attached: the signed URL is a bearer credential.
+ *
+ * F552: a client made with `privateFiles: true` asks for the reader's own file instead
+ * (`{file_id, source_origin: 'private', page}`); document-file answers it as the file's one part, signed in the
+ * `user-files` bucket under the reader's own folder, and only such a path is accepted.
  */
 import { accessToken, functionsUrl } from './supabaseClient.js';
 
@@ -54,17 +58,26 @@ function layoutPartIndex(parts, page) {
  * cannot point the range fetch or the stored-copy tab elsewhere on the project origin.
  */
 const SIGNED_PATH = /^object\/sign\/corpus\/files\/[0-9a-f]{64}\.pdf\?(?:[^#\\]*&)?token=[^&#\\]+(?:&[^#\\]*)?$/;
+/**
+ * F552: a private file's signature: the user-files bucket, under a user's folder (document-file signs only the
+ * caller's own), with a token. Dot segments are caught after the URL is resolved (below), percent-encoded ones too.
+ */
+const SIGNED_PRIVATE_PATH = /^object\/sign\/user-files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[^?#\\]+\?(?:[^#\\]*&)?token=[^&#\\]+(?:&[^#\\]*)?$/i;
 
 /** The validated part for `page`, or null when the success body is malformed. */
-function readPart(body, page, baseUrl) {
+function readPart(body, page, baseUrl, privateFiles = false) {
   if (!body || body.ok !== true || typeof body.signed_path !== 'string') return null;
   const path = body.signed_path.replace(/^\/+/, '');
-  if (!SIGNED_PATH.test(path)) return null;
+  const matched = (privateFiles ? SIGNED_PRIVATE_PATH : SIGNED_PATH).exec(path);
+  if (!matched) return null;
   if (!path || !isInt(body.part_index, 0) || !isInt(body.page_offset, 0) || !isInt(body.page_count, 1)
     || !isInt(body.byte_size, 1) || typeof body.expires_in !== 'number' || !Number.isFinite(body.expires_in)) return null;
   const root = `${baseUrl.replace(/\/+$/, '')}/`;
   const url = new URL(`storage/v1/${path}`, root);
-  if (url.origin !== new URL(root).origin || !url.pathname.startsWith(`${new URL(root).pathname}storage/v1/object/sign/corpus/files/`)) return null;
+  const prefix = privateFiles
+    ? `${new URL(root).pathname}storage/v1/object/sign/user-files/${matched[1]}/`
+    : `${new URL(root).pathname}storage/v1/object/sign/corpus/files/`;
+  if (url.origin !== new URL(root).origin || !url.pathname.startsWith(prefix)) return null;
   const part = {
     url: url.href,
     partIndex: body.part_index,
@@ -81,8 +94,9 @@ function readPart(body, page, baseUrl) {
  *   POSTs to `document-file` and resolves its parsed JSON body (success or refusal)
  * @param {string} deps.baseUrl   the Supabase project URL
  * @param {() => number} [deps.now]
+ * @param {boolean} [deps.privateFiles]  F552: ids are the reader's own file ids (user_files)
  */
-export function createDocumentFileClient({ request, baseUrl, now = Date.now }) {
+export function createDocumentFileClient({ request, baseUrl, now = Date.now, privateFiles = false }) {
   /** `${documentId}\u0000${partIndex}` → {part, documentId, expiresAt} */
   const cache = new Map();
   /**
@@ -112,14 +126,14 @@ export function createDocumentFileClient({ request, baseUrl, now = Date.now }) {
     const requestedAt = now();
     let body;
     try {
-      body = await request({ document_id: documentId, page });
+      body = await request(privateFiles ? { file_id: documentId, source_origin: 'private', page } : { document_id: documentId, page });
     } catch {
       throw failure('unavailable');
     }
     if (body && body.ok === false) {
       throw failure(REFUSAL_CODES.has(body.code) ? body.code : 'bad_response');
     }
-    const part = readPart(body, page, baseUrl);
+    const part = readPart(body, page, baseUrl, privateFiles);
     if (!part) throw failure('bad_response');
     const expiresAt = requestedAt + body.expires_in * 1000 - EXPIRY_MARGIN_MS;
     if (expiresAt > now()) cache.set(key(documentId, part.partIndex), { part, documentId, expiresAt });
@@ -153,9 +167,10 @@ export function createDocumentFileClient({ request, baseUrl, now = Date.now }) {
  * the same Supabase URL as the browser client (`VITE_SUPABASE_URL`, with supabaseClient's
  * fallback). Kept thin; the behaviour is tested through `createDocumentFileClient`.
  */
-export function defaultDocumentFileClient({ fetch: fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
+export function defaultDocumentFileClient({ fetch: fetchImpl = (...args) => globalThis.fetch(...args), privateFiles = false } = {}) {
   const url = functionsUrl('document-file');
   return createDocumentFileClient({
+    privateFiles,
     baseUrl: url.replace(/\/functions\/v1\/document-file$/, ''),
     async request(body) {
       const token = await accessToken();

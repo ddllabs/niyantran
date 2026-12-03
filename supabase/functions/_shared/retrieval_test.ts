@@ -875,3 +875,18 @@ Deno.test('F455: hydrateFileNames names private rows only', async () => {
   await hydrateFileNames([{ id: 'c3', document_id: 'd-1' }], () => { read++; return Promise.resolve([]); });
   assertEquals(read, 0);
 });
+
+Deno.test('F552 a match_user_files page row becomes a private pdf_page chunk; a row indexed before F552 stays a document chunk', async () => {
+  const page = await rowToChunk({
+    id: 'c1', file_id: 'f1', user_id: 'u1', chunk_index: 0, page_start: 2, page_end: 2, content: 'x', similarity: 0.9,
+    source_kind: 'pdf_page', page_number: 2, char_from: 40, char_to: 90, extract_hash: 'e'.repeat(64), block_ids: ['b1'],
+    source_origin: 'private',
+  });
+  assertEquals([page.source_kind, page.page_number, page.char_from, page.char_to, page.block_ids, page.document_id, page.file_id, page.source_origin],
+    ['pdf_page', 2, 40, 90, ['b1'], 'f1', 'f1', 'private']);
+  const old = await rowToChunk({
+    id: 'c2', file_id: 'f1', chunk_index: 1, page_start: 3, page_end: 3, content: 'y', similarity: 0.8,
+    source_kind: null, page_number: 3, char_from: null, char_to: null, extract_hash: null, block_ids: null, source_origin: 'private',
+  });
+  assertEquals([old.source_kind, old.page_number, old.char_from, old.char_to, 'block_ids' in old], ['document', 3, 0, 0, false]);
+});

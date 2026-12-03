@@ -43,6 +43,7 @@ export const PAGE_EVIDENCE_IDS = 100;
 // The storage path is deliberately not selected: nothing downstream of this
 // read needs it, and the model must never see one (chunk-contract spec).
 const BLOCK_COLUMNS = 'id,document_id,extract_hash,page_number,x0,y0,x1,y1';
+const PRIVATE_BLOCK_COLUMNS = 'id,document_id:file_id,extract_hash,page_number,x0,y0,x1,y1';
 const IMAGE_COLUMNS = 'id,document_id,extract_hash,page_number,sha256,mime';
 /** Which desk modules have indexed documents. Per-isolate; only an ingest moves it. */
 let documentModulesCache: DocumentModule[] | null = null;
@@ -681,8 +682,8 @@ export function createDependencies(req: Request, overrides: Partial<Runtime> = {
         rpc: (fn, a) => bounded((signal) => caller().rpc(fn, a).abortSignal(signal), r.timeoutMs, context.signal),
       }, args);
     },
-    pageEvidence: async ({ blockIds, imageIds }, signal) => {
-      caller();
+    pageEvidence: async ({ blockIds, imageIds, privateBlockIds = [] }, signal) => {
+      const own = caller();
       // One bounded service-role select per table, by id; paged only past
       // PAGE_EVIDENCE_IDS ids. The handler asks for the cited chunks' ids only.
       const read = async <T>(table: string, columns: string, ids: string[]): Promise<T[]> => {
@@ -697,11 +698,27 @@ export function createDependencies(req: Request, overrides: Partial<Runtime> = {
         }
         return out;
       };
-      const [blocks, images] = await Promise.all([
+      // F552: the reader's own files' blocks are read as the reader, so RLS (owner only) decides what comes back; the
+      // ids come from the reader's own chunks (match_user_files). file_id is read as document_id, which is what a
+      // private chunk's document_id holds.
+      const readOwn = async (ids: string[]): Promise<PageBlockRow[]> => {
+        const out: PageBlockRow[] = [];
+        for (let i = 0; i < ids.length; i += PAGE_EVIDENCE_IDS) {
+          const page = ids.slice(i, i + PAGE_EVIDENCE_IDS);
+          const rows = await query(
+            (s) => own.from('user_file_page_blocks').select(PRIVATE_BLOCK_COLUMNS).in('id', page).abortSignal(s),
+            signal,
+          );
+          if (Array.isArray(rows)) out.push(...(rows as PageBlockRow[]));
+        }
+        return out;
+      };
+      const [blocks, images, privateBlocks] = await Promise.all([
         read<PageBlockRow>('document_page_blocks', BLOCK_COLUMNS, blockIds),
         read<PageImageRow>('document_page_images', IMAGE_COLUMNS, imageIds),
+        readOwn(privateBlockIds),
       ]);
-      return { blocks, images };
+      return { blocks: [...blocks, ...privateBlocks], images };
     },
     repairModel: r.env('AI_REPAIR_MODEL') ?? '',
     presearch: true,

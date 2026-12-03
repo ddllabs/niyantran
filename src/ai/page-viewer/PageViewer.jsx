@@ -49,9 +49,14 @@ import '../research.css';
 import '../reader.css';
 import './viewer.css';
 
-/** One file client for the app, so part signatures are cached across viewers. */
+/** One file client for the app, so part signatures are cached across viewers. F552: one more for the reader's own files. */
 let sharedClient = null;
-function sharedDocumentFile() {
+let sharedPrivateClient = null;
+function sharedDocumentFile(origin) {
+  if (origin === 'private') {
+    if (!sharedPrivateClient) sharedPrivateClient = defaultDocumentFileClient({ privateFiles: true });
+    return sharedPrivateClient;
+  }
   if (!sharedClient) sharedClient = defaultDocumentFileClient();
   return sharedClient;
 }
@@ -341,10 +346,13 @@ function DocumentSearch({ search, view, onView }) {
  *   point 4). Nothing is reported while the document is loading or failed to load.
  */
 export default function PageViewer({
-  citation, revealRequest = null, client = supabase, documentFile = sharedDocumentFile(), loadPdfjs: load = loadPdfjs,
+  citation, revealRequest = null, client = supabase, documentFile: givenFile, loadPdfjs: load = loadPdfjs,
   fetch: fetchImpl = defaultFetch, storage, onDocumentState,
 }) {
-  const documentId = citation.document_id;
+  // F552: a citation of the reader's own PDF opens here too, read from their own file's pages and blocks.
+  const origin = citation.source_origin === 'private' ? 'private' : 'library';
+  const documentFile = givenFile ?? sharedDocumentFile(origin);
+  const documentId = origin === 'private' ? (citation.file_id || citation.document_id) : citation.document_id;
   const cited = citation.page_number;
   const [docState, setDocState] = useState({ status: 'loading' });
   const [docNonce, setDocNonce] = useState(0);
@@ -408,42 +416,43 @@ export default function PageViewer({
   useTipWarmth(sectionRef, true);
   useTipWarmth(fullSectionRef, fullOpen);
   const docSearch = useDocumentSearch({ client, documentId, extractHash: doc?.extract_hash ?? null, page });
-  const search = { ...docSearch, available: showPages && Boolean(doc?.extract_hash) };
+  // F552: search runs on the library's pages only (search_document_pages); a private file has none yet.
+  const search = { ...docSearch, available: showPages && Boolean(doc?.extract_hash) && origin !== 'private' };
   // The continuous Text view reads the page text in batches as it scrolls.
   const textContinuous = showPages && view === 'text' && textLayoutValue === 'continuous';
-  const pageTexts = usePageTexts({ client, documentId, extractHash: doc?.extract_hash ?? null, total, enabled: textContinuous });
+  const pageTexts = usePageTexts({ client, documentId, extractHash: doc?.extract_hash ?? null, total, enabled: textContinuous, origin });
 
   // The document and its parts.
   useEffect(() => {
     const abort = new AbortController();
     setDocState({ status: 'loading' });
-    loadDocument(client, documentId, abort.signal).then((result) => {
+    loadDocument(client, documentId, abort.signal, { origin }).then((result) => {
       if (!abort.signal.aborted) setDocState(result);
     });
     return () => abort.abort();
-  }, [client, documentId, docNonce]);
+  }, [client, documentId, docNonce, origin]);
 
   // One page loader per loaded document extraction.
   useEffect(() => {
     if (!doc) return undefined;
-    const loader = createPageLoader({ client, documentId, extractHash: doc.extract_hash, total });
+    const loader = createPageLoader({ client, documentId, extractHash: doc.extract_hash, total, origin });
     loaderRef.current = loader;
     return () => {
       loader.dispose();
       if (loaderRef.current === loader) loaderRef.current = null;
     };
-  }, [client, documentId, doc, total]);
+  }, [client, documentId, doc, total, origin]);
 
   // Every page's stored size, read once, so the continuous view lays out every page first.
   useEffect(() => {
     if (!doc || !showPages) return undefined;
     const abort = new AbortController();
     setSizes({ status: 'loading', rows: [] });
-    loadPageSizes(client, documentId, doc.extract_hash, abort.signal, { total }).then((result) => {
+    loadPageSizes(client, documentId, doc.extract_hash, abort.signal, { total, origin }).then((result) => {
       if (!abort.signal.aborted) setSizes({ status: result.status, rows: result.status === 'ok' ? result.rows : [] });
     });
     return () => abort.abort();
-  }, [client, documentId, doc, showPages, total]);
+  }, [client, documentId, doc, showPages, total, origin]);
 
   // The cited page's row and blocks, read once: its text column (Fit text), its boxes (the
   // overlay) and its text (the exact mark). A read that paging in the Text view aborted is retried.

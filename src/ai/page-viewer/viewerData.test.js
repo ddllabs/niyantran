@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_COLUMNS, DOCUMENT_COLUMNS, PAGE_COLUMNS, PAGE_SIZE_ROWS, PART_COLUMNS, TEXT_COLUMNS, createPageLoader, loadDocument, loadPageSizes, loadPageTexts, searchPages } from './viewerData.js';
+import { BLOCK_COLUMNS, DOCUMENT_COLUMNS, PAGE_COLUMNS, PAGE_SIZE_ROWS, PART_COLUMNS, TEXT_COLUMNS, USER_FILE_COLUMNS, createPageLoader, loadDocument, loadPageSizes, loadPageTexts, searchPages } from './viewerData.js';
 
 /**
  * A fake Supabase client. Every query is recorded as {table, columns, filters, order, signal};
@@ -313,5 +313,57 @@ describe('loadPageTexts', () => {
     const none = fakeClient(() => ({ data: [], error: null }));
     expect(await loadPageTexts(none, { documentId: 'd1', extractHash: '', from: 1, to: 10 })).toEqual({ status: 'ok', rows: [] });
     expect(none.queries).toHaveLength(0);
+  });
+});
+
+// F552: the reader's own PDF, read from user_files, user_file_pages and user_file_page_blocks (owner-only RLS).
+describe('F552 a private file as the viewer\'s source', () => {
+  const FILE = { id: 'f1', name: 'Budget note.pdf', extract_hash: 'xh', page_count: 4, size_bytes: 5000, index_status: 'indexed', upload_status: 'uploaded', deleted_at: null };
+
+  it('loads the file as a live document with one part, and reads no library table', async () => {
+    const client = fakeClient(() => ({ data: FILE, error: null }));
+    const out = await loadDocument(client, 'f1', undefined, { origin: 'private' });
+    expect(out).toEqual({
+      status: 'ok',
+      doc: { id: 'f1', title: 'Budget note.pdf', file_url: null, storage_path: 'user-files', extract_hash: 'xh', page_count: 4, indexed_at: 'indexed' },
+      parts: [{ part_index: 0, page_offset: 0, page_count: 4, byte_size: 5000 }],
+    });
+    expect(client.queries.map(q => [q.table, q.columns, q.filters])).toEqual([['user_files', USER_FILE_COLUMNS, { id: 'f1' }]]);
+  });
+
+  it('is gone in Trash or when not found, not live (no part) until indexed, and an error when the read fails', async () => {
+    expect(await loadDocument(fakeClient(() => ({ data: { ...FILE, deleted_at: '2026-12-01' }, error: null })), 'f1', undefined, { origin: 'private' })).toEqual({ status: 'gone' });
+    expect(await loadDocument(fakeClient(() => ({ data: null, error: null })), 'f1', undefined, { origin: 'private' })).toEqual({ status: 'gone' });
+    const indexing = await loadDocument(fakeClient(() => ({ data: { ...FILE, index_status: 'indexing' }, error: null })), 'f1', undefined, { origin: 'private' });
+    expect([indexing.doc.indexed_at, indexing.doc.storage_path, indexing.parts]).toEqual([null, null, []]);
+    expect(await loadDocument(fakeClient(() => ({ data: null, error: { message: 'x' } })), 'f1', undefined, { origin: 'private' })).toEqual({ status: 'error' });
+  });
+
+  it('reads a page and its blocks from the private tables by file_id', async () => {
+    const client = fakeClient(q => (q.table === 'user_file_pages'
+      ? { data: { page_number: 2, text: 'two', char_from: 5, char_to: 8, width_px: 1000, height_px: 2000 }, error: null }
+      : { data: [{ page_number: 2, type: 'text', x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.3 }], error: null }));
+    const loader = createPageLoader({ client, documentId: 'f1', extractHash: 'xh', total: 4, prefetch: false, origin: 'private' });
+    const out = await loader.load(2);
+    expect(out).toMatchObject({ status: 'ok', row: { text: 'two' }, blocks: [{ type: 'text', x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.3 }] });
+    expect(client.queries.map(q => [q.table, q.columns, q.filters])).toEqual([
+      ['user_file_pages', PAGE_COLUMNS, { file_id: 'f1', extract_hash: 'xh', page_number: 2 }],
+      ['user_file_page_blocks', BLOCK_COLUMNS, { file_id: 'f1', extract_hash: 'xh', page_number: 2 }],
+    ]);
+  });
+
+  it('reads page sizes and page texts from user_file_pages by file_id', async () => {
+    const client = fakeClient(() => ({ data: [], error: null }));
+    await loadPageSizes(client, 'f1', 'xh', undefined, { total: 4, origin: 'private' });
+    await loadPageTexts(client, { documentId: 'f1', extractHash: 'xh', from: 1, to: 4, origin: 'private' });
+    expect(client.queries.map(q => [q.table, q.filters.file_id, 'document_id' in q.filters])).toEqual([
+      ['user_file_pages', 'f1', false], ['user_file_pages', 'f1', false],
+    ]);
+  });
+
+  it('a library source still reads the library tables', async () => {
+    const client = fakeClient(() => ({ data: [], error: null }));
+    await loadPageTexts(client, { documentId: 'd1', extractHash: 'x', from: 1, to: 2 });
+    expect(client.queries[0]).toMatchObject({ table: 'document_pages', filters: { document_id: 'd1' } });
   });
 });

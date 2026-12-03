@@ -1,19 +1,21 @@
 // Feature F341: Ingestion worker step adapter for private user files.
-// Reuses Mistral OCR, document composition, chunkDocument (target 1000, overlap 200),
+// Reuses Mistral OCR, document composition, chunkPages (F552: page-bounded, as the library's index step),
 // and OpenRouter embeddings (1536 dims). Commits directly to public.user_file_chunks.
 
 import {
   type UserFileAdvancePatch,
+  type UserFileBlockRow,
   type UserFileChunkCommitRow,
   type UserFileClaimedJob,
   type UserFileIndexStatus,
   type UserFileIngestDb,
   type UserFileOcrPageCheckpoint,
+  type UserFilePageRow,
   type UserFileSettleCreditsParams,
   type UserFileStepOutcome,
 } from '../_shared/userFiles.types.ts';
-import { chunkDocument } from '../_shared/chunking.ts';
-import { composeDocument, type MistralPage } from '../_shared/pageText.ts';
+import { chunkPages, type PageChunkRow } from '../_shared/chunking.ts';
+import { type ComposedDocument, composeDocument, locateBlocks, type MistralPage } from '../_shared/pageText.ts';
 import {
   type EmbedDeps,
   type EmbedResult,
@@ -63,8 +65,20 @@ export function clearInMemoryOcrPages(): void {
   inMemoryOcrPages.clear();
 }
 
+const box = (b: { top_left_x?: number | null; top_left_y?: number | null; bottom_right_x?: number | null; bottom_right_y?: number | null }) => ({
+  top_left_x: b.top_left_x ?? null,
+  top_left_y: b.top_left_y ?? null,
+  bottom_right_x: b.bottom_right_x ?? null,
+  bottom_right_y: b.bottom_right_y ?? null,
+});
+
+/**
+ * The page as the worker keeps it between slices. F552: Mistral's blocks (with their boxes), tables and image ids are
+ * kept as the library keeps them (document_ocr_pages.raw), without the image bytes, so the page composes with its
+ * tables inlined and its citations can be boxed.
+ */
 export function toOcrCheckpoint(p: MistralOcrPage, pageNumber: number): UserFileOcrPageCheckpoint {
-  return {
+  const cp: UserFileOcrPageCheckpoint = {
     page_number: pageNumber,
     text: p.markdown,
     header: p.header ?? null,
@@ -72,6 +86,12 @@ export function toOcrCheckpoint(p: MistralOcrPage, pageNumber: number): UserFile
     width_px: p.dimensions?.width ?? null,
     height_px: p.dimensions?.height ?? null,
   };
+  if (p.blocks?.length) cp.blocks = p.blocks.map((b) => ({ type: b.type, content: b.content, ...box(b) }));
+  if (p.tables?.length) {
+    cp.tables = p.tables.map((t) => ({ id: t.id, content: t.content, ...(t.format ? { format: t.format } : {}) }));
+  }
+  if (p.images?.length) cp.images = p.images.map((im) => ({ id: im.id, ...box(im) }));
+  return cp;
 }
 
 export function toMistralPage(cp: UserFileOcrPageCheckpoint): MistralPage {
@@ -81,7 +101,67 @@ export function toMistralPage(cp: UserFileOcrPageCheckpoint): MistralPage {
     header: cp.header,
     footer: cp.footer,
     dimensions: cp.width_px && cp.height_px ? { width: cp.width_px, height: cp.height_px } : null,
+    blocks: cp.blocks ?? [],
+    tables: cp.tables ?? [],
+    images: cp.images ?? [],
   };
+}
+
+/** F552: a private PDF's pages, blocks and page-bounded chunks, built as the library's index step builds them. */
+export interface UserFilePdfPlan {
+  document: ComposedDocument;
+  chunks: PageChunkRow[];
+  pages: UserFilePageRow[];
+  blocks: UserFileBlockRow[];
+  /** `<page>:<block_index>` → the block row's id. */
+  blockIds: Map<string, string>;
+}
+
+/**
+ * Compose the checkpointed pages (in page order), chunk them with chunkPages (a chunk never crosses a page, keeps its
+ * global span and its blocks), and build the page and block rows. No I/O. Block ids are chosen here, so the chunks can
+ * name them without reading them back.
+ */
+export async function planUserFilePdf(
+  userId: string,
+  fileId: string,
+  extractHash: string,
+  checkpoints: readonly UserFileOcrPageCheckpoint[],
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<UserFilePdfPlan> {
+  const raws = [...checkpoints].sort((a, b) => a.page_number - b.page_number).map(toMistralPage);
+  const document = composeDocument(raws);
+  const { rows: chunks } = await chunkPages({ document, pages: raws });
+  const sources = new Map(raws.map((r) => [r.index + 1, r]));
+
+  const pages: UserFilePageRow[] = document.pages.map((p) => ({ user_id: userId, file_id: fileId, extract_hash: extractHash, ...p }));
+  const blocks: UserFileBlockRow[] = [];
+  const blockIds = new Map<string, string>();
+  for (const page of document.pages) {
+    const raw = sources.get(page.page_number);
+    const rawBlocks = raw?.blocks ?? [];
+    for (const located of locateBlocks(page.text, rawBlocks, raw?.dimensions)) {
+      const id = newId();
+      blockIds.set(`${page.page_number}:${located.block_index}`, id);
+      blocks.push({
+        id,
+        user_id: userId,
+        file_id: fileId,
+        extract_hash: extractHash,
+        page_number: page.page_number,
+        block_index: located.block_index,
+        type: located.type,
+        x0: located.box?.x0 ?? null,
+        y0: located.box?.y0 ?? null,
+        x1: located.box?.x1 ?? null,
+        y1: located.box?.y1 ?? null,
+        char_from: located.char_from,
+        char_to: located.char_to,
+        content: rawBlocks[located.block_index]?.content ?? null,
+      });
+    }
+  }
+  return { document, chunks, pages, blocks, blockIds };
 }
 
 export function isOutOfBoundsError(err: unknown): boolean {
@@ -103,9 +183,9 @@ export function isOutOfBoundsError(err: unknown): boolean {
  * Executes an interactive personal file indexing job.
  * Pipeline stages:
  *   1. OCR (Mistral OCR extraction page by page, respecting budgetMs and checkpointing).
- *   2. Compose & Chunk (compose OCR pages and run chunkDocument with 1000 target / 200 overlap).
+ *   2. Compose & Chunk (compose OCR pages and run chunkPages: a chunk keeps its page, span and blocks).
  *   3. Embed (OpenRouter embeddings via embedTexts).
- *   4. Commit (commit chunks to public.user_file_chunks).
+ *   4. Commit (pages and blocks to user_file_pages / user_file_page_blocks, then chunks to user_file_chunks).
  *   5. Advance & Settle credits (update job status, user_files index_status, and paise ledger).
  */
 export async function executeUserFileJob(
@@ -665,15 +745,16 @@ export async function executeUserFileJob(
   }
 
   // ─── Stage 2: Compose & Chunk ──────────────────────────────────────────────
-  const mistralPages: MistralPage[] = storedPages.map(toMistralPage);
-  const composedDoc = composeDocument(mistralPages);
-  const chunkRows = await chunkDocument(composedDoc.ocrText, {
-    targetChars: 1000,
-    overlapChars: 200,
-  });
+  // F552: as the library indexes a PDF (index-step.ts planIndex): chunkPages, so a chunk stays on its page with its span
+  // and blocks, and the embedding input carries the section as the library's does.
+  const safeSha = job.file_sha256 || '0'.repeat(64);
+  const ocrHashVal = await ocrHash(safeSha, OCR_MODEL);
+  const extractHashVal = await extractHash(ocrHashVal);
+  const plan = await planUserFilePdf(job.user_id, job.file_id, extractHashVal, storedPages);
+  const chunkRows = plan.chunks;
 
   // ─── Stage 3: Embedding via OpenRouter ─────────────────────────────────────
-  const textsToEmbed = chunkRows.map((c) => c.content);
+  const textsToEmbed = chunkRows.map((c) => c.embedding_input);
   let vectors: number[][] = [];
   let embedTokens = 0;
   let embedCost = 0;
@@ -729,43 +810,42 @@ export async function executeUserFileJob(
     }
   }
 
-  // ─── Stage 4: Commit Chunks to public.user_file_chunks ─────────────────────
-  const safeSha = job.file_sha256 || '0'.repeat(64);
-  const ocrHashVal = await ocrHash(safeSha, OCR_MODEL);
-  const extractHashVal = await extractHash(ocrHashVal);
-
+  // ─── Stage 4: Commit pages, blocks and chunks ──────────────────────────────
+  // The blocks a chunk names are written just before it (replacePages); a database without it gets no block links.
+  const writesPages = Boolean(deps.db.replacePages);
   const commitRows: UserFileChunkCommitRow[] = [];
   for (let i = 0; i < chunkRows.length; i++) {
     const c = chunkRows[i];
-    const page =
-      composedDoc.pages.find((p) => p.char_from <= c.charFrom && c.charFrom < p.char_to) ??
-      composedDoc.pages[0];
-    const pageNumber = page ? page.page_number : 1;
     const textHash = await sha256Hex(normalise(c.content));
 
     commitRows.push({
-      chunk_hash: c.chunkHash,
-      chunk_index: c.chunkIndex,
-      page_number: Math.max(1, pageNumber),
-      char_from: c.charFrom,
-      char_to: c.charTo,
+      chunk_hash: c.chunk_hash,
+      chunk_index: c.chunk_index,
+      page_number: c.page_number,
+      char_from: c.char_from,
+      char_to: c.char_to,
       content: c.content,
-      token_count: c.tokenEstimate,
+      token_count: c.token_estimate,
       text_hash: textHash,
       extract_hash: extractHashVal,
       embedding: vectors[i] ?? [],
       metadata: {
         source: 'user_file',
         file_name: job.file_name,
-        page_number: Math.max(1, pageNumber),
+        page_number: c.page_number,
+        section: c.section,
       },
-      block_ids: [],
+      block_ids: writesPages
+        ? c.block_refs.flatMap((ref) => plan.blockIds.get(`${ref.page_number}:${ref.block_index}`) ?? [])
+        : [],
       image_ids: [],
+      source_kind: 'pdf_page',
     });
   }
 
   if (commitRows.length > 0) {
     try {
+      await deps.db.replacePages?.(job.file_id, plan.pages, plan.blocks);
       await deps.db.commitChunks(job.user_id, job.file_id, commitRows);
     } catch (commitErr: unknown) {
       const errMsg = commitErr instanceof Error ? commitErr.message : String(commitErr);
