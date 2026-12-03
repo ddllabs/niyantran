@@ -22,3 +22,31 @@ describe('news cache and publication labels', () => {
     expect(savedHomeNews({ ...body, rows: [] }, now).rows).toEqual([]);
   });
 });
+
+describe('F545: the phone news states', () => {
+  it('keeps the saved stories after a failed check and says the check failed', async () => {
+    const { afterNewsCheck } = await import('./homeNews.js');
+    const saved = savedHomeNews(body, now);
+    const down = { ok: false, rows: [], note: 'nter.news stories are temporarily unavailable.' };
+    expect(afterNewsCheck(down, saved)).toMatchObject({ failed: true, body: { rows: [{ title: 'Current' }], stale: true, archive: true, note: down.note } });
+    expect(afterNewsCheck(down, null)).toEqual({ failed: true, body: down });
+    const up = { ok: true, delivery: 'publisher', rows: [{ title: 'New' }] };
+    expect(afterNewsCheck(up, saved)).toEqual({ failed: false, body: up });
+  });
+  it('names the four states: live, saved, loading, down', async () => {
+    const { homeNewsState } = await import('./homeNews.js');
+    expect(homeNewsState({ rows: 3 })).toBe('live');
+    expect(homeNewsState({ rows: 3, failed: true })).toBe('saved');
+    expect(homeNewsState({ rows: 0, loading: true })).toBe('loading');
+    expect(homeNewsState({ rows: 0, failed: true })).toBe('down');
+    expect(homeNewsState({ rows: 0 })).toBe('down');
+  });
+  it('gives a story card its age', async () => {
+    const { newsAgo } = await import('./homeNews.js');
+    expect(newsAgo(new Date(now - 47 * 60_000).toISOString(), now)).toBe('47m ago');
+    expect(newsAgo(new Date(now - 3 * 3600_000).toISOString(), now)).toBe('3h ago');
+    expect(newsAgo(new Date(now - 20_000).toISOString(), now)).toBe('just now');
+    expect(newsAgo('2026-10-20T10:00:00Z', now)).toBe('20 Oct 2026');
+    expect(newsAgo('nope', now)).toBe('');
+  });
+});
