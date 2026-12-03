@@ -119,7 +119,10 @@ export function recoverHandleCitations(answer: string, handles: Record<string, n
 /** At most this many boxes on one citation (chunk-contract spec, "Citation payload"). */
 export const MAX_CITATION_BOXES = 20;
 
-/** document_page_blocks as the handler's one evidence read returns it. Untrusted in shape: every field is checked. */
+/**
+ * document_page_blocks as the handler's one evidence read returns it (F552: or user_file_page_blocks, its file_id read
+ * as document_id, which is what a private chunk's document_id holds). Untrusted in shape: every field is checked.
+ */
 export interface PageBlockRow {
   id: string;
   document_id: string;
@@ -164,14 +167,18 @@ export interface PageEvidence {
  * dimensions, so its blocks are boxed all or none; the headroom is for rows
  * that no longer exist.
  */
-export function citedPageRefs(chunks: Chunk[]): { blockIds: string[]; imageIds: string[] } {
+export function citedPageRefs(chunks: Chunk[]): { blockIds: string[]; imageIds: string[]; privateBlockIds: string[] } {
   const blocks = new Set<string>();
   const images = new Set<string>();
+  // F552: a private file's blocks are in user_file_page_blocks and are read as the reader (its RLS), so they are
+  // listed apart. A private chunk has no image rows.
+  const privateBlocks = new Set<string>();
   for (const c of chunks) {
-    for (const id of (c.block_ids ?? []).slice(0, MAX_CITATION_BOXES * 2)) blocks.add(id);
-    for (const id of c.image_ids ?? []) images.add(id);
+    const into = c.source_origin === 'private' ? privateBlocks : blocks;
+    for (const id of (c.block_ids ?? []).slice(0, MAX_CITATION_BOXES * 2)) into.add(id);
+    if (c.source_origin !== 'private') for (const id of c.image_ids ?? []) images.add(id);
   }
-  return { blockIds: [...blocks], imageIds: [...images] };
+  return { blockIds: [...blocks], imageIds: [...images], privateBlockIds: [...privateBlocks] };
 }
 
 const unit = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;

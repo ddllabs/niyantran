@@ -66,3 +66,25 @@ for PDFs with a text layer (cost), and non-PDF files' viewer. Each is a separate
 
 Production: the migration and the three Edge Function deploys are applied only with the owner's explicit approval, as
 for 20261203120000.
+
+## Implementation (2026-12-03)
+
+Built on local `task/f552-private-citations`; nothing deployed.
+
+| Step | Change | Evidence |
+|---|---|---|
+| 1 | `20261204100000_user_file_pages.sql`: the two tables (owner reads, service_role writes, RLS forced), five nullable chunk columns, `match_user_files` recreated with them; self-check | `supabase/tests/run.sh user_file_pages`: 16 checks pass; vacuity ok |
+| 2 | `toOcrCheckpoint` keeps blocks, tables and image ids (no bytes), so tables are inlined as in the library; `planUserFilePdf` composes, runs `chunkPages`, builds page and block rows with ids chosen by the worker; pages and blocks are replaced before the chunks; the embedding input is `chunkPages`' (section included) | 7 new Deno tests, each failing on the old worker |
+| 3 | `citedPageRefs` lists private blocks apart; research-chat reads them from `user_file_page_blocks` with the reader's client (RLS), `file_id` as `document_id` | 4 new Deno tests |
+| 4 | `document-file` private reply adds `part_index 0`, `page_offset 0` | handler test updated |
+| 5 | `WorkSurface` sends a private `pdf_page` citation with a page to PageViewer; `viewerData` reads `user_files` / `user_file_pages` / `user_file_page_blocks` for a private source; `documentFile` signs private files (user-files path under a user folder only); search hidden for private files | 12 new Vitest tests (10 fail on the old code); the local viewer harness (`scripts/viewer-regression`, copied with a private client that throws on any library table) at 360, 390, 412 and 1280 px: page 12 of 18, the passage highlighted on the text layer and in view, only the private tables read, no errors |
+
+Compatibility. Rows indexed before F552 keep `source_kind` null and are still cited as `document` (the private reader).
+Until the migration is applied, research-chat and document-file behave as before. The new ingest-worker fails PDF
+indexing without the tables, so it is deployed after the migration. Deploy order: migration, ingest-worker,
+research-chat, document-file, then the website.
+
+Step 6 is not built. A re-index reuses the stored OCR pages but bills them again (F553). Two options:
+(a) fix F553 first, then have readers or the operator re-index; (b) leave existing files as they are, so they keep
+the private reader until re-indexed. Pages read before F552 have no blocks, so a scanned page highlights only after a
+fresh OCR. A text-layer PDF highlights either way.

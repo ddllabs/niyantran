@@ -5,15 +5,18 @@ import { assert, assertEquals, assertExists } from 'jsr:@std/assert@1';
 import {
   clearInMemoryOcrPages,
   executeUserFileJob,
+  toOcrCheckpoint,
   type UserFileStepDeps,
 } from './user-file-step.ts';
 import {
   type UserFileAdvancePatch,
+  type UserFileBlockRow,
   type UserFileChunkCommitRow,
   type UserFileClaimedJob,
   type UserFileIndexStatus,
   type UserFileIngestDb,
   type UserFileOcrPageCheckpoint,
+  type UserFilePageRow,
   type UserFileSettleCreditsParams,
   type UserFileSettleCreditsResult,
 } from '../_shared/userFiles.types.ts';
@@ -544,4 +547,149 @@ Deno.test('executeUserFileJob: a resumed job or a known page count is not counte
   };
   await executeUserFileJob(makeJob({ page_count: 2 }), deps);
   assertEquals(counted, 0);
+});
+
+// ─── F552: a private PDF is indexed as the library indexes one ───────────────
+
+function blockOcr(): (req: OcrRequest) => Promise<OcrCallResult> {
+  const pages: MistralOcrPage[] = [
+    {
+      index: 0,
+      markdown: '# Budget note\n\nThe fiscal deficit is 4.4 per cent of GDP in the revised estimate.\n\n[tbl-0.md](tbl-0.md)',
+      header: null,
+      footer: null,
+      dimensions: { width: 1000, height: 2000, dpi: 200 },
+      blocks: [
+        { type: 'title', content: 'Budget note', top_left_x: 100, top_left_y: 100, bottom_right_x: 900, bottom_right_y: 200 },
+        {
+          type: 'text', content: 'The fiscal deficit is 4.4 per cent of GDP in the revised estimate.',
+          top_left_x: 100, top_left_y: 300, bottom_right_x: 900, bottom_right_y: 400,
+        },
+      ],
+      tables: [{ id: 'tbl-0.md', content: '| Year | Deficit |\n|---|---|\n| 2026 | 4.4 |', format: 'markdown' }],
+      images: [{ id: 'img-0.jpeg', image_base64: 'data:image/jpeg;base64,AAAA', top_left_x: 1, top_left_y: 2, bottom_right_x: 3, bottom_right_y: 4 }],
+    },
+    {
+      index: 1,
+      markdown: 'Capital expenditure rises to 11.2 lakh crore.',
+      header: null,
+      footer: null,
+      dimensions: { width: 1000, height: 2000, dpi: 200 },
+      blocks: [{ type: 'text', content: 'Capital expenditure rises to 11.2 lakh crore.', top_left_x: 100, top_left_y: 500, bottom_right_x: 900, bottom_right_y: 600 }],
+      tables: [],
+      images: [],
+    },
+  ];
+  return (req) => {
+    const i = req.pages[0];
+    if (i >= pages.length) throw new IngestError('page_out_of_bounds', `Page index ${i} is out of bounds`, true, 400);
+    return Promise.resolve({ pages: [pages[i]], model: 'mistral-ocr-4-1', pagesProcessed: 1, docSizeBytes: 1, bytes: 1, latencyMs: 1 });
+  };
+}
+
+function withPages(db: UserFileIngestDb) {
+  const written: Array<{ fileId: string; pages: UserFilePageRow[]; blocks: UserFileBlockRow[] }> = [];
+  const order: string[] = [];
+  const commit = db.commitChunks;
+  db.commitChunks = (u, f, c) => { order.push('chunks'); return commit(u, f, c); };
+  db.replacePages = (fileId, pages, blocks) => {
+    order.push('pages');
+    written.push({ fileId, pages, blocks });
+    return Promise.resolve();
+  };
+  return { written, order };
+}
+
+Deno.test('F552 toOcrCheckpoint keeps blocks, tables and image ids with their boxes, and no image bytes', () => {
+  const cp = toOcrCheckpoint({
+    index: 0, markdown: 'x', blocks: [{ type: 'text', content: 'x', top_left_x: 1, top_left_y: 2, bottom_right_x: 3, bottom_right_y: 4 }],
+    tables: [{ id: 'tbl-0.md', content: '|a|', format: 'markdown' }],
+    images: [{ id: 'img-0.jpeg', image_base64: 'AAAA', top_left_x: 5, top_left_y: 6, bottom_right_x: 7, bottom_right_y: 8 }],
+  }, 1);
+  assertEquals(cp.blocks, [{ type: 'text', content: 'x', top_left_x: 1, top_left_y: 2, bottom_right_x: 3, bottom_right_y: 4 }]);
+  assertEquals(cp.tables, [{ id: 'tbl-0.md', content: '|a|', format: 'markdown' }]);
+  assertEquals(cp.images, [{ id: 'img-0.jpeg', top_left_x: 5, top_left_y: 6, bottom_right_x: 7, bottom_right_y: 8 }]);
+  assert(!JSON.stringify(cp).includes('AAAA'));
+  // A page with none of them stays as small as before.
+  assertEquals(Object.keys(toOcrCheckpoint({ index: 0, markdown: 'y' }, 1)).sort(),
+    ['footer', 'header', 'height_px', 'page_number', 'text', 'width_px']);
+});
+
+Deno.test('F552 a private PDF: page chunks with spans and blocks, pages and blocks written before the chunks', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  const { written, order } = withPages(db);
+  const outcome = await executeUserFileJob(makeJob({ page_count: 2 }), {
+    db, storage: fakeStorage(), ocr: blockOcr(), embed: fakeEmbed(1536), now: () => 1_000, budgetMs: 100_000,
+  });
+  assertEquals(outcome.status, 'completed');
+  assertEquals(order, ['pages', 'chunks']);
+
+  const [{ fileId, pages, blocks }] = written;
+  assertEquals(fileId, FILE_ID);
+  assertEquals(pages.map((p) => [p.page_number, p.user_id, p.file_id, p.extract_hash]),
+    [[1, USER_ID, FILE_ID, outcome.patch.extract_hash], [2, USER_ID, FILE_ID, outcome.patch.extract_hash]]);
+  // The table is inlined into the page text, not left as a placeholder.
+  assert(pages[0].text.includes('| 2026 | 4.4 |'));
+  assert(!pages[0].text.includes('[tbl-0.md]'));
+  assertEquals(blocks.length, 3);
+  const deficit = blocks.find((b) => b.content?.startsWith('The fiscal deficit'))!;
+  assertEquals([deficit.x0, deficit.y0, deficit.x1, deficit.y1], [0.1, 0.15, 0.9, 0.2]);
+  assertEquals(pages[0].text.slice(deficit.char_from!, deficit.char_to!), 'The fiscal deficit is 4.4 per cent of GDP in the revised estimate.');
+
+  const chunks = state.commits[0].chunks;
+  const ocrText = pages.map((p) => p.text).join('\n\n');
+  const blockIds = new Set(blocks.map((b) => b.id));
+  for (const c of chunks) {
+    assertEquals(c.source_kind, 'pdf_page');
+    assertEquals(c.extract_hash, outcome.patch.extract_hash);
+    const page = pages.find((p) => p.page_number === c.page_number)!;
+    // The span is global and inside its own page.
+    assert(page.char_from <= c.char_from && c.char_to <= page.char_to, `chunk ${c.chunk_index} leaves page ${c.page_number}`);
+    assertEquals(c.content, ocrText.slice(c.char_from, c.char_to));
+    for (const id of c.block_ids) assert(blockIds.has(id));
+  }
+  assert(chunks.some((c) => c.page_number === 2 && c.block_ids.length === 1));
+  assert(chunks.find((c) => c.page_number === 1)!.block_ids.includes(deficit.id));
+});
+
+Deno.test('F552 pages checkpointed before F552 (no blocks) still index as page chunks, with no block links', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  const { written } = withPages(db);
+  state.ocrCheckpoints.set(FILE_ID, [
+    { page_number: 1, text: 'First page text about the deficit.', header: null, footer: null, width_px: 1000, height_px: 2000 },
+    { page_number: 2, text: 'Second page text about capital expenditure.', header: null, footer: null, width_px: 1000, height_px: 2000 },
+  ]);
+  const outcome = await executeUserFileJob(makeJob({ page_count: 2, step: 'chunk' }), {
+    db, storage: fakeStorage(), embed: fakeEmbed(1536), now: () => 1_000, budgetMs: 100_000,
+  });
+  assertEquals(outcome.status, 'completed');
+  assertEquals(written[0].pages.length, 2);
+  assertEquals(written[0].blocks, []);
+  const chunks = state.commits[0].chunks;
+  assertEquals(chunks.map((c) => [c.page_number, c.source_kind, c.block_ids.length]), [[1, 'pdf_page', 0], [2, 'pdf_page', 0]]);
+});
+
+Deno.test('F552 a database without replacePages gets page chunks but no block links', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  const outcome = await executeUserFileJob(makeJob({ page_count: 2 }), {
+    db, storage: fakeStorage(), ocr: blockOcr(), embed: fakeEmbed(1536), now: () => 1_000, budgetMs: 100_000,
+  });
+  assertEquals(outcome.status, 'completed');
+  assert(state.commits[0].chunks.every((c) => c.source_kind === 'pdf_page' && c.block_ids.length === 0));
+});
+
+Deno.test('F552 a failed page write fails the job at commit and writes no chunks', async () => {
+  clearInMemoryOcrPages();
+  const { db, state } = createFakeDb();
+  db.replacePages = () => Promise.reject(new Error('user_file_pages insert: relation does not exist'));
+  const outcome = await executeUserFileJob(makeJob({ page_count: 2 }), {
+    db, storage: fakeStorage(), ocr: blockOcr(), embed: fakeEmbed(1536), now: () => 1_000, budgetMs: 100_000,
+  });
+  assertEquals(outcome.status, 'failed');
+  assertEquals(outcome.patch.error_code, 'commit_failed');
+  assertEquals(state.commits.length, 0);
+  assertEquals(state.fileStatuses.at(-1)?.status, 'indexing_failed');
 });

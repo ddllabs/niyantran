@@ -14,7 +14,7 @@ const EMPTY = new Map();
  *   `texts` holds the pages read so far: `ok` with the page's row (null for a page without text),
  *   or `error`.
  */
-export function usePageTexts({ client, documentId, extractHash, total, enabled }) {
+export function usePageTexts({ client, documentId, extractHash, total, enabled, origin }) {
   const [texts, setTexts] = useState(EMPTY);
   const knownRef = useRef(new Set());
   const abortRef = useRef(new AbortController());
@@ -26,7 +26,7 @@ export function usePageTexts({ client, documentId, extractHash, total, enabled }
     knownRef.current = new Set();
     setTexts(EMPTY);
     return () => abort.abort();
-  }, [client, documentId, extractHash]);
+  }, [client, documentId, extractHash, origin]);
 
   const need = useCallback((pages) => {
     if (!enabled) return;
@@ -34,7 +34,7 @@ export function usePageTexts({ client, documentId, extractHash, total, enabled }
     for (const batch of pagesToRead(pages, { known: knownRef.current, total })) {
       knownRef.current.add(batch);
       const [from, to] = batchPages(batch, total);
-      loadPageTexts(client, { documentId, extractHash, from, to, signal: abort.signal }).then((result) => {
+      loadPageTexts(client, { documentId, extractHash, from, to, signal: abort.signal, origin }).then((result) => {
         if (abort.signal.aborted || result.status === 'aborted') return;
         if (result.status !== 'ok') knownRef.current.delete(batch);
         setTexts((prev) => {
@@ -47,7 +47,7 @@ export function usePageTexts({ client, documentId, extractHash, total, enabled }
         });
       });
     }
-  }, [client, documentId, extractHash, total, enabled]);
+  }, [client, documentId, extractHash, total, enabled, origin]);
 
   return { texts, need };
 }

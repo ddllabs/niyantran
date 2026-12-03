@@ -456,9 +456,11 @@ describe('F457: a private file citation opens the private file viewer', () => {
     char_from: 0, char_to: 0, text_hash: 'h2', source_kind: 'document', page_number: 2,
   };
 
-  it('routes it to the private reader, a pdf_page private citation too', () => {
+  it('routes it to the private reader; F552: a private pdf_page citation with a page opens in the page viewer', () => {
     expect(resolveViewer({ kind: 'text', source: PRIVATE }, []).reader).toBe('private');
-    expect(resolveViewer({ kind: 'text', source: { ...PRIVATE, source_kind: 'pdf_page' } }, []).reader).toBe('private');
+    expect(resolveViewer({ kind: 'text', source: { ...PRIVATE, source_kind: 'pdf_page', char_to: 40 } }, []).reader).toBe('page');
+    // A pdf_page citation without a usable page is not readable at all; it never reaches the page viewer.
+    expect(resolveViewer({ kind: 'text', source: { ...PRIVATE, source_kind: 'pdf_page', page_number: 0 } }, []).reader).toBe(null);
     // Public documents keep their readers.
     expect(resolveViewer({ kind: 'text', source: LEGACY }, []).reader).toBe('text');
     expect(resolveViewer({ kind: 'text', source: PDF_PAGE }, []).reader).toBe('page');
@@ -468,5 +470,13 @@ describe('F457: a private file citation opens the private file viewer', () => {
     const html = renderToStaticMarkup(<WorkSurface viewer={{ kind: 'text', source: PRIVATE }} />);
     expect(html).toContain('Loading the file viewer');
     expect(html).not.toContain('ai-reader-file');
+  });
+
+  it('F552: renders the page viewer (lazily) for a private page citation, not the private reader', () => {
+    const html = renderToStaticMarkup(<WorkSurface viewer={{ kind: 'text', source: { ...PRIVATE, source_kind: 'pdf_page', char_to: 40 } }} />);
+    // The page viewer is the module mocked as the probe above; the private reader would show its own loading line.
+    expect(html).toContain('class="viewer-probe"');
+    expect(html).toContain('&quot;source_origin&quot;:&quot;private&quot;');
+    expect(html).not.toContain('Loading the file viewer');
   });
 });

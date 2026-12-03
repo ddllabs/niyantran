@@ -93,6 +93,35 @@ Deno.test('commitChunks sends only the columns user_file_chunks has', async () =
   assertEquals([row.page_start, row.page_end], [1, 1]);
 });
 
+// F552: a PDF page chunk also sends its page columns; the other rows are unchanged (the test above).
+Deno.test('F552 commitChunks sends a page chunk\'s source_kind, span, extract_hash and block_ids', async () => {
+  const { client, calls } = tableClient({});
+  await supabaseUserFileDb(client).commitChunks('u1', 'f1', [{
+    chunk_hash: 'c'.repeat(64), chunk_index: 0, page_number: 3, char_from: 40, char_to: 49, content: 'some text',
+    token_count: 3, text_hash: 't'.repeat(64), extract_hash: 'e'.repeat(64), embedding: [0.1], metadata: { a: 1 },
+    block_ids: ['b1'], image_ids: [], source_kind: 'pdf_page',
+  }]);
+  const [row] = calls.find((c) => c.op === 'insert')!.payload as Record<string, unknown>[];
+  assertEquals([row.page_start, row.page_end, row.source_kind, row.char_from, row.char_to, row.extract_hash, row.block_ids],
+    [3, 3, 'pdf_page', 40, 49, 'e'.repeat(64), ['b1']]);
+  assertEquals('metadata' in row || 'image_ids' in row || 'page_number' in row, false);
+});
+
+Deno.test('F552 replacePages deletes the file\'s blocks and pages, then inserts pages and blocks in slices', async () => {
+  const { client, calls } = tableClient({});
+  const page = (n: number) => ({ user_id: 'u1', file_id: 'f1', extract_hash: 'e', page_number: n, text: 't', char_from: 0, char_to: 1,
+    header: null, footer: null, header_in_text: false, footer_in_text: false, width_px: null, height_px: null, dpi: null });
+  const block = (n: number) => ({ id: `b${n}`, user_id: 'u1', file_id: 'f1', extract_hash: 'e', page_number: 1, block_index: n, type: 'text',
+    x0: null, y0: null, x1: null, y1: null, char_from: null, char_to: null, content: null });
+  await supabaseUserFileDb(client).replacePages!('f1', Array.from({ length: 501 }, (_, i) => page(i + 1)), [block(0)]);
+  assertEquals(calls.filter((c) => c.op === 'delete' || c.op === 'insert').map((c) => `${c.op} ${c.table}`), [
+    'delete user_file_page_blocks', 'delete user_file_pages',
+    'insert user_file_pages', 'insert user_file_pages', 'insert user_file_page_blocks',
+  ]);
+  const inserts = calls.filter((c) => c.op === 'insert' && c.table === 'user_file_pages').map((c) => (c.payload as unknown[]).length);
+  assertEquals(inserts, [500, 1]);
+});
+
 Deno.test('settleCredits always sends p_actual_cost_paise, which the function requires', async () => {
   const { client, calls } = tableClient({});
   const db = supabaseUserFileDb(client);

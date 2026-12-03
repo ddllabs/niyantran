@@ -29,11 +29,13 @@ import {
 import {
   USER_FILES_BUCKET,
   type UserFileAdvancePatch,
+  type UserFileBlockRow,
   type UserFileChunkCommitRow,
   type UserFileClaimedJob,
   type UserFileIndexStatus,
   type UserFileIngestDb,
   type UserFileOcrPageCheckpoint,
+  type UserFilePageRow,
   type UserFileSettleCreditsParams,
   type UserFileSettleCreditsResult,
 } from '../_shared/userFiles.types.ts';
@@ -53,6 +55,9 @@ function checkRange(op: string, from: number, to: number): void {
     throw new Error(`${op}: range ${from}-${to} is not a page of at most ${INGEST.readPage} rows`);
   }
 }
+
+/** F552: rows per insert of a private file's pages or blocks (a few hundred KB of JSON at most). */
+const USER_FILE_PAGE_BATCH = 500;
 
 function fail(op: string, error: { message: string } | null): void {
   if (error) throw new Error(`${op}: ${error.message}`);
@@ -259,8 +264,9 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     },
     async commitChunks(userId: string, fileId: string, chunks: UserFileChunkCommitRow[]) {
       if (!chunks.length) return { inserted: 0, deleted: 0 };
-      // F451: only the columns public.user_file_chunks has (page_number, char_from, char_to, extract_hash and metadata
-      // are not among them, and PostgREST refuses a row with an unknown column).
+      // F451: only the columns public.user_file_chunks has (page_number and metadata are not among them, and PostgREST
+      // refuses a row with an unknown column). F552: a PDF page chunk also sends its page columns (source_kind, span,
+      // extract_hash, block_ids), which 20261204100000 adds; DOCX, TXT and spreadsheet rows send none of them.
       const rows = chunks.map((c) => {
         const extra = c as unknown as { page_start?: number | null; page_end?: number | null };
         const pageStart = Math.max(1, extra.page_start ?? c.page_number ?? 1);
@@ -275,6 +281,9 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
           token_count: c.token_count,
           text_hash: c.text_hash,
           embedding: c.embedding,
+          ...(c.source_kind === 'pdf_page'
+            ? { source_kind: 'pdf_page', char_from: c.char_from, char_to: c.char_to, extract_hash: c.extract_hash, block_ids: c.block_ids }
+            : {}),
         };
       });
       const { error: delError } = await client.from('user_file_chunks').delete().eq('file_id', fileId);
@@ -282,6 +291,22 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
       const { error: insError } = await client.from('user_file_chunks').insert(rows);
       fail('user_file_chunks insert', insError);
       return { inserted: rows.length, deleted: 0 };
+    },
+    // F552: a private PDF's pages and blocks, replaced as a set (a re-index may change the extract hash), in slices of
+    // USER_FILE_PAGE_BATCH rows. Blocks go first on delete (nothing references a page row) and last on insert.
+    async replacePages(fileId: string, pages: UserFilePageRow[], blocks: UserFileBlockRow[]) {
+      const { error: delBlocks } = await client.from('user_file_page_blocks').delete().eq('file_id', fileId);
+      fail('user_file_page_blocks delete', delBlocks);
+      const { error: delPages } = await client.from('user_file_pages').delete().eq('file_id', fileId);
+      fail('user_file_pages delete', delPages);
+      for (let i = 0; i < pages.length; i += USER_FILE_PAGE_BATCH) {
+        const { error } = await client.from('user_file_pages').insert(pages.slice(i, i + USER_FILE_PAGE_BATCH));
+        fail('user_file_pages insert', error);
+      }
+      for (let i = 0; i < blocks.length; i += USER_FILE_PAGE_BATCH) {
+        const { error } = await client.from('user_file_page_blocks').insert(blocks.slice(i, i + USER_FILE_PAGE_BATCH));
+        fail('user_file_page_blocks insert', error);
+      }
     },
     async heartbeat(jobId: string, workerId: string) {
       await rpc('user_file_heartbeat', { p_job_id: jobId, p_worker_id: workerId });

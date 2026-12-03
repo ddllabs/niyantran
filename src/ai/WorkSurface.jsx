@@ -29,7 +29,8 @@ const isPage = value => Number.isSafeInteger(value) && value >= 1;
  * The single sanitising point (spec, "The flow" step 1): the open source and every entry of the
  * source list pass `sanitizeCitation` here, after the readability check, so the bubble, chip and
  * list paths all reach a viewer with malformed boxes, images and sections already removed.
- * `reader` picks the viewer: 'page' for a `pdf_page` citation with a page number, 'text' for
+ * `reader` picks the viewer: 'page' for a `pdf_page` citation with a page number (F552: the reader's own PDF too),
+ * 'private' for any other citation of the reader's own file, 'text' for
  * any other text citation (today's SourceReader), 'row' for a desk record, 'web' for the pages a
  * turn searched on the web (F130). Web pages are not citations: that case is decided before the
  * readability check, is never `invalid`, and never produces a `source`.
@@ -44,9 +45,13 @@ export function resolveViewer(viewer, sources) {
   const source = raw && !invalid ? sanitizeCitation(raw) : null;
   const list = (Array.isArray(sources) ? sources : []).filter(isReadableCitation).map(sanitizeCitation);
   let reader = null;
+  const pageCitation = source?.kind === 'text' && source.source_kind === 'pdf_page' && isPage(source.page_number);
   if (source?.kind === 'row') reader = 'row';
+  // F552: a page citation of the reader's own PDF opens in the same page viewer as a library one; an older private
+  // citation (no page span) and a DOCX or TXT passage keep the private reader.
+  else if (pageCitation) reader = 'page';
   else if (source?.kind === 'text' && isPrivateCitation(source)) reader = 'private';
-  else if (source?.kind === 'text') reader = source.source_kind === 'pdf_page' && isPage(source.page_number) ? 'page' : 'text';
+  else if (source?.kind === 'text') reader = 'text';
   return { source, invalid, sources: list, reader, pages: [], searches: null };
 }
 

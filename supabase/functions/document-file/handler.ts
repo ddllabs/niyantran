@@ -5,7 +5,7 @@
 // POST {document_id: uuid, page: int >= 1}
 //   200 {ok:true, signed_path, part_index, page_offset, page_count, byte_size, expires_in}
 // POST {file_id: uuid, source_origin?: 'private', page?: int >= 1}
-//   200 {ok:true, signed_path, page_count, byte_size, expires_in}
+//   200 {ok:true, signed_path, part_index: 0, page_offset: 0, page_count, byte_size, expires_in} (F552: one part)
 //   refusals {ok:false, code, error}, each with one fixed message:
 //     400 bad_request   not POST, a malformed or oversized body, a non-uuid id, a non-integer page
 //     401 unauthorized  no valid Supabase JWT
@@ -329,6 +329,10 @@ export async function handleDocumentFile(req: Request, deps: DocumentFileDeps): 
       {
         ok: true,
         signed_path: signedPath,
+        // F552: a private file is one stored object, so it answers as the one part of a library document does and the
+        // library's page viewer opens it unchanged.
+        part_index: 0,
+        page_offset: 0,
         page_count: typeof file.page_count === 'number' && file.page_count >= 1 ? file.page_count : 1,
         byte_size: file.size_bytes,
         expires_in: SIGN_SECONDS_PRIVATE,

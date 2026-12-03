@@ -297,3 +297,28 @@ it('repeated citation opens on the cited page still issue distinct scroll reques
   out = render({ ...props, revealRequest: {} });
   expect(sharedOf(out).textDocument.scrollRequest).toEqual({ page: 12, seq: first.seq + 1 });
 });
+
+// F552: a citation of the reader's own PDF opens in this viewer, reading their own file.
+describe('PageViewer for a private file', () => {
+  const PRIVATE = { ...CITATION, document_id: 'f1', file_id: 'f1', source_origin: 'private', title: 'Budget note.pdf' };
+  const ONE_PART = [{ part_index: 0, page_offset: 0, page_count: 30, byte_size: 5000 }];
+
+  it('loads the file as private, gives the pool its one part, and offers no search', async () => {
+    const { loadDocument } = await import('./viewerData.js');
+    loadDocument.mockClear();
+    docResult.current = { status: 'ok', doc: { ...LIVE, id: 'f1', storage_path: 'user-files', file_url: null }, parts: ONE_PART };
+    const out = await settle({ ...base, citation: PRIVATE });
+    expect(loadDocument).toHaveBeenCalledWith(base.client, 'f1', expect.anything(), { origin: 'private' });
+    expect(controllers).toHaveLength(1);
+    expect(controllers[0].options).toMatchObject({ documentId: 'f1', parts: ONE_PART, documentFile });
+    expect(sharedOf(out).search.available).toBe(false);
+  });
+
+  it('a library citation still loads as a library document, with search', async () => {
+    const { loadDocument } = await import('./viewerData.js');
+    loadDocument.mockClear();
+    const out = await settle({ ...base, citation: CITATION });
+    expect(loadDocument).toHaveBeenCalledWith(base.client, 'd1', expect.anything(), { origin: 'library' });
+    expect(sharedOf(out).search.available).toBe(true);
+  });
+});

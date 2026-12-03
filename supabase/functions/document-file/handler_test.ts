@@ -532,6 +532,9 @@ Deno.test('private file: successful citation viewing returns 200 with signed_pat
   assertEquals(r.json, {
     ok: true,
     signed_path: `object/sign/user-files/${USER}/${FILE_ID}/document.pdf?token=${SIG}`,
+    // F552: one part, so the library's page viewer opens it unchanged.
+    part_index: 0,
+    page_offset: 0,
     page_count: 5,
     byte_size: 4096,
     expires_in: SIGN_SECONDS_PRIVATE,

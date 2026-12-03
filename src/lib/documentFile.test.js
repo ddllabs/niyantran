@@ -345,3 +345,47 @@ describe('createDocumentFileClient signed_path shape', () => {
     expect(part.url).toBe(`http://127.0.0.1:54321/storage/v1/object/sign/corpus/files/${SHA}.pdf?token=abc.def`);
   });
 });
+
+// F552: the reader's own PDF, signed as the one part of a private file.
+describe('createDocumentFileClient with privateFiles', () => {
+  const FILE = '0b6f6f2f-5a10-4c2f-9d55-6f1c2a548a3e';
+  const USER = '11111111-2222-4333-8444-555555555555';
+  const reply = (signed_path, over = {}) => async () => ({
+    ok: true, signed_path, part_index: 0, page_offset: 0, page_count: 12, byte_size: 4096, expires_in: 60, ...over,
+  });
+
+  it('asks for the file by file_id as private, and accepts a user-files signature under a user folder', async () => {
+    const calls = [];
+    const ok = reply(`object/sign/user-files/${USER}/folder/Budget%20note.pdf?token=abc`);
+    const client = createDocumentFileClient({ request: async (b) => { calls.push(b); return ok(); }, baseUrl: BASE, now: clock().now, privateFiles: true });
+    const part = await client.partFor(FILE, 7);
+    expect(calls).toEqual([{ file_id: FILE, source_origin: 'private', page: 7 }]);
+    expect(part).toEqual({
+      url: `http://127.0.0.1:54321/storage/v1/object/sign/user-files/${USER}/folder/Budget%20note.pdf?token=abc`,
+      partIndex: 0, pageOffset: 0, pageCount: 12, byteSize: 4096,
+    });
+    // The one part answers every page without another request, while the signature lasts.
+    await client.partFor(FILE, 12);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refuses a corpus path, another bucket, dot segments or no token for a private file', async () => {
+    for (const bad of [
+      `object/sign/corpus/files/${'a'.repeat(64)}.pdf?token=t`,
+      `object/sign/user-files/not-a-uuid/x.pdf?token=t`,
+      `object/sign/user-files/${USER}/../${'0'.repeat(8)}-0000-4000-8000-000000000000/x.pdf?token=t`,
+      `object/sign/user-files/${USER}/%2e%2e/%2e%2e/corpus/x.pdf?token=t`,
+      `object/sign/user-files/${USER}/x.pdf`,
+      `object/sign/user-files/${USER}/x\\..\\y.pdf?token=t`,
+    ]) {
+      const client = createDocumentFileClient({ request: reply(bad), baseUrl: BASE, now: clock().now, privateFiles: true });
+      const error = await failure(client.partFor(FILE, 1));
+      expect([bad, error.message, error.code]).toEqual([bad, DOCUMENT_FILE_FAILED, 'bad_response']);
+    }
+  });
+
+  it('a library client still refuses a user-files signature', async () => {
+    const client = createDocumentFileClient({ request: reply(`object/sign/user-files/${USER}/x.pdf?token=t`), baseUrl: BASE, now: clock().now });
+    expect((await failure(client.partFor(DOC, 1))).code).toBe('bad_response');
+  });
+});
