@@ -6,6 +6,8 @@ import { fakeBrowser } from '../shell/fakeBrowser.js';
 import { elements, harness } from '../shell/hookHarness.js';
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
+// F541: the shell reads the phone layout; these test the desktop header (the phone's Back is FilesPhoneBar.test.jsx).
+vi.mock('./useFileManagerLayout.js', () => ({ default: () => ({ phone: false, tap: false }) }));
 vi.mock('./useFileManager.js', () => ({
   useFileManager: () => ({
     view: 'all', currentFolder: null, pathSegments: [], viewMode: 'list', sort: { field: 'name', direction: 'asc' },

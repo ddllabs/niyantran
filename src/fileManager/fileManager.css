@@ -1928,57 +1928,8 @@
     width: 100vw;
   }
 
-  /* F513: the selection bar on a phone. It was a 999 px pill, centred and capped at 90vw with no wrap: at 390 px its
-     804 px of buttons ran off both sides (Move, Download, Move to Trash and Clear were out of reach), and being
-     absolute inside a shell that can be taller than the window it could sit below the fold. Now a card fixed above
-     the bottom bar (56 px and the safe area), left to right across the window, whose buttons wrap, so every action
-     is on screen and 44 px high at 360 px. The count and Clear share the first row; Clear is matched by its label
-     because the markup is the desktop's. */
-  .fm-bulk-bar {
-    position: fixed;
-    left: calc(8px + var(--sal, 0px));
-    right: calc(8px + var(--sar, 0px));
-    bottom: calc(56px + var(--sab, 0px) + 8px);
-    transform: none;
-    max-width: none;
-    box-sizing: border-box;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px;
-    border-radius: 16px;
-    /* Above the upload queue (100) and the upload button (90), below the bottom bar (900) and the header. */
-    z-index: 110;
-    max-height: calc(100vh - 56px - 52px - var(--sab, 0px) - var(--sat, 0px) - 24px);
-    max-height: calc(100dvh - 56px - 52px - var(--sab, 0px) - var(--sat, 0px) - 24px);
-    overflow-y: auto;
-    animation: fm-sheet-up 0.2s ease-out;
-  }
-
-  .fm-bulk-bar .fm-bulk-count {
-    flex: 1 1 calc(100% - 50px);
-    min-width: 0;
-    padding-right: 0;
-    border-right: 0;
-  }
-
-  .fm-bulk-bar > button[aria-label="Clear selection"] {
-    order: 1;
-    flex: 0 0 auto;
-  }
-
-  .fm-bulk-bar > button:not([aria-label="Clear selection"]) {
-    order: 2;
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-
-  /* The inline padding of the Clear button is the desktop's; the tap area is not. */
-  .fm-bulk-bar > button {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 6px 10px !important;
-    justify-content: center;
-  }
+  /* F541: the selection bar on a phone is one slim row of icon buttons, in the F541 block at the end of this sheet
+     (F513's card of wrapping buttons grew to 162 px at 360 px and covered the whole list). */
 
   /* F513 OTHER-12 and BP-5: below this width the list is always the grid (useFileManagerLayout), so the toggle that
      chose between them did nothing. */
@@ -2526,4 +2477,658 @@
   button.fm-pill { position: relative; min-height: var(--chip-height); font-size: var(--fs-caption); }
   button.fm-pill::after { content: ""; position: absolute; inset: -4px 0; }
   .fm-grid-card input[type="checkbox"], .fm-table input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
+}
+
+/* ─── F541: Files on phones, redesigned (developer, 2026-12-03) ────────────────────────────────────────────────────────
+   At 360 by 740 the list was a 151 px window: the desktop header, a full-width search, the tabs, storage on its own row,
+   three selects, three buttons over two rows and the breadcrumb did not scroll, and one ticked file opened a selection
+   bar that covered the whole list. Now (FilesPhoneBar.jsx): one compact header row, slim tabs, one row with Filter, the
+   storage line and Upload; the page is one scroller, so all of it scrolls away with the list; the list is rows the
+   width of the screen; the selection bar is one 52 px row above the bottom nav. Sizes, buttons, padding and colours
+   come from the F537 tokens (src/index.css). Above 768 px nothing here applies. */
+@media (max-width: 768px) {
+  /* One scroller: the page, not the list under a fixed stack of bars. */
+  .fm-shell {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .fm-shell .fm-main-content {
+    flex: none;
+    min-height: auto;
+    max-width: none;
+    overflow-x: visible;
+    overflow-y: visible;
+    padding: 12px var(--gutter-phone) 24px;
+  }
+
+  /* Room for the selection bar, so the last row is not under it. */
+  .fm-shell.has-selection .fm-main-content {
+    padding-bottom: 72px;
+  }
+
+  .fm-phone-bar {
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* Row 1: Back, the title (or the search field), Search and More. The icon buttons reach into the side padding,
+     so their glyphs line up with the page's 16 px gutter. */
+  .fm-phone-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 52px;
+    padding: 4px var(--gutter-phone);
+    box-sizing: border-box;
+  }
+
+  .fm-phone-head > .fm-phone-icon-btn:first-child {
+    margin-left: -10px;
+  }
+
+  .fm-phone-more-wrap {
+    position: relative;
+    flex: none;
+    margin-right: -10px;
+  }
+
+  /* Borderless in the header and the sheet (.ui-btn--icon draws a box; index.css comes later in the bundle, so this
+     rule is scoped to win). */
+  .fm-shell .fm-phone-icon-btn {
+    flex: none;
+    width: var(--btn-height);
+    min-height: var(--btn-height);
+    padding: 0;
+    border-color: transparent;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--fg);
+  }
+
+  .fm-shell .fm-phone-icon-btn:active {
+    background: var(--bg);
+  }
+
+  .fm-phone-back,
+  .fm-phone-search-btn,
+  .fm-phone-more-btn {
+    color: var(--fg);
+  }
+
+  .fm-phone-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 0 0 4px;
+    font-size: var(--fs-title);
+    font-weight: var(--fw-bold);
+    line-height: 1.2;
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fm-phone-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    height: var(--btn-height);
+    padding: 0 0 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--bg);
+    box-sizing: border-box;
+  }
+
+  .fm-phone-search:focus-within {
+    border-color: var(--accent);
+  }
+
+  /* 16 px, so iOS Safari does not zoom the page when the field takes focus. */
+  .fm-phone-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--fg);
+    font-family: inherit;
+    font-size: var(--fs-lead);
+  }
+
+  .fm-phone-search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .fm-phone-search-clear {
+    color: var(--muted);
+  }
+
+  /* The More menu: under its button, 44 px items; the scrim takes the tap that closes it. */
+  .fm-more-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    background: transparent;
+  }
+
+  .fm-more-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 960;
+    min-width: 208px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow-sheet);
+    box-sizing: border-box;
+  }
+
+  .fm-more-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: var(--btn-height);
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg);
+    font-family: inherit;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-medium);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fm-more-item:active,
+  .fm-more-item:focus-visible {
+    background: var(--bg);
+    outline: none;
+  }
+
+  /* Row 2: the tabs, one row that scrolls sideways when it is wider than the screen. */
+  .fm-phone-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 var(--gutter-phone);
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* The last tab fades at the edge, so the row reads as one that scrolls. */
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+  }
+
+  .fm-phone-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fm-phone-tab {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--btn-height);
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-medium);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .fm-phone-tab:first-child {
+    margin-left: -10px;
+  }
+
+  .fm-phone-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: var(--fw-semibold);
+  }
+
+  .fm-phone-tabs .fm-tab-tag {
+    font-size: var(--fs-caption);
+  }
+
+  /* Row 3: Filter, the storage line and the one primary action. */
+  .fm-phone-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px var(--gutter-phone);
+    border-top: 1px solid var(--line);
+  }
+
+  .fm-phone-filter-btn {
+    flex: none;
+    gap: 6px;
+    padding: 0 12px;
+  }
+
+  .fm-phone-filter-btn.is-active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .fm-phone-filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--fs-caption);
+    font-weight: var(--fw-bold);
+    box-sizing: border-box;
+  }
+
+  .fm-phone-storage {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .fm-phone-storage-text {
+    font-size: var(--fs-caption);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fm-phone-storage-bar {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .fm-phone-storage-fill {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+
+  .fm-phone-storage-fill.warning {
+    background: var(--warn);
+  }
+
+  .fm-phone-storage-fill.danger {
+    background: var(--sb-alert-red);
+  }
+
+  .fm-phone-primary {
+    flex: none;
+    gap: 6px;
+    padding: 0 14px;
+  }
+
+  .fm-phone-upload {
+    box-shadow: none;
+  }
+
+  /* Inside a folder: the breadcrumb, a 44 px row whose parents are 44 px buttons. */
+  .fm-shell .fm-breadcrumbs-bar {
+    min-height: var(--btn-height);
+    padding: 0 var(--gutter-phone);
+    box-sizing: border-box;
+  }
+
+  .fm-shell .fm-crumb-btn {
+    min-height: var(--btn-height);
+    font-size: var(--fs-body);
+  }
+
+  .fm-shell .fm-crumb-current {
+    font-size: var(--fs-body);
+  }
+
+  /* The list: rows the width of the screen (the checkbox, the icon, the name over its size and date with the index
+     status, the item menu), in one panel. The grid card's markup is the desktop's; its head and body step aside
+     (display: contents) so their pieces take the row's places. */
+  .fm-shell .fm-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .fm-shell .fm-grid-card {
+    display: grid;
+    grid-template-columns: 44px 28px minmax(0, 1fr) auto 44px;
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "check icon title title menu"
+      "check icon meta pill menu";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+    min-height: 64px;
+    padding: 6px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    box-sizing: border-box;
+  }
+
+  .fm-shell .fm-grid-card:last-child {
+    border-bottom: 0;
+  }
+
+  .fm-shell .fm-grid-card:hover {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  .fm-shell .fm-grid-card.selected {
+    background: var(--accent-soft);
+  }
+
+  .fm-shell .fm-grid-card-head,
+  .fm-shell .fm-grid-card-body {
+    display: contents;
+  }
+
+  .fm-shell .fm-grid-card-head > :first-child {
+    grid-area: check;
+    position: relative;
+    z-index: 1;
+    justify-self: center;
+  }
+
+  .fm-shell .fm-grid-card-head > div {
+    grid-area: menu;
+    justify-self: center;
+  }
+
+  .fm-shell .fm-grid-card-head .fm-btn-icon {
+    position: relative;
+    z-index: 1;
+  }
+
+  .fm-shell .fm-grid-card-body > svg {
+    grid-area: icon;
+    justify-self: center;
+    width: 24px;
+    height: 24px;
+  }
+
+  .fm-shell .fm-grid-card-title {
+    grid-area: title;
+    align-self: end;
+    display: block;
+    width: 100%;
+    min-height: 0;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-medium);
+    line-height: 1.35;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg);
+  }
+
+  /* The name is the row's button (a tap on the row opens the item): its hit area is the whole row. The checkbox, the
+     item menu and the index chip sit above it. */
+  .fm-shell .fm-grid-card .fm-name-btn {
+    position: static;
+  }
+
+  .fm-shell .fm-grid-card .fm-name-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .fm-shell .fm-grid-card-body > div {
+    grid-area: pill;
+    justify-self: end;
+    position: relative;
+    z-index: 1;
+    margin-top: 0 !important;
+  }
+
+  /* The size, then the date where the row has room for it: a date that does not fit wraps onto a second line that is
+     not shown, rather than being cut to "·…". The index status trails them, by the item menu, away from the middle of
+     the row where a tap opens the item. */
+  .fm-shell .fm-grid-card-footer {
+    grid-area: meta;
+    align-self: center;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0;
+    height: 16px;
+    line-height: 16px;
+    overflow: hidden;
+    color: var(--muted);
+  }
+
+  .fm-shell .fm-grid-card-footer > span:first-child {
+    max-width: 100%;
+  }
+
+  /* A folder has no index status: its line takes the whole width. */
+  .fm-shell .fm-grid-card:not(:has(.fm-grid-card-body > div)) .fm-grid-card-footer {
+    grid-column: 3 / 5;
+  }
+
+  .fm-shell .fm-grid-card-footer > span + span::before {
+    content: "·";
+    margin: 0 6px;
+  }
+
+  /* The selection bar: one 52 px row of 44 px icon buttons (each named by its label, which is read, not drawn),
+     edge to edge on top of the bottom nav: Clear, the count, then the actions. */
+  .fm-bulk-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + var(--sab, 0px));
+    transform: none;
+    max-width: none;
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0;
+    height: 52px;
+    max-height: 56px;
+    padding: 0 calc(4px + var(--sar, 0px)) 0 calc(4px + var(--sal, 0px));
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--panel);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+    /* Above the upload queue (100), below the item menu (120) and the bottom nav (900). */
+    z-index: 110;
+    overflow-x: auto;
+    overflow-y: hidden;
+    animation: fm-sheet-up 0.2s ease-out;
+  }
+
+  .fm-bulk-bar .fm-bulk-count {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 4px;
+    border-right: 0;
+    font-size: var(--fs-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fm-bulk-bar .fm-bulk-count > span {
+    display: none;
+  }
+
+  .fm-bulk-bar > button[aria-label="Clear selection"] {
+    order: -1;
+  }
+
+  /* The inline padding of the Clear button is the desktop's; the tap area is not. */
+  .fm-bulk-bar > button {
+    flex: none;
+    width: var(--btn-height);
+    min-width: var(--btn-height);
+    min-height: var(--btn-height);
+    padding: 0 !important;
+    justify-content: center;
+    border-color: transparent;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--fg);
+  }
+
+  .fm-bulk-bar > button.fm-btn-primary {
+    color: var(--accent);
+  }
+
+  .fm-bulk-bar > button.fm-btn-danger {
+    color: var(--sb-alert-red);
+  }
+
+  .fm-bulk-bar > button svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .fm-bulk-bar > button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The Filter sheet: from the bottom, over the bottom nav, with the safe area below its buttons. */
+  .fm-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(17, 18, 27, 0.45);
+  }
+
+  .fm-sheet {
+    width: 100%;
+    max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px - var(--sat, 0px));
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 4px var(--gutter-phone) 0;
+    padding-bottom: calc(12px + var(--sab, 0px));
+    border-radius: 16px 16px 0 0;
+    background: var(--panel);
+    color: var(--fg);
+    box-shadow: var(--shadow-sheet);
+    outline: none;
+    animation: fm-sheet-up 0.2s ease-out;
+  }
+
+  .fm-sheet-body {
+    padding-bottom: 4px;
+  }
+
+  .fm-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+  }
+
+  .fm-sheet-title {
+    margin: 0;
+    font-size: var(--fs-lead);
+    font-weight: var(--fw-bold);
+    color: var(--fg);
+  }
+
+  .fm-sheet-close {
+    margin-right: -10px;
+  }
+
+  .fm-sheet-group {
+    padding: 10px 0 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .fm-sheet-group-label {
+    margin-bottom: 10px;
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semibold);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .fm-sheet-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .fm-sheet-chip {
+    gap: 6px;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-medium);
+  }
+
+  .fm-sheet-chip[aria-checked="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .fm-sheet-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .fm-sheet-actions .ui-btn--primary {
+    min-width: 120px;
+  }
+}
+
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .fm-sheet,
+  .fm-bulk-bar {
+    animation: none;
+  }
 }

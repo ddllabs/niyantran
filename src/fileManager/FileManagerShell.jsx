@@ -8,6 +8,9 @@
  *   Index Queue, New Folder, New Base, New Doc, Upload Here on right.
  * - Table Structure: 8 columns with normative data presentation.
  * - Responsive layouts for Desktop, Tablet, and Mobile.
+ * - F541: on a phone (768 px and below) the header, tabs and toolbar are FilesPhoneBar instead (one compact header
+ *   row, slim tabs, Filter with a sheet, Upload and a More menu), the page is one scroller and the breadcrumb shows
+ *   only inside a folder. Above that width the desktop markup below is unchanged.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -41,9 +44,12 @@ import FilePreviewModal from './FilePreviewModal.jsx';
 import IndexConfirmationModal from './IndexConfirmationModal.jsx';
 import MoveItemsModal from './MoveItemsModal.jsx';
 import UploadQueuePanel from './UploadQueuePanel.jsx';
+import FilesPhoneBar from './FilesPhoneBar.jsx';
+import useFileManagerLayout from './useFileManagerLayout.js';
 
 // F450: what is open inside the file manager and answers Escape itself (dialogs, the jobs drawer, a row's menu).
-const OPEN_LAYER_SELECTOR = '.fm-modal-backdrop, .fm-drawer-overlay, .fm-context-menu';
+// F541: the phone's Filter sheet and More menu too.
+const OPEN_LAYER_SELECTOR = '.fm-modal-backdrop, .fm-drawer-overlay, .fm-context-menu, .fm-sheet-backdrop, .fm-more-menu';
 
 /**
  * F450: whether an Escape keydown should take the user back out of the file manager: nothing inside is open to close
@@ -139,6 +145,8 @@ export default function FileManagerShell({ onClose } = {}) {
 
   const fileInputRef = useRef(null);
   const shellRef = useRef(null);
+  // F541: the phone layout (the same media query as fileManager.css and the shell's phone bar).
+  const { phone } = useFileManagerLayout();
 
   // F450: Escape leaves the file manager when nothing inside it is open, as Back does. The listener is added once, at
   // mount, so it runs before the listeners a dialog or menu adds when it opens: it sees that layer still open and
@@ -242,7 +250,7 @@ export default function FileManagerShell({ onClose } = {}) {
   return (
     <div
       ref={shellRef}
-      className="fm-shell"
+      className={`fm-shell${selectedCount > 0 ? ' has-selection' : ''}`}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -274,6 +282,29 @@ export default function FileManagerShell({ onClose } = {}) {
         }}
       />
 
+      {phone ? (
+        <FilesPhoneBar
+          onClose={onClose}
+          view={view}
+          setView={setView}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          quota={quota}
+          typeFilter={typeFilter}
+          indexStatusFilter={indexStatusFilter}
+          ownerFilter={ownerFilter}
+          setTypeFilter={setTypeFilter}
+          setIndexStatusFilter={setIndexStatusFilter}
+          setOwnerFilter={setOwnerFilter}
+          clearFilters={clearFilters}
+          onUpload={() => fileInputRef.current?.click()}
+          onNewFolder={openCreateFolderModal}
+          onIndexQueue={() => setIsJobsOpen(true)}
+          onEmptyTrash={() => setIsEmptyTrashConfirmOpen(true)}
+          emptyTrashDisabled={folders.length === 0 && files.length === 0}
+        />
+      ) : (
+      <>
       {/* ─── 1. Header (Left: Back, Icon, Title, Desc; Right: Global Search) ─── */}
       <header className="fm-header">
         <div className="fm-header-left">
@@ -373,6 +404,8 @@ export default function FileManagerShell({ onClose } = {}) {
           <StorageUsageGauge quota={quota} onRetry={() => refresh(false)} compact={true} />
         </div>
       </div>
+      </>
+      )}
 
       {/* ─── Notice / Info Banner (e.g. New Base, New Doc) ───────────────────── */}
       {noticeMessage && (
@@ -383,6 +416,7 @@ export default function FileManagerShell({ onClose } = {}) {
       )}
 
       {/* ─── 3. Filter and Action Toolbar (Single Horizontal Bar) ─────────────── */}
+      {!phone && (
       <div className="fm-filter-action-toolbar">
         {/* Left-side filters */}
         <div className="fm-toolbar-filters">
@@ -516,8 +550,11 @@ export default function FileManagerShell({ onClose } = {}) {
           </div>
         </div>
       </div>
+      )}
 
       {/* ─── Breadcrumb Navigation Rail ───────────────────────────────────────── */}
+      {/* F541: on a phone only inside a folder; at the top level the tab already names the place. */}
+      {(!phone || pathSegments.length > 0 || currentFolder) && (
       <DriveBreadcrumbs
         currentFolder={currentFolder}
         pathSegments={pathSegments}
@@ -528,6 +565,7 @@ export default function FileManagerShell({ onClose } = {}) {
           }
         }}
       />
+      )}
 
       {/* ─── 4. Main Table / Browser Content ──────────────────────────────────── */}
       <main className="fm-main-content">

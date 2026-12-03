@@ -1200,6 +1200,9 @@ export async function reconcilePendingStorageCleanups() {
   };
 }
 
+/** F541: the app_plan values renamed by 20261012120000_inr_plans.sql, as the storage gauge names them now. */
+const LEGACY_PLAN_NAMES = Object.freeze({ explorer: 'free', professional: 'pro', enterprise: 'max' });
+
 /**
  * Capability 5: Retrieves real-time storage quota and usage for the current user.
  * @returns {Promise<{ plan: string, quota_bytes: number, used_bytes: number, remaining_bytes: number, is_lapsed: boolean }>}
@@ -1218,14 +1221,20 @@ export async function getStorageQuota() {
     };
   }
 
-  // Determine user's active plan tier
+  // Determine user's active plan tier. F541: my_entitlement() returns one jsonb object (entitlement_from()), not a
+  // list; reading `ent[0]` left every account on 'free', so a Max account's badge read FREE beside its 50 GB limit.
+  // A lapsed plan comes back as 'explorer' with lapsed true; the badge names the plan that was granted. The plan
+  // names before 20261012120000_inr_plans.sql (explorer, professional, enterprise) are read as today's.
   let plan = 'free';
   let isLapsed = false;
   try {
-    const { data: ent } = await supabase.rpc('my_entitlement');
-    if (ent && ent[0]) {
-      plan = ent[0].plan || 'free';
-      isLapsed = !!ent[0].lapsed;
+    const { data } = await supabase.rpc('my_entitlement');
+    const ent = Array.isArray(data) ? data[0] : data;
+    if (ent && typeof ent === 'object') {
+      isLapsed = !!ent.lapsed;
+      const raw = String((isLapsed ? ent.granted_plan || ent.plan : ent.plan) || 'free');
+      const named = LEGACY_PLAN_NAMES[raw] || raw;
+      plan = Object.prototype.hasOwnProperty.call(STORAGE_TIER_QUOTA_BYTES, named) ? named : 'free';
     }
   } catch (_e) {
     // Defaults to free

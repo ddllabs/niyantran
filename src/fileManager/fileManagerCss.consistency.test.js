@@ -98,30 +98,33 @@ describe('F513 — every class the file manager components use has a rule', () =
   });
 });
 
-describe('F513 — the selection bar on a phone', () => {
+// F541: the bar was F513's card of wrapping buttons; at 360 px with one file ticked it was 162 px tall and covered the
+// whole list. It is now one row of icon buttons, edge to edge on top of the bottom nav.
+describe('F513, F541 — the selection bar on a phone', () => {
   const bar = decls('.fm-bulk-bar', phone);
 
-  it('is fixed above the bottom bar and the safe area, across the window, and wraps (it was a 90vw pill that did not)', () => {
+  it('is fixed on top of the bottom bar and the safe area, across the window, in one row that never wraps', () => {
     expect(bar).toMatch(/position:\s*fixed/);
-    expect(bar).toMatch(/flex-wrap:\s*wrap/);
+    expect(bar).toMatch(/flex-wrap:\s*nowrap/);
+    expect(bar).not.toMatch(/flex-wrap:\s*wrap/);
     expect(bar).toMatch(/max-width:\s*none/);
     expect(bar).toMatch(/transform:\s*none/);
     expect(bar).toMatch(/bottom:\s*calc\(56px \+ var\(--sab, 0px\)/);
     expect(bar).toMatch(/left:/);
     expect(bar).toMatch(/right:/);
-    expect(bar).toMatch(/overflow-y:\s*auto/); // a short landscape window scrolls the bar, not the page
+    expect(bar).toMatch(/max-height:\s*56px/);
   });
 
-  it('keeps its buttons 44 px high and above the upload queue (100), below the bottom bar (900)', () => {
-    expect(decls('.fm-bulk-bar > button', phone)).toMatch(/min-height:\s*44px/);
-    expect(decls('.fm-bulk-bar > button', phone)).toMatch(/min-width:\s*44px/);
+  it('keeps its buttons 44 px and above the upload queue (100), below the bottom bar (900)', () => {
+    expect(decls('.fm-bulk-bar > button', phone)).toMatch(/min-height:\s*var\(--btn-height\)/);
+    expect(decls('.fm-bulk-bar > button', phone)).toMatch(/min-width:\s*var\(--btn-height\)/);
     expect(zIndex(bar)).toBeGreaterThan(zIndex(decls('.fm-upload-queue-panel')));
     expect(zIndex(bar)).toBeLessThan(900);
   });
 
-  it('puts Clear selection on the first row beside the count', () => {
-    expect(decls('.fm-bulk-bar > button[aria-label="Clear selection"]', phone)).toMatch(/order:\s*1/);
-    expect(decls('.fm-bulk-bar .fm-bulk-count', phone)).toMatch(/flex:\s*1 1 calc\(100% - \d+px\)/);
+  it('puts Clear selection first, then the count, then the actions', () => {
+    expect(decls('.fm-bulk-bar > button[aria-label="Clear selection"]', phone)).toMatch(/order:\s*-1/);
+    expect(decls('.fm-bulk-bar .fm-bulk-count', phone)).toMatch(/flex:\s*1 1 auto/);
   });
 });
 
