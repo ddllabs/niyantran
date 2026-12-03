@@ -123,6 +123,9 @@
   .ltv-sheet-find { flex: none; min-width: 0; }
   /* 3px padding: the selected tile's 2px ring is not cut off at the scrolling body's sides (2026-12-03). */
   .ltv-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 3px; }
+  /* F551: the body scrolls; its rows keep their own height. Without this a long list squeezed the list tabs (which
+     scroll sideways, so their minimum height is 0) to a few pixels, a sliver that looked like a layer behind the list. */
+  .ltv-sheet-body > * { flex-shrink: 0; }
   .ltv-sheet-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--muted); }
   .ltv-sheet-segs { display: flex; flex-wrap: wrap; gap: 8px; }
   .ltv-pop-grid { grid-template-columns: 1fr; }

@@ -121,3 +121,13 @@ describe('4: the channel logo', () => {
     expect(last(decls(page, '.ltv-np-tile'), 'position')).toBe('relative');
   });
 });
+
+// F551 (2026-12-03, the developer's screenshot): opened from the list chip, the Channels sheet showed a sliver under
+// "TOP CHANNELS" that looked like a layer behind the list. The body is a scrolling flex column; the list tabs scroll
+// sideways (so their minimum height is 0) and a long list shrank them to a few pixels.
+describe('F551: the Channels sheet keeps its list tabs', () => {
+  it('no row of the scrolling sheet body shrinks', () => {
+    expect(last(decls(phoneBar, '.ltv-sheet-body'), 'overflow-y')).toBe('auto');
+    expect(last(decls(phoneBar, '.ltv-sheet-body > *'), 'flex-shrink')).toBe('0');
+  });
+});

@@ -27,7 +27,9 @@ export default function SuggestionPills({ questions, onPick, disabled = false, l
       {list.map((q) => (
         <li key={q} role="listitem">
           <button type="button" disabled={disabled || held} tabIndex={held ? -1 : undefined} onClick={() => onPick?.(q)}>
-            {q}
+            {/* F551: the text in its own span, so a phone can clamp it to two lines without clipping the button's
+                44px hit area (::after); picking a pill still puts the whole question in the composer. */}
+            <span className="ai-suggest-text">{q}</span>
           </button>
         </li>
       ))}
