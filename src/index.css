@@ -4550,6 +4550,9 @@ button.live-feed:hover { color: var(--fg); }
 .nh-moves .spk .nh-spark { display: block; width: 100%; max-width: 56px; }
 .nh-moves .up, .nh-latest .up { color: #15803d; text-align: right; white-space: nowrap; width: 18%; }
 .nh-moves .dn { color: #b91c1c; text-align: right; white-space: nowrap; width: 18%; }
+/* F545 follow-up: the light-theme rise and fall greens and reds read at about 2:1 on the dark theme. */
+.theme-dark .nh-q .up, .theme-dark .nh-moves .up, .theme-dark .nh-latest .up { color: #4ade80; }
+.theme-dark .nh-q .dn, .theme-dark .nh-moves .dn { color: #f87171; }
 
 .nh-latest, .nh-pulse { list-style: none; margin: 0; padding: 0; }
 .nh-latest li, .nh-pulse li {

@@ -104,7 +104,7 @@ export function markDeskTourDone(deskId) {
 export const HOME_TOUR_STEPS = [
   {
     title: 'Home brief',
-    body: 'Hot topics, markets and latest rows land here. Open any card to jump into a desk.',
+    body: 'Your desks, watchlist, markets and the latest news land here. Open any card to jump into a desk.',
   },
   {
     title: 'Choose a desk',
