@@ -375,6 +375,12 @@ chain() {
     # whole fact-check chain), analytics_events and 20261201150000 (admin_insights_period_start, the shared period rule), then
     # the session-record migration, each migration as a non-superuser. The vacuity check drops the last: the columns are
     # missing and section 0 fails.
+    # F546: one storage allowance for every paid plan. user_files_quota_complete's full chain (USER_FILES_FULL: the whole
+    # file-manager chain plus user_profiles and the plan chain behind entitlement_from), then the migration, as a
+    # non-superuser. The vacuity check drops the last: Pro and Max keep 5 GB and 50 GB and section 1 fails.
+    storage_quota_standard)
+      USER_FILES_FULL=1 chain user_files_quota_complete
+      FILES+=("$(as_non_superuser 20261203120000_storage_quota_standard.sql)") ;;
     factcheck_session_record)
       chain factcheck_capture_route
       FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)"
