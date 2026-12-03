@@ -12,6 +12,8 @@ import { AnnounceProvider, AnnouncerRegion, createAnnouncer, useAnnounce } from 
 import { MIC_LABEL_TEXT, PAST_TEXT, minutesText } from './factCheckText.js';
 import { CLAIM_CAP } from './pastSessions.js';
 import { usePastSessions } from './usePastSessions.js';
+import { PHONE_QUERY, useBackClose } from '../backStack.js';
+import { trapTab } from '../liveTv/focusTrap.js';
 
 function startedAt(iso) {
   const d = new Date(iso);
@@ -260,6 +262,142 @@ function Row({ session, channels, past }) {
   );
 }
 
+// 2026-12-03 round 2 (4), phones: My sessions is a short list, the latest PHONE_SHORT_LIST rows (the date and the
+// channel at the left, minutes and credits at the right, no ▸), with "See all" opening a full-height sheet of every
+// row (Back closes it, useBackClose). A row opens the same detail as on desktop, under it; while the sheet is open the
+// detail is drawn there only, so no id is on the page twice. Styles: factCheck.css (pst- classes).
+export const PHONE_SHORT_LIST = 3;
+const MY_SESSIONS = 'My sessions';
+
+function shortWhen(iso) {
+  const d = new Date(iso);
+  if (typeof iso !== 'string' || Number.isNaN(d.getTime())) return null;
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return <time dateTime={iso}>{d.toLocaleString([], { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit' })}</time>;
+}
+
+function CompactRow({ session, channels, past, showDetail }) {
+  const open = showDetail && past.openId === session.id;
+  const live = session.video_kind === 'live';
+  const used = typeof session.minutes_used === 'number' ? minutesText(session.minutes_used) : null;
+  const charged = typeof session.credits_charged === 'number' ? creditsText(session.credits_charged) : null;
+  const source = channelLabel(session.channel_id, channels);
+  return (
+    <li className="pst-row pst-row--compact">
+      <button type="button" className="pst-toggle pst-toggle--compact" data-pst="row" aria-expanded={open} aria-controls={`pst-detail-${session.id}`} onClick={() => past.toggle(session.id)}>
+        <span className="pst-c-main"><span className="pst-c-date">{shortWhen(session.started_at)}</span><span className="pst-c-channel">{source}</span></span>
+        <span className="pst-c-side">{used ? <span className="pst-used">{used}</span> : null}{charged ? <span className="pst-charged">{charged}</span> : null}</span>
+      </button>
+      {open ? (
+        <>
+          <Detail session={session} state={past.details[session.id]} past={past} source={source} />
+          {live
+            ? <DeleteControl session={session} removal={past.removal} onAsk={past.askDelete} onCancel={past.cancelDelete} onConfirm={past.confirmDelete} />
+            : <p className="pst-note">{PAST_TEXT.recordedKept}</p>}
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+/** The phone section as a function of the hook's state; `initialSheet` opens See all (tests). */
+export function PastSessionsPhoneView({ past, channels, initialSheet = false }) {
+  const heading = useRef(null);
+  const seeAll = useRef(null);
+  const sheetBox = useRef(null);
+  const sheetHeading = useRef(null);
+  const announcer = useRef(null);
+  if (!announcer.current) announcer.current = createAnnouncer();
+  const [sheet, setSheet] = useState(initialSheet);
+  const closeSheet = () => setSheet(false);
+  useBackClose(sheet, closeSheet);
+  // Focus goes to the sheet's heading when it opens, and back to See all when it closes.
+  const wasOpen = useRef(sheet);
+  useEffect(() => {
+    if (sheet) sheetHeading.current?.focus();
+    else if (wasOpen.current) seeAll.current?.focus();
+    wasOpen.current = sheet;
+  }, [sheet]);
+  const announced = past.notice === 'deleted';
+  useEffect(() => { if (announced) (wasOpen.current ? sheetHeading : heading).current?.focus(); }, [announced]);
+  const status = <p className="pst-status" role="status" aria-live="polite">{announced ? PAST_TEXT.deleted : ''}</p>;
+  let body;
+  if (past.phase === 'loading') {
+    body = <p className="fc-empty">{PAST_TEXT.loading}</p>;
+  } else if (past.phase === 'error') {
+    body = (
+      <>
+        <p className="pst-error" role="alert">{PAST_TEXT.loadError}</p>
+        <button type="button" className="ltv-action-btn" data-pst="retry" onClick={past.retry}>{PAST_TEXT.tryAgain}</button>
+      </>
+    );
+  } else if (past.rows.length === 0) {
+    body = <p className="fc-empty">{PAST_TEXT.empty}</p>;
+  } else {
+    body = (
+      <>
+        <ul className="pst-list pst-list--compact">
+          {past.rows.slice(0, PHONE_SHORT_LIST).map((s) => <CompactRow key={s.id} session={s} channels={channels} past={past} showDetail={!sheet} />)}
+        </ul>
+        {past.rows.length > PHONE_SHORT_LIST || past.hasMore ? (
+          <button type="button" className="ltv-action-btn pst-seeall" data-pst="see-all" aria-haspopup="dialog" ref={seeAll} onClick={() => setSheet(true)}>See all</button>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <AnnounceProvider value={announcer.current.say}>
+    <section className="pst pst--phone" aria-labelledby="pst-heading">
+      <h3 className="pst-heading" id="pst-heading" tabIndex={-1} ref={heading}>{MY_SESSIONS}</h3>
+      {sheet ? null : status}
+      {body}
+      <AnnouncerRegion announcer={announcer.current} />
+    </section>
+    {sheet ? (
+      <div
+        className="pst-sheet" role="dialog" aria-modal="true" aria-labelledby="pst-sheet-title" ref={sheetBox}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault?.(); closeSheet(); } else trapTab(e, sheetBox.current); }}
+      >
+        <div className="pst-sheet-head">
+          <h2 className="pst-sheet-title" id="pst-sheet-title" tabIndex={-1} ref={sheetHeading}>{MY_SESSIONS}</h2>
+          <button type="button" className="ltv-arrow pst-sheet-close" aria-label="Close my sessions" onClick={closeSheet}><span aria-hidden="true">×</span></button>
+        </div>
+        <div className="pst pst-sheet-body">
+          <p className="pst-note">{PAST_TEXT.intro}</p>
+          {status}
+          <ul className="pst-list pst-list--compact">
+            {past.rows.map((s) => <CompactRow key={s.id} session={s} channels={channels} past={past} showDetail />)}
+          </ul>
+          {past.moreFailed ? <p className="pst-error" role="alert">{PAST_TEXT.moreError}</p> : null}
+          {past.hasMore ? (
+            <button type="button" className="ltv-action-btn" data-pst="more" disabled={past.moreBusy} onClick={past.showMore}>
+              {past.moreBusy ? PAST_TEXT.showingMore : PAST_TEXT.showMore}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    ) : null}
+    </AnnounceProvider>
+  );
+}
+
+function usePhoneWidth() {
+  const read = () => {
+    try { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches === true; } catch { return false; }
+  };
+  const [phone, setPhone] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    let query = null;
+    try { query = window.matchMedia(PHONE_QUERY); } catch { return undefined; }
+    const sync = () => setPhone(query.matches === true);
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => query.removeEventListener?.('change', sync);
+  }, []);
+  return phone;
+}
+
 /** The section as a function of the hook's state. */
 export function PastSessionsView({ past, channels }) {
   const heading = useRef(null);
@@ -311,7 +449,8 @@ export function PastSessionsView({ past, channels }) {
 
 function PastSessionsBody({ sessionStatus, channels }) {
   const past = usePastSessions({ sessionStatus });
-  return <PastSessionsView past={past} channels={channels} />;
+  const phone = usePhoneWidth(); // 2026-12-03 round 2 (4): up to 768px, the short list
+  return phone ? <PastSessionsPhoneView past={past} channels={channels} /> : <PastSessionsView past={past} channels={channels} />;
 }
 
 /** Renders nothing, and reads nothing, unless the fact-check flag is on for this account (D3). */

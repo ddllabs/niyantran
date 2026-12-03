@@ -130,6 +130,43 @@
 @media (max-width: 1080px), (pointer: coarse) {
   .ltv-toptab, .ltv-find-input, .ltv-pop-close { min-height: 40px; }
 }
+/* ===== 2026-12-03 round 2 (1): compact channel chips in the phone switching row ===== */
+/* A tile's short name (ChannelBar.jsx, aria-hidden) is drawn only in the phone strip; everywhere else (the desktop bar,
+   the overlay, the sheet's grid) the tile is as it was. The tiles are reached through .ltv-strip-wrap (the strip's nav):
+   channelBar.layout.test.js keeps strip-tile rules on the strip itself to the wide block. Placed before the last phone
+   block, which liveTvPhoneSizes.test.js reads as the channel list's. */
+.ltv-chip-short { display: none; }
+@media (max-width: 768px) {
+  /* The bar loses its card on phones, so the strip has the row's whole width: the list chip, the strip, Paste a link. */
+  .ltv-channelcard.ltv-channelbar { padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .ltv-channelbar .ltv-row { column-gap: 6px; }
+  /* Each tile is the logo (or the coloured tag) over a short name: four whole tiles and part of the fifth across at
+     390px instead of one and a half. The full name and the status (LIVE, the language) stay the tile's accessible name,
+     visually hidden; the tooltip is the full name. One 44px tap at least; nothing is cut with an ellipsis: a short name
+     wider than 44px wraps between its words onto a second line, and a single long word widens its tile. */
+  .ltv-channelbar .ltv-strip { gap: 0; align-items: flex-start; scroll-padding-inline: 3px; }
+  .ltv-channelbar .ltv-strip-wrap .ltv-channel-chip {
+    flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    min-width: 44px; min-height: var(--btn-height); padding: 5px 2px 3px;
+    border-color: transparent; background: transparent; text-align: center;
+  }
+  .ltv-channelbar .ltv-strip-wrap .ltv-chip-tag { width: 30px; height: 30px; }
+  .ltv-channelbar .ltv-strip-wrap .ltv-channel-chip.active { background: var(--accent-soft); border-color: var(--accent); }
+  .ltv-channelbar .ltv-strip-wrap .ltv-chip-text {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .ltv-channelbar .ltv-strip-wrap .ltv-chip-short {
+    display: block; width: max-content; max-width: 44px; min-width: min-content;
+    font-size: var(--fs-caption); line-height: 12px; font-weight: var(--fw-semibold, 600);
+    color: var(--fg); white-space: normal; overflow-wrap: normal; text-wrap: balance;
+  }
+  .ltv-channelbar .ltv-strip-wrap .ltv-channel-chip.active .ltv-chip-short { color: var(--accent); }
+  /* Live: a ring in the live colour round the logo (a gap of the page colour between); soon: the same in amber. */
+  .ltv-channelbar .ltv-strip-wrap .ltv-channel-chip[data-status='live'] .ltv-chip-tag { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ltv-live); }
+  .ltv-channelbar .ltv-strip-wrap .ltv-channel-chip[data-status='soon'] .ltv-chip-tag { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ltv-soon); }
+}
+/* ===== end round 2 (1) ===== */
 /* F536 (DSN-16): on a phone the channel list's search box and category pills are 44px tap areas, like the buttons. */
 @media (max-width: 768px) {
   .ltv-toptab, .ltv-find-input, .ltv-pop-close, .ltv-sheet .ltv-category-pill { min-height: var(--btn-height); }
@@ -152,3 +189,4 @@
 .ltv-follow-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .ltv-refused-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .ltv-refused-note a { color: var(--accent); }
+

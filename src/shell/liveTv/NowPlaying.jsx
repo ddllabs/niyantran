@@ -20,8 +20,22 @@ const STAR = (
   </svg>
 );
 
+// 2026-12-03 round 2 (6), phones: the badge row and the old line become one meta line, "Curated feed · Hindi · News":
+// the state in words (with its dot), then the language and the kind, in words (no capitals or ids).
+const word = (s) => (typeof s === 'string' && s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '');
+function phoneMeta({ playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeChannel, activeVideo, selectedArchiveItem, linkId, infoNow }) {
+  if (linkId) return { tone: 'video', parts: ['YouTube link', infoNow?.isLive === true ? 'Live' : pastedVideoKind(infoNow) === 'recorded' ? 'Video' : ''] };
+  if (playbackMode === 'video') return { tone: 'video', parts: ['Video', activeVideo?.duration, activeVideo?.publishedAt?.split('T')[0]] };
+  if (playbackMode === 'archive') return { tone: 'archive', parts: ['Archive', selectedArchiveItem?.segment, selectedArchiveItem?.duration] };
+  const state = streamError || hlsNoSrc || (hlsHintOffline && hlsPlayedKey !== frameKey) ? ['offline', 'Offline']
+    : channelCard ? ['recent', { connecting: 'Connecting', unknown: "Can't check", refused: "Can't play here" }[channelCard] || 'No live stream']
+      : ytOnly ? ['recent', 'On YouTube']
+        : (liveSwitchedId || keepCurated) && labelFresh ? ['live', 'Live'] : ['recent', 'Curated feed'];
+  return { tone: state[0], parts: [state[1], activeChannel?.lang, word(activeChannel?.category)] };
+}
+
 export function renderNowPlaying({
-  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false,
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false, cardRetry = false,
 }) {
   // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
   // is first in the keyboard order as well. From 769px (601px before F527 (1)) it keeps its old place, after Return to Live Feed.
@@ -37,6 +51,10 @@ export function renderNowPlaying({
         : channelMark(activeChannel, 'ltv-np-tile', 'ltv-np-logo', { ariaHidden: true })}
       <div className="ltv-program-info">
         <h3 tabIndex={-1} ref={titleRef}>{preChannel ? '\u00a0' : programTitle}</h3>
+        {phone && !preChannel ? (() => {
+          const meta = phoneMeta({ playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeChannel, activeVideo, selectedArchiveItem, linkId, infoNow });
+          return <p className="ltv-np-meta"><span className={`ltv-np-dot ltv-np-dot--${meta.tone}`} aria-hidden="true" />{meta.parts.filter(Boolean).join(' · ')}</p>;
+        })() : null}
         {preChannel ? <>
           <div className="ltv-np-badges" aria-hidden="true"><span className="ltv-recent-badge"><span className="ltv-recent-dot" /> CURATED FEED</span></div>
           <p className="ltv-np-line" aria-hidden="true">{'\u00a0'}</p>
@@ -165,7 +183,17 @@ export function renderNowPlaying({
           </>
         )}
         {phone ? null : follow}
-        {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (
+        {/* 2026-12-03 round 2 (6): on phones a compact text button, "Open National desk"; desktop as it was. */}
+        {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (phone ? (
+          <button
+            type="button"
+            className="ltv-action-btn ltv-np-desk"
+            onClick={() => handleOpenDesk(activeChannel.deskId)}
+            title={`Open the ${TAB_LABEL.get(activeChannel.deskId)} desk`}
+          >
+            {`Open ${TAB_LABEL.get(activeChannel.deskId)} desk`}
+          </button>
+        ) : (
           <button
             type="button"
             className="ltv-action-btn primary"
@@ -174,7 +202,7 @@ export function renderNowPlaying({
           >
             Open Desk: {TAB_LABEL.get(activeChannel.deskId)}
           </button>
-        )}
+        ))}
         {nothingPlaying || hlsMode ? null : (
         <>
         <button
@@ -203,8 +231,10 @@ export function renderNowPlaying({
         </button>
         </>
         )}
-        {/* F503: `reloadFeed` is the page's two-tap press while a phone session runs; armed, the button says so. */}
-        <button
+        {/* F503: `reloadFeed` is the page's two-tap press while a phone session runs; armed, the button says so.
+            2026-12-03 round 2 (5): on phones a stream error card carries its own Try again (`cardRetry`), so this
+            second button is not drawn there. */}
+        {phone && cardRetry ? null : <button
           type="button"
           className={`ltv-action-btn${playerKind === 'card' ? '' : ' ltv-act--replaced'}`}
           onClick={reloadFeed}
@@ -212,7 +242,7 @@ export function renderNowPlaying({
           data-armed={reloadArmed ? 'true' : undefined}
         >
           {reloadArmed ? RELOAD_ARMED_TEXT : 'Reload Feed'}
-        </button>
+        </button>}
       </div>}
     </div>
   );
