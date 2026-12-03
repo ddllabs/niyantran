@@ -3132,3 +3132,113 @@
     animation: none;
   }
 }
+
+/* F550: the Files preview's own PDF viewer (FilePdfViewer.jsx) on phones and tablets. It takes the frame's height
+   (.fm-preview-frame, 60dvh on a phone): a bar with the page count and zoom, then the pages, scrolling inside. */
+.fm-pdf {
+  box-sizing: border-box; /* the notice's padding and the border stay inside the frame's 100% width */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.fm-pdf--notice {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+.fm-pdf--notice p {
+  margin: 0;
+  max-width: 32ch;
+}
+.fm-pdf-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex: none;
+}
+.fm-pdf-count {
+  font-size: var(--fs-body);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fm-pdf-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fm-pdf-zoomval {
+  min-width: 4ch;
+  text-align: center;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.fm-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius, 8px);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .fm-pdf-btn:hover:not(:disabled) {
+    background: var(--bg);
+  }
+}
+.fm-pdf-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fm-pdf-btn:focus-visible,
+.fm-pdf-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.fm-pdf-scroll {
+  /* positioned, so a page's offsetTop is measured from here (a zoom keeps the current page in place by it) */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.fm-pdf-page {
+  flex: none;
+  margin-inline: auto;
+  background: white; /* paper: a PDF draws on white in either theme */
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.fm-pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 768px), (pointer: coarse) {
+  .fm-pdf-btn {
+    width: var(--btn-height, 44px);
+    height: var(--btn-height, 44px);
+  }
+}
