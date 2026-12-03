@@ -27,7 +27,15 @@ describe('the short list', () => {
     expect(PHONE_SHORT_LIST).toBe(3);
     expect(count(html, /data-pst="row"/g)).toBe(3);
     expect(html).toMatch(/<button type="button" class="ltv-action-btn pst-seeall" data-pst="see-all" aria-haspopup="dialog">See all<\/button>/);
-    expect(text(html)).toContain('My sessions');
+  });
+  // 2026-12-03: on a phone the section sits under its own "My sessions" tab, so a heading repeating the tab's label is
+  // not drawn; the section keeps that accessible name, and stays the focus target after a deletion (tabindex -1).
+  it('draws no heading repeating the tab label; the section is still named My sessions', () => {
+    const html = view();
+    expect(html).not.toMatch(/<h[1-6][^>]*>My sessions<\/h[1-6]>/);
+    expect(html).not.toContain('id="pst-heading"');
+    expect(html).toMatch(/^<section class="pst pst--phone" aria-label="My sessions" tabindex="-1">/);
+    expect(text(html)).not.toContain('My sessions');
   });
   it('a row: date and channel at the left, minutes and credits at the right; no ▸ disclosure', () => {
     const html = view();
@@ -63,7 +71,8 @@ describe('the See all sheet', () => {
     const html = view({ openId: 's1', details: { s1: { phase: 'ready', claims: [], capped: false, lines: [], linesPhase: 'ready' } } }, { initialSheet: true });
     expect(count(html, /id="pst-detail-s1"/g)).toBe(1);
     expect(html.indexOf('id="pst-detail-s1"')).toBeGreaterThan(html.indexOf('class="pst-sheet"'));
-    expect(count(html, /id="pst-heading"/g)).toBe(1);
+    expect(count(html, /id="pst-sheet-title"/g)).toBe(1);
+    expect(count(html, /id="pst-heading"/g)).toBe(0); // 2026-12-03: the phone section has no heading of its own
   });
 });
 

@@ -347,8 +347,9 @@ export function PastSessionsPhoneView({ past, channels, initialSheet = false }) 
   }
   return (
     <AnnounceProvider value={announcer.current.say}>
-    <section className="pst pst--phone" aria-labelledby="pst-heading">
-      <h3 className="pst-heading" id="pst-heading" tabIndex={-1} ref={heading}>{MY_SESSIONS}</h3>
+    {/* 2026-12-03: no heading here: the section sits under its own "My sessions" tab, so a heading would repeat the
+        tab's label. The section keeps that name, and takes the focus the heading took after a deletion. */}
+    <section className="pst pst--phone" aria-label={MY_SESSIONS} tabIndex={-1} ref={heading}>
       {sheet ? null : status}
       {body}
       <AnnouncerRegion announcer={announcer.current} />

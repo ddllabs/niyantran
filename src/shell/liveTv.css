@@ -948,8 +948,9 @@
 }
 
 
-/* F366 slice B: over the video. The "Fact-check on" pill sits top-right and the latest-claim strip bottom-left,
-   high enough (64px) to clear YouTube's own control bar. Neither takes pointer events except the strip's button.
+/* F366 slice B: over the video (since 2026-12-03 over our own stream only, never over a YouTube player: see the
+   --under rules below). The "Fact-check on" pill sits top-right and the latest-claim strip bottom-left, high enough
+   (64px) to clear the stream's control bar. Neither takes pointer events except the strip's button.
    The strip is dark in both themes, as the video is; its badge colours are fixed for that reason. */
 .ltv-fcpill {
   position: absolute; top: 10px; right: 10px; z-index: 2;
@@ -998,6 +999,54 @@
 }
 .ltv-claimstrip-btn:hover { background: rgba(255, 255, 255, 0.16); }
 .ltv-claimstrip-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* 2026-12-03: YouTube's embedded-player policy forbids anything of ours in front of any part of its player. For a
+   YouTube player (LiveTvPage.jsx, claimsUnder) the strip is drawn under the video, in the stage after the player's own
+   row, in the page's flow and in the app's colours (the panel's badge colours), at every width; the status is a chip
+   beside the page's own buttons under the video (.ltv-np-fcstatus; on phones the YouTube row's chip). Over our own
+   stream nothing changes. With no verdict yet the strip's box is empty and takes no room. */
+.ltv-claimstrip-live--under {
+  --fc-bad: #b3261e;
+  --fc-amber: #8a5300;
+  position: static;
+  margin-top: 10px;
+  pointer-events: auto;
+}
+.theme-dark .ltv-claimstrip-live--under { --fc-bad: #ff9a92; --fc-amber: #ead0af; }
+.ltv-claimstrip-live--under:empty { display: none; }
+.ltv-claimstrip-live--under .ltv-claimstrip {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  max-width: 100%;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge { color: var(--fg); background: var(--sum); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--supported { background: var(--low); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted { background: var(--crit); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--partly_true { background: var(--warn-bg); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--opinion { background: var(--accent-soft); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-glyph { color: var(--panel); background: var(--muted); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--supported .fc-glyph { background: var(--live); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--contradicted .fc-glyph { background: var(--fc-bad); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--partly_true .fc-glyph { background: var(--fc-amber); }
+.ltv-claimstrip-live--under .ltv-claimstrip .fc-badge--opinion .fc-glyph { background: var(--accent); }
+.ltv-claimstrip-live--under .ltv-claimstrip-btn { color: var(--fg); border-color: var(--line); }
+.ltv-claimstrip-live--under .ltv-claimstrip-btn:hover { background: var(--accent-soft); }
+.ltv-claimstrip-live--under .ltv-claimstrip-btn:focus-visible { outline-color: var(--accent); }
+.ltv-np-fcstatus {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 32px; box-sizing: border-box;
+  padding: 0 10px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  font-size: 12px; font-weight: 700;
+  white-space: nowrap;
+}
+.ltv-np-fcstatus--quiet { color: var(--warn); }
+.ltv-np-fcstatus--quiet .ltv-fcpill-dot { background: #fbbf24; animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .ltv-fcpill-dot { animation: none; }
   .ltv-video-skeleton { animation: none; }
@@ -1212,22 +1261,15 @@
     display: none;
   }
 
-  /* A YouTube player draws its own bar along its bottom and its icons along its top: nothing of ours is over either.
-     The status pill moves to the row; the newest-claim strip stays 64px up, clear of YouTube's bar. */
-  .ltv-video-frame ~ .ltv-fcpill {
+  /* A YouTube player draws its own bar along its bottom and its icons along its top, and nothing of ours may be over
+     any part of it (2026-12-03: the pill and the strip are not drawn in its container at all, LiveTvPage.jsx). The
+     status is the row's chip; the strip follows the row, under the video. The chip beside the page's buttons is the
+     desktop's (the row replaces it here). */
+  .ltv-np-fcstatus {
     display: none;
   }
-  /* Fix round A: in fullscreen only the video container is shown (it is the fullscreen element, the iframe's parent),
-     and the row (with the status chip) is outside it, so the pill comes back there. Two rules: a browser drops a
-     whole rule whose selector it does not know. */
-  :fullscreen > .ltv-video-frame ~ .ltv-fcpill {
-    display: inline-flex;
-  }
-  :-webkit-full-screen > .ltv-video-frame ~ .ltv-fcpill {
-    display: inline-flex;
-  }
-  .ltv-video-frame ~ .ltv-claimstrip-live {
-    bottom: 64px;
+  .ltv-claimstrip-live--under {
+    margin-top: 8px;
   }
   /* 2026-12-03: right-aligned and compact. Each button is its own 44px hit area and draws a 36px face inside it
      (::before, 4px in; a pseudo-element outside a <button> is not hit-tested in Chromium, so the hit area is the
@@ -1465,8 +1507,9 @@
    (900 < 940 < 950), black around the picture, and the rest of the page is hidden, so it is neither seen nor reached
    by the keyboard. Layout only: nothing asks for fullscreen on rotating (a browser needs a tap for that). The player's
    own controls stay (YouTube's bar on its player; the stream's own bar on our video). Nothing of ours lies over a
-   YouTube player: our row under it is hidden here, and the way back to the page (.ltv-landexit, LiveTvPage.jsx) sits
-   in a strip at the left, outside the picture. After that tap (data-landpage) the page is as before until the phone is
+   YouTube player: our row and the claim strip under it are hidden here with the rest of the page (the pill and the
+   strip are never drawn in a YouTube player's container), and the way back to the page (.ltv-landexit, LiveTvPage.jsx)
+   sits in a strip at the left, outside the picture. After that tap (data-landpage) the page is as before until the phone is
    turned upright. A coarse pointer and a short window: a phone, not a desktop window made short. */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .ltv-page:not([data-landpage]) {
@@ -1490,9 +1533,6 @@
     visibility: visible;
   }
   .ltv-page:not([data-landpage]) .ltv-ytbar {
-    display: none;
-  }
-  .ltv-page:not([data-landpage]) .ltv-video-frame ~ .ltv-fcpill, .ltv-page:not([data-landpage]) .ltv-video-frame ~ .ltv-claimstrip-live {
     display: none;
   }
   .ltv-page:not([data-landpage]) .ltv-landexit {

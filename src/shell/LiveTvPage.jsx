@@ -835,7 +835,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const offerHint = typeof factCheck.offerHint === 'boolean' ? factCheck.offerHint : null;
   const panelLayout = flagKnown ? factCheckOffered : offerHint === true;
   const linkPending = !flagKnown && offerHint === null;
-  // Over the video only while a session runs: the "Fact-check on" pill and the newest claim with a verdict.
+  // Only while a session runs: the "Fact-check on" pill and the newest claim with a verdict (where: claimsUnder below).
   const sessionRunning = factCheckOffered && factCheck.view?.session?.status === 'running';
   // F424: the pill says when nothing is heard: the video is muted, or no speech for longer than the silence notice.
   // Same words as the panel's Claims tab: muted, or silent for longer than the notice (muted wins).
@@ -846,6 +846,13 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const latestClaim = sessionRunning
     ? latestVerdictClaim(factCheck.view.session.claims, { rechecks: factCheck.view.rechecks || {}, price: factCheck.view.flag.recheckCredits ?? null })
     : null;
+  // 2026-12-03: YouTube's embedded-player policy forbids anything displayed in front of any part of its player, so for
+  // a YouTube player the pill and the strip are not drawn in the video container (which is also the fullscreen element,
+  // so in fullscreen they are not shown at all; the panel still lists every claim). The strip is drawn under the video,
+  // in the stage after the player's own row; the status is the row's chip on phones and, from 769px, a chip beside the
+  // page's own buttons under the video (NowPlaying.jsx). Our own stream keeps both over the video, as before.
+  const claimsUnder = sessionRunning && showIframe;
+  const seeWhyFor = (claimId) => leaveFullscreenThen(document, () => setSeeWhy((r) => ({ claimId, token: (r?.token || 0) + 1 })));
   // The channel bar's place is held while the channels load; the older card only shows when loading is over without lists.
   const barPending = channelsLoading && !lists.length;
   const preChannel = channelsLoading && !activeChannel; // no channel to describe yet: the rows under the video are quiet placeholders
@@ -997,10 +1004,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
                 reloadArmed={reloadArmed}
               />
             ) : null}
-            {sessionRunning ? (
+            {sessionRunning && !showIframe ? (
+              // Over our own stream (and over a card) only: never over a YouTube player (see claimsUnder).
               <>
                 <span className={notHearing ? 'ltv-fcpill ltv-fcpill--quiet' : 'ltv-fcpill'}><span className="ltv-fcpill-dot" aria-hidden="true" />{pillText}</span>
-                <LatestClaimStrip latest={latestClaim} onSee={(claimId) => leaveFullscreenThen(document, () => setSeeWhy((r) => ({ claimId, token: (r?.token || 0) + 1 })))} />
+                <LatestClaimStrip latest={latestClaim} onSee={seeWhyFor} />
               </>
             ) : null}
             {land.sideways && !land.page ? (
@@ -1040,12 +1048,14 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               ) : null}
             </div>
           ) : null}
+          {claimsUnder ? <LatestClaimStrip under latest={latestClaim} onSee={seeWhyFor} /> : null}
 
           </section>
 
           {/* Now playing: the tile, the title, the line, and the existing action buttons */}
           {renderNowPlaying({
             preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed: pressReload, reloadArmed, playerKind, phone, cardRetry,
+            fcStatus: claimsUnder ? { text: pillText, quiet: notHearing } : null,
           })}
         </div>
 

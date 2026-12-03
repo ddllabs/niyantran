@@ -2,9 +2,11 @@
 // region: the panel's own announcer (fc-sr) already speaks each verdict, and a second region would say it
 // twice. "See why" hands the claim id to the page, which asks the panel to show that card. The page draws it
 // only while a session runs.
-export function LatestClaimStrip({ latest, onSee }) {
+// 2026-12-03: `under` draws it under the video instead (a YouTube player, which may have nothing of ours over it): the
+// same content and behaviour, laid out in the page's flow in the app's colours (liveTv.css, .ltv-claimstrip-live--under).
+export function LatestClaimStrip({ latest, onSee, under = false }) {
   return (
-    <div className="ltv-claimstrip-live">
+    <div className={under ? 'ltv-claimstrip-live ltv-claimstrip-live--under' : 'ltv-claimstrip-live'}>
       {latest ? (
         <div className="ltv-claimstrip">
           <span className={`fc-badge fc-badge--${latest.badge.key}`}>

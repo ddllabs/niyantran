@@ -35,7 +35,7 @@ function phoneMeta({ playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPla
 }
 
 export function renderNowPlaying({
-  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false, cardRetry = false,
+  preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed, reloadArmed = false, playerKind, phone = false, cardRetry = false, fcStatus = null,
 }) {
   // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
   // is first in the keyboard order as well. From 769px (601px before F527 (1)) it keeps its old place, after Return to Live Feed.
@@ -161,6 +161,9 @@ export function renderNowPlaying({
           {['Follow', 'Pause', 'Unmute', 'Fullscreen', 'Reload Feed'].map((label) => <button type="button" key={label} className="ltv-action-btn" disabled tabIndex={-1}>{label}</button>)}
         </div>
       ) : <div className="ltv-player-controls">
+        {/* 2026-12-03: a running fact-check's status for a YouTube player, which may have nothing of ours over it
+            (LiveTvPage.jsx, claimsUnder). Shown from 769px only; on phones the YouTube row's chip says it (liveTv.css). */}
+        {fcStatus ? <span className={fcStatus.quiet ? 'ltv-np-fcstatus ltv-np-fcstatus--quiet' : 'ltv-np-fcstatus'}><span className="ltv-fcpill-dot" aria-hidden="true" />{fcStatus.text}</span> : null}
         {phone ? follow : null}
         {playbackMode === 'archive' && (
           <button

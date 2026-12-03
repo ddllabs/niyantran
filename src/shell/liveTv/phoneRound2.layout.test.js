@@ -118,9 +118,13 @@ describe('3: a phone held sideways shows only the video', () => {
     expect(last(s, 'position')).toBe('static');
     expect(last(s, 'z-index')).toBe('auto');
   });
-  it('nothing of ours lies over a YouTube player there (the row under it goes; the pill and strip too)', () => {
+  // 2026-12-03: the pill and the strip are never drawn in a YouTube player's container (LiveTvPage.overlays.test.jsx),
+  // so the rule that hid them there is gone; the strip under the video is part of the hidden page and nothing here
+  // makes it visible again.
+  it('nothing of ours lies over a YouTube player there (the row under it goes; the strip under it stays hidden)', () => {
     expect(last(decls(land, `${V} .ltv-ytbar`), 'display')).toBe('none');
-    expect(last(decls(land, `${V} .ltv-video-frame ~ .ltv-fcpill, ${V} .ltv-video-frame ~ .ltv-claimstrip-live`), 'display')).toBe('none');
+    expect(land).not.toMatch(/ltv-claimstrip-live--under[^{]*\{[^}]*visibility:\s*visible/);
+    expect(land).not.toMatch(/\.ltv-video-frame\s*~/);
   });
   it('a visible way back to the page, in a strip left of the picture (never over it), a 44px tap', () => {
     const v = decls(land, `${V} .ltv-video-container`);

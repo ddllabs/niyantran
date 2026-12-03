@@ -874,7 +874,10 @@
 .pst-sheet { display: none; }
 @media (max-width: 768px) {
   .pst.pst--phone { padding: 12px 0 16px; border-top: 0; background: none; gap: 8px; }
-  .pst--phone .pst-heading, .pst-sheet-title { font-size: 16px; font-weight: 800; }
+  .pst-sheet-title { font-size: 16px; font-weight: 800; }
+  /* 2026-12-03: the section has no heading (its tab names it); after a deletion it takes the focus, as the heading
+     did, with no ring (.pst-heading's outline: none). */
+  .pst.pst--phone:focus { outline: none; }
   .pst-list--compact { gap: 6px; }
   .pst-row--compact { padding: 0 12px; gap: 6px; }
   .pst-row--compact:has(.pst-detail) { padding-bottom: 10px; }
