@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { channelSubline, channelStatusKey } from './channelView.js';
 import { matchChannels, regionChips, primaryLanguage } from './channelSearch.js';
 import { trapTab } from './focusTrap.js';
+import { channelMark } from './ChannelMark.jsx';
 import { phoneNow, PHONE_QUERY, useBackClose } from '../backStack.js';
 
 export const EMPTY_SEARCH = 'No channel matches that. Paste its YouTube link at the top to watch and fact-check it anyway.';
@@ -29,7 +30,7 @@ function Tile({ ch, active, onPick, className = '' }) {
       onClick={() => onPick(ch)}
       title={`${ch.name}${ch.lang ? ` (${ch.lang})` : ''}`}
     >
-      <span className="ltv-chip-tag" style={{ background: ch.color || '#3b82f6' }}>{ch.short || ch.name.slice(0, 3)}</span>
+      {channelMark(ch, 'ltv-chip-tag', 'ltv-chip-logo')}
       <span className="ltv-chip-text">
         <span className="ltv-chip-name">{ch.name}</span>
         {sub ? <span className={`ltv-chip-status ltv-chip-status-${channelStatusKey(ch)}`}>{sub}</span> : null}
@@ -284,18 +285,15 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
             ))}
           </div>
         </div>
-        {/* Phones: the two icon buttons sit right after the segments (the row's order is its keyboard order), then the
-            paste field when it is open, then the strip. Hidden from 769px (channelBar.css). */}
-        <button type="button" className="ltv-action-btn ltv-iconbtn ltv-sheet-open" aria-haspopup="dialog" aria-expanded={Boolean(sheet)} title="Channels" onClick={(e) => { back.current = e.currentTarget; setSheet({ view: 'home' }); }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg>
-          <span className="ltv-sr-only">Channels</span>
+        {/* 2026-12-03, phones: one switching row. The list chip ("Hindi ▾") names the list the strip shows and opens the
+            Channels sheet (lists, segments, All, search); then the strip; then Paste a link, and the paste field on a
+            line of its own when open. The tabs above are the desktop's (hidden up to 768px, channelBar.css); the chip
+            and Paste a link are hidden from 769px. DOM order is visual order. */}
+        <button type="button" className="ltv-action-btn ltv-sheet-open" aria-haspopup="dialog" aria-expanded={Boolean(sheet)} title="Channels" onClick={(e) => { back.current = e.currentTarget; setSheet({ view: 'home' }); }}>
+          <span className="ltv-list-chip-label">{topTabs.find((t) => t.id === top)?.label || 'Channels'}</span>
+          <svg className="ltv-seg-caret" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2 4h8L6 9z" /></svg>
+          <span className="ltv-sr-only"> channels</span>
         </button>
-        {onTogglePaste ? (
-          <button type="button" className="ltv-action-btn ltv-iconbtn ltv-paste-open" aria-label="Paste a link" title="Paste a link" aria-expanded={Boolean(pasteOpen)} aria-controls="ltv-paste-body" onClick={onTogglePaste}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
-          </button>
-        ) : null}
-        {pasteSlot}
         <nav className="ltv-strip-wrap" aria-label="Available Channels">
           {loading ? (
             <div className="ltv-strip-loading">Loading curated sources...</div>
@@ -311,6 +309,12 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
             <button type="button" className="ltv-arrow" aria-label="Scroll channels right" onClick={() => scrollStrip(strip.current, 1)}><span aria-hidden="true">›</span></button>
           </div>
         </nav>
+        {onTogglePaste ? (
+          <button type="button" className="ltv-action-btn ltv-iconbtn ltv-paste-open" aria-label="Paste a link" title="Paste a link" aria-expanded={Boolean(pasteOpen)} aria-controls="ltv-paste-body" onClick={onTogglePaste}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+          </button>
+        ) : null}
+        {pasteSlot}
       </div>
 
       <div className="ltv-row ltv-seg-row">

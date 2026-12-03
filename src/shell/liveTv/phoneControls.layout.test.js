@@ -45,14 +45,17 @@ describe('the T2 block', () => {
     expect(rule(phone, '.ltv-act--replaced')).toMatch(/display:\s*none/);
     expect(base).not.toMatch(/\.ltv-act--replaced\s*\{[^}]*display:\s*none/);
   });
+  // 2026-12-03: each button stays a 44px hit area and draws a 36px face (::before, 4px in), which carries the colours
+  // (phoneCompactRow.layout.test.js).
   it('makes the YouTube row a flex row of 44px controls, in the page\'s own colours (tokens, not fixed values)', () => {
     expect(rule(phone, '.ltv-ytbar')).toMatch(/display:\s*flex/);
     for (const sel of ['.ltv-ytbar-btn']) {
       expect(rule(phone, sel)).toMatch(/min-height:\s*44px/);
       expect(rule(phone, sel)).toMatch(/min-width:\s*44px/);
     }
-    expect(rule(phone, '.ltv-ytbar-btn.is-muted')).toMatch(/background:\s*var\(--accent\)/);
-    expect(phone).not.toMatch(/\.ltv-ytbar[^{]*\{[^}]*position:\s*(absolute|fixed)/);
+    expect(rule(phone, '.ltv-ytbar-btn.is-muted::before')).toMatch(/background:\s*var\(--accent\)/);
+    // The row is never laid over the video; only a button's own face (::before, inside the button) is positioned.
+    expect(phone).not.toMatch(/\.ltv-ytbar(?![^{]*::before)[^{]*\{[^}]*position:\s*(absolute|fixed)/);
   });
   it('keeps nothing of ours over a YouTube picture\'s corners or bottom: the pill goes to the row, the claim strip stays 64px up', () => {
     expect(rule(phone, '.ltv-video-frame ~ .ltv-fcpill')).toMatch(/display:\s*none/);
@@ -106,9 +109,11 @@ describe('the selector row (channelBar.css)', () => {
       expect(rule(small, sel), sel).toMatch(/min-height:\s*44px/);
     }
   });
-  it('keeps the segments and the buttons on one line, the strip and the field on their own lines', () => {
-    expect(rule(small, '.ltv-channelbar .ltv-row-head')).toMatch(/flex:\s*1 1 0/);
-    expect(rule(small, '.ltv-channelbar .ltv-strip-wrap')).toMatch(/flex:\s*1 0 100%/);
+  // 2026-12-03: one switching row: the list chip, the strip and Paste a link share a line (the row's tabs move into the
+  // Channels sheet); the paste field keeps a line of its own.
+  it('keeps the list chip, the strip and Paste a link on one line, the field on its own line', () => {
+    expect(rule(small, '.ltv-channelbar .ltv-row-head')).toMatch(/display:\s*none/);
+    expect(rule(small, '.ltv-channelbar .ltv-strip-wrap')).toMatch(/flex:\s*1 1 0/);
     expect(rule(small, '.ltv-channelbar .ltv-paste')).toMatch(/flex:\s*1 0 100%/);
   });
   it('closes the paste field inside the bar by default, and takes its own toggle away there', () => {

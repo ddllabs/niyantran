@@ -47,7 +47,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const stubFetch = (impl) => vi.stubGlobal('fetch', vi.fn(async (url, init) => { calls.push(String(url)); return impl(String(url), init); }));
+// The channel logos' channels.list call (src/lib/liveTvLogos.test.js) is answered apart and not counted: these tests
+// count the live check's videos.list requests.
+const isLogoCall = (url) => new URL(String(url)).pathname === '/youtube/v3/channels';
+const stubFetch = (impl) => vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+  if (isLogoCall(url)) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+  calls.push(String(url)); return impl(String(url), init);
+}));
 
 describe('the channel list marks live channels from one batched call', () => {
   it('marks a channel live when its default video is live, and leaves the others as they were', async () => {

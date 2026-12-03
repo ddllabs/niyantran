@@ -327,3 +327,27 @@ describe('--ltv-stage-h', () => {
     expect(h.observed).toEqual([]);
   });
 });
+
+// 2026-12-03 (phone feedback, item 1): the row is right-aligned and compact. Unmute keeps its word while muted (so it
+// is easy to find); unmuted, Mute is an icon whose word is kept for screen readers only. The status chip comes first,
+// at the left, so the buttons end the row at the right in the keyboard order too.
+describe('the compact YouTube row', () => {
+  it('shows the word Unmute while muted and keeps Mute as a screen-reader word once unmuted', async () => {
+    let out = await open([ytChannel()]);
+    const label = (b) => within(b, (e) => hasClass(e, 'ltv-ytbar-label'))[0];
+    let mute = buttonsIn(ytbar(out))[0];
+    expect(textOf(label(mute))).toBe('Unmute');
+    expect(hasClass(label(mute), 'ltv-sr-only')).toBe(false);
+    mute.props.onClick();
+    out = render();
+    mute = buttonsIn(ytbar(out))[0];
+    expect(textOf(label(mute))).toBe('Mute');
+    expect(hasClass(label(mute), 'ltv-sr-only')).toBe(true);
+  });
+  it('puts the fact-check status chip before the buttons', async () => {
+    const out = await open([ytChannel()], { view: running });
+    const kids = [ytbar(out).props.children].flat().filter(Boolean);
+    expect(hasClass(kids[0], 'ltv-ytbar-chip')).toBe(true);
+    expect(kids.slice(1).every((k) => k.type === 'button')).toBe(true);
+  });
+});
