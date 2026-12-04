@@ -387,6 +387,11 @@ chain() {
     user_file_pages)
       chain file_manager_upload_sweep
       FILES+=("$(as_non_superuser 20261204100000_user_file_pages.sql)") ;;
+    # F553: user_file_pages' chain, a seed (a file whose job ended, a file whose job is running, with stored OCR pages),
+    # then the billed mark, as a non-superuser. The vacuity check drops the last: billed_at is missing and check 1a fails.
+    file_ocr_pages_billed)
+      chain user_file_pages
+      FILES+=("$TESTS/bootstrap_file_ocr_pages_billed_seed.sql" "$(as_non_superuser 20261204120000_file_ocr_pages_billed.sql)") ;;
     factcheck_session_record)
       chain factcheck_capture_route
       FILES+=("$(m 20260928100100_analytics_events.sql)" "$(as_non_superuser 20261201150000_admin_insights.sql)"

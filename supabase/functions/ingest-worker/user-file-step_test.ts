@@ -22,6 +22,7 @@ import {
 } from '../_shared/userFiles.types.ts';
 import { EmbeddingError, type EmbedResult } from '../_shared/embed.ts';
 import { IngestError, type MistralOcrPage, type OcrCallResult, type OcrRequest } from './types.ts';
+import { ocrCostUsd } from './mistral.ts';
 
 const USER_ID = '11111111-1111-4111-a111-111111111111';
 const FILE_ID = '22222222-2222-4222-a222-222222222222';
@@ -692,4 +693,131 @@ Deno.test('F552 a failed page write fails the job at commit and writes no chunks
   assertEquals(outcome.patch.error_code, 'commit_failed');
   assertEquals(state.commits.length, 0);
   assertEquals(state.fileStatuses.at(-1)?.status, 'indexing_failed');
+});
+
+// ─── F553: a re-index or a retry pays only for OCR pages not yet paid for ────
+
+/** A stored page as getOcrPages returns it: `billed` when an earlier settlement already charged for it. */
+function storedPage(n: number, billed: boolean): UserFileOcrPageCheckpoint {
+  return {
+    page_number: n,
+    text: `# Section ${n}\n\nStored text of page ${n}, read by an earlier job and kept for re-indexing.`,
+    header: null,
+    footer: null,
+    width_px: 800,
+    height_px: 1100,
+    ...(billed ? { billed: true } : {}),
+  } as UserFileOcrPageCheckpoint;
+}
+
+function embedCostOf(texts: string[]): number {
+  return texts.reduce((acc, t) => acc + Math.ceil(t.length / 4), 0) * 0.00000002;
+}
+
+Deno.test('F553 a re-index of a fully read file reads nothing and charges no OCR, only its embeddings', async () => {
+  const { db, state } = createFakeDb();
+  state.ocrCheckpoints.set(FILE_ID, [storedPage(1, true), storedPage(2, true), storedPage(3, true)]);
+  let ocrCalls = 0;
+  let embedded: string[] = [];
+  const outcome = await executeUserFileJob(makeJob({ page_count: 3 }), {
+    db,
+    storage: fakeStorage(),
+    ocr: (req) => {
+      ocrCalls++;
+      return fakeOcrGenerator(3)(req);
+    },
+    embed: (texts) => {
+      embedded = texts;
+      return fakeEmbed(1536)(texts);
+    },
+    now: () => 1_000,
+  });
+
+  assertEquals(outcome.status, 'completed');
+  assertEquals(ocrCalls, 0);
+  assertEquals(state.settlements.length, 1);
+  assertEquals(state.settlements[0].p_ocr_pages, 0);
+  assertEquals(state.settlements[0].p_actual_cost_usd, embedCostOf(embedded));
+  assertEquals(outcome.costUsd, embedCostOf(embedded));
+});
+
+Deno.test('F553 a file partly paid for is charged only for the pages this job reads', async () => {
+  const { db, state } = createFakeDb();
+  state.ocrCheckpoints.set(FILE_ID, [storedPage(1, true), storedPage(2, true)]);
+  const requested: number[] = [];
+  let embedded: string[] = [];
+  const outcome = await executeUserFileJob(makeJob({ page_count: 3 }), {
+    db,
+    storage: fakeStorage(),
+    ocr: (req) => {
+      requested.push(req.pages[0]);
+      return fakeOcrGenerator(3)(req);
+    },
+    embed: (texts) => {
+      embedded = texts;
+      return fakeEmbed(1536)(texts);
+    },
+    now: () => 1_000,
+  });
+
+  assertEquals(outcome.status, 'completed');
+  assertEquals(requested, [2]);
+  assertEquals(state.settlements[0].p_ocr_pages, 1);
+  assertEquals(state.settlements[0].p_actual_cost_usd, ocrCostUsd(1) + embedCostOf(embedded));
+});
+
+Deno.test('F553 pages read by an earlier slice of this job and not yet settled are still charged', async () => {
+  const { db, state } = createFakeDb();
+  state.ocrCheckpoints.set(FILE_ID, [storedPage(1, false), storedPage(2, false)]);
+  let embedded: string[] = [];
+  const outcome = await executeUserFileJob(makeJob({ page_count: 3 }), {
+    db,
+    storage: fakeStorage(),
+    ocr: fakeOcrGenerator(3),
+    embed: (texts) => {
+      embedded = texts;
+      return fakeEmbed(1536)(texts);
+    },
+    now: () => 1_000,
+  });
+
+  assertEquals(outcome.status, 'completed');
+  assertEquals(state.settlements[0].p_ocr_pages, 3);
+  assertEquals(state.settlements[0].p_actual_cost_usd, ocrCostUsd(3) + embedCostOf(embedded));
+});
+
+Deno.test('F553 a retry that fails on its first new page charges nothing for the pages an earlier attempt paid for', async () => {
+  const { db, state } = createFakeDb();
+  state.ocrCheckpoints.set(FILE_ID, [storedPage(1, true)]);
+  const outcome = await executeUserFileJob(makeJob({ page_count: 2 }), {
+    db,
+    storage: fakeStorage(),
+    ocr: () => {
+      throw new IngestError('mistral_rate_limited', 'Mistral OCR HTTP 429: Too Many Requests', false, 429);
+    },
+    embed: fakeEmbed(1536),
+    now: () => 1_000,
+  });
+
+  assertEquals(outcome.status, 'failed');
+  assertEquals(state.settlements[0].p_ocr_pages, 0);
+  assertEquals(state.settlements[0].p_actual_cost_usd, 0);
+});
+
+Deno.test('F553 an embedding failure on a re-index charges no OCR', async () => {
+  const { db, state } = createFakeDb();
+  state.ocrCheckpoints.set(FILE_ID, [storedPage(1, true), storedPage(2, true)]);
+  const outcome = await executeUserFileJob(makeJob({ page_count: 2 }), {
+    db,
+    storage: fakeStorage(),
+    ocr: fakeOcrGenerator(2),
+    embed: () => {
+      throw new EmbeddingError('OpenRouter rate limit 429', { costUsd: 0, promptTokens: 0 }, 429);
+    },
+    now: () => 1_000,
+  });
+
+  assertEquals(outcome.status, 'failed');
+  assertEquals(state.settlements[0].p_ocr_pages, 0);
+  assertEquals(state.settlements[0].p_actual_cost_usd, 0);
 });

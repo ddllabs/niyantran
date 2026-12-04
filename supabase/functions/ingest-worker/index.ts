@@ -343,10 +343,14 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
     // starting the file again (each slice is a separate worker run).
     // The step passes the whole list after every page, so only pages not yet written in this run are sent.
     async getOcrPages(fileId: string) {
+      // F553: billed_at marks a page an earlier settlement charged for; the step does not charge for it again.
       const { data, error } = await client.from('user_file_ocr_pages')
-        .select('page_number,raw').eq('file_id', fileId).order('page_number', ASC);
+        .select('page_number,raw,billed_at').eq('file_id', fileId).order('page_number', ASC);
       fail('user_file_ocr_pages read', error);
-      const pages = (data ?? []).map((r: { page_number: number; raw: UserFileOcrPageCheckpoint }) => ({ ...r.raw, page_number: r.page_number }));
+      const pages = (data ?? []).map((r: { page_number: number; raw: UserFileOcrPageCheckpoint; billed_at: string | null }) => {
+        const { billed: _stored, ...raw } = r.raw ?? ({} as UserFileOcrPageCheckpoint);
+        return { ...raw, page_number: r.page_number, ...(r.billed_at ? { billed: true } : {}) };
+      });
       savedPages.set(fileId, new Set(pages.map((p) => p.page_number)));
       return pages;
     },
@@ -355,7 +359,8 @@ export function supabaseUserFileDb(client: SupabaseClient): UserFileIngestDb {
       const fresh = pages.filter((p) => !saved.has(p.page_number));
       if (!fresh.length) return;
       const { error } = await client.from('user_file_ocr_pages').upsert(
-        fresh.map((p) => ({ file_id: fileId, page_number: p.page_number, raw: p })),
+        // F553: billed is the database's mark (billed_at), never part of the page record.
+        fresh.map(({ billed: _billed, ...p }) => ({ file_id: fileId, page_number: p.page_number, raw: p })),
         { onConflict: 'file_id,page_number' },
       );
       fail('user_file_ocr_pages upsert', error);

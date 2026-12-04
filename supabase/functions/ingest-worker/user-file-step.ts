@@ -560,7 +560,11 @@ export async function executeUserFileJob(
 
   // ─── Stage 1: Mistral OCR Extraction & Checkpointing ─────────────────────
   const storedPages: UserFileOcrPageCheckpoint[] = await loadPages();
-  let ocrCost = ocrCostUsd(storedPages.length);
+  // F553: pages an earlier settlement already charged for (a re-index, or a retry after a failed attempt) are reused
+  // without OCR and are not charged again; only the pages not yet billed are priced. The settlement marks them billed.
+  const paidBefore = storedPages.filter((p) => p.billed === true).length;
+  const unbilledPages = () => storedPages.length - paidBefore;
+  let ocrCost = ocrCostUsd(unbilledPages());
 
   let isOcrComplete = false;
   if (
@@ -704,7 +708,7 @@ export async function executeUserFileJob(
           await deps.db.settleCredits({
             p_job_id: job.id,
             p_final_status: 'failed',
-            p_ocr_pages: storedPages.length,
+            p_ocr_pages: unbilledPages(),
             p_actual_cost_usd: ocrCost,
           });
         }
@@ -729,7 +733,7 @@ export async function executeUserFileJob(
         }
       }
 
-      ocrCost = ocrCostUsd(storedPages.length);
+      ocrCost = ocrCostUsd(unbilledPages());
       await savePages(storedPages);
 
       if (
@@ -794,7 +798,7 @@ export async function executeUserFileJob(
         await deps.db.settleCredits({
           p_job_id: job.id,
           p_final_status: 'failed',
-          p_ocr_pages: storedPages.length,
+          p_ocr_pages: unbilledPages(),
           p_embed_tokens: spentTokens,
           p_actual_cost_usd: totalSpentUsd,
         });
@@ -861,7 +865,7 @@ export async function executeUserFileJob(
         await deps.db.settleCredits({
           p_job_id: job.id,
           p_final_status: 'failed',
-          p_ocr_pages: storedPages.length,
+          p_ocr_pages: unbilledPages(),
           p_embed_tokens: embedTokens,
           p_actual_cost_usd: ocrCost + embedCost,
         });
@@ -910,7 +914,7 @@ export async function executeUserFileJob(
   const settleRes = await deps.db.settleCredits({
     p_job_id: job.id,
     p_final_status: 'completed',
-    p_ocr_pages: storedPages.length,
+    p_ocr_pages: unbilledPages(),
     p_embed_tokens: embedTokens,
     p_actual_cost_usd: totalCostUsd,
   });

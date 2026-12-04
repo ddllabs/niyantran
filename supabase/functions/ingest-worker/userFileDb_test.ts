@@ -146,6 +146,24 @@ Deno.test('OCR pages are read back in order and only new pages are saved', async
   assertEquals(upserts[0].opts, { onConflict: 'file_id,page_number' });
 });
 
+// F553
+Deno.test('F553 OCR pages carry billed from billed_at, and billed is never saved in a page record', async () => {
+  const blank = { header: null, footer: null, width_px: null, height_px: null };
+  const stored = [
+    { page_number: 1, raw: { page_number: 1, text: 'one', ...blank }, billed_at: '2026-12-01T00:00:00Z' },
+    { page_number: 2, raw: { page_number: 2, text: 'two', ...blank, billed: true }, billed_at: null },
+  ];
+  const { client, calls } = tableClient({ user_file_ocr_pages: stored });
+  const db = supabaseUserFileDb(client);
+  const pages = await db.getOcrPages!('f1');
+  assertEquals(pages.map((p) => p.billed === true), [true, false]);
+  assertEquals((calls.find((c) => c.op === 'select' && c.table === 'user_file_ocr_pages')?.payload as string[])[0],
+    'page_number,raw,billed_at');
+  await db.saveOcrPages!('f1', [...pages, { page_number: 3, text: 'three', ...blank, billed: true }]);
+  const saved = (calls.find((c) => c.op === 'upsert')?.payload as { raw: Record<string, unknown> }[]);
+  assertEquals(saved.map((r) => 'billed' in r.raw), [false]);
+});
+
 // F452
 Deno.test('reservePages calls user_file_reserve_pages, and carries on when the function is missing', async () => {
   const { client, calls } = tableClient({}, { user_file_reserve_pages: { ok: true, credits_hold: 4800 } });

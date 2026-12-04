@@ -346,6 +346,11 @@ export interface UserFileOcrPageCheckpoint {
   blocks?: Array<UserFileOcrBoxFields & { type: string; content: string }>;
   tables?: Array<{ id: string; content: string; format?: string }>;
   images?: Array<UserFileOcrBoxFields & { id: string }>;
+  /**
+   * F553: true when an earlier settlement already charged for this page (user_file_ocr_pages.billed_at is set), so this
+   * job does not charge for it again. Set by getOcrPages only; never stored in the page's raw record.
+   */
+  billed?: boolean;
 }
 
 /** F552: a row of public.user_file_pages (mirrors document_pages). */
