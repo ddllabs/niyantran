@@ -1,4 +1,5 @@
 import { ApiError, sessionNotFound, sqlError } from './apiError.ts';
+import { lineSeq, speechBefore } from './context.ts';
 import { log } from '../_shared/logging.ts';
 import {
   attribution,
@@ -222,6 +223,18 @@ export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
   const store = ctx.deps.store;
   const session = await store.session(ctx.userId, sessionId);
   if (!session) throw sessionNotFound();
+  // F555: a text turn that names its first line (seq_from) reads the speech before it from the session's own
+  // saved transcript, about 3 minutes instead of the browser's last 3 turns. Nothing stored, or a failed read:
+  // the browser's turns, as before. A bad seq_from is ignored, never an error.
+  const seqFrom = range ? null : lineSeq(body.turn.seq_from);
+  let storedChars = 0;
+  if (seqFrom !== null) {
+    const stored = await speechBefore(ctx, sessionId, seqFrom);
+    if (stored) {
+      recent = [stored];
+      storedChars = Array.from(stored).length;
+    }
+  }
   if (range) {
     const built = await rangeText(ctx, sessionId, range);
     positionS = built.position;
@@ -387,7 +400,12 @@ export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
       fail_reason: row.fail_reason ?? null,
     });
   }
-  log('factcheck.extract', { session_id: sessionId, claims: claims.length, held: held.length });
+  log('factcheck.extract', {
+    session_id: sessionId,
+    claims: claims.length,
+    held: held.length,
+    stored_context_chars: storedChars,
+  });
   // With no topic this turn, the model's own "current topic" entry is dropped, so a vague line cannot become the
   // next turn's topic.
   const updates = turnTopic

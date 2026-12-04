@@ -27,6 +27,15 @@ export interface SessionRow {
   video_id: string;
   channel_id: string;
   video_kind: 'live' | 'recorded';
+  /** How the audio is captured (F493); null for sessions from before it was recorded. */
+  capture_route?: 'tab' | 'element' | 'microphone' | null;
+}
+
+/** One saved transcript line (public.factcheck_lines), as the context readers need it (F555). */
+export interface LineRow {
+  seq: number;
+  overlap_ms: number;
+  text: string;
 }
 
 export interface ClaimRow {
@@ -98,6 +107,8 @@ export interface ClaimStore {
   session(userId: string, sessionId: string): Promise<SessionRow | null>;
   /** The session's claims, newest first: by spoken_at, then id, so the order is total. */
   claims(userId: string, sessionId: string, limit: number): Promise<ClaimRow[]>;
+  /** F555: the session's saved transcript lines, newest first: those before `beforeSeq` (all when null), at most `limit`. */
+  lines(userId: string, sessionId: string, beforeSeq: number | null, limit: number): Promise<LineRow[]>;
   insertClaims(rows: ClaimInsert[]): Promise<ClaimRow[]>;
   /** Updates a claim only while it is still needs_context. Null when it no longer is. */
   /** `shared` must match the row's: a shared claim is only touched from stored pieces, a private one only from text. */

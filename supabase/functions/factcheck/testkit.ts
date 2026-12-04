@@ -9,6 +9,7 @@ import type {
   ClaimStore,
   FactcheckDeps,
   HeldPatch,
+  LineRow,
   RpcResult,
   SessionRow,
 } from './types.ts';
@@ -152,6 +153,9 @@ export class MemStore implements ClaimStore {
     video_kind: 'live',
   }];
   rows: ClaimRow[] = [];
+  /** F555: saved transcript lines, by session (any order; read newest first like the real store). */
+  savedLines: (LineRow & { session_id: string; user_id: string })[] = [];
+  failLines = false;
   insertedCount = 0;
   nextId = 1;
   ops: string[] = [];
@@ -188,6 +192,17 @@ export class MemStore implements ClaimStore {
   async session(userId: string, sessionId: string) {
     this.ops.push('session');
     return this.sessions.find((s) => s.id === sessionId && s.user_id === userId) ?? null;
+  }
+  // deno-lint-ignore require-await
+  async lines(userId: string, sessionId: string, beforeSeq: number | null, limit: number) {
+    this.ops.push('lines');
+    this.scopes.push({ op: 'lines', userId, sessionId });
+    if (this.failLines) throw new Error('database error 57014');
+    return this.savedLines
+      .filter((l) => l.session_id === sessionId && l.user_id === userId && (beforeSeq === null || l.seq < beforeSeq))
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, limit)
+      .map(({ seq, overlap_ms, text }) => ({ seq, overlap_ms, text }));
   }
   // deno-lint-ignore require-await
   async claims(userId: string, sessionId: string, limit: number) {
