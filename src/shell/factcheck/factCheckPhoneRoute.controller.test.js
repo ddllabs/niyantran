@@ -246,7 +246,7 @@ describe('the safeguards hold without the switch', () => {
 });
 
 describe('field evidence: one factcheck_capture event per session', () => {
-  const KEYS = ['outcome', 'platform', 'route'];
+  const KEYS = ['diag', 'outcome', 'platform', 'route']; // F554: diag is checked in factCheckStreamAudio.controller.test.js
   async function running(device, channel, { audible = true } = {}) {
     const t = setup({ device, channel });
     const h = await ensure(t);
@@ -260,7 +260,8 @@ describe('field evidence: one factcheck_capture event per session', () => {
     const [name, props] = t.track.mock.calls[0];
     expect(name).toBe('factcheck_capture');
     expect(Object.keys(props).sort()).toEqual(KEYS);
-    return props;
+    const { diag: _diag, ...core } = props;
+    return core;
   };
   it('ok: an audible session the user stopped', async () => {
     const t = await running('android', 'youtube');

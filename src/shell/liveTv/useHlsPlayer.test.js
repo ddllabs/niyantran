@@ -7,7 +7,7 @@ const hlsMock = vi.hoisted(() => ({ instances: [], supported: true }));
 vi.mock('hls.js', () => {
   class Hls {
     static isSupported() { return hlsMock.supported; }
-    static Events = { ERROR: 'hlsError' };
+    static Events = { ERROR: 'hlsError', BUFFER_APPENDING: 'hlsBufferAppending' };
     static ErrorTypes = { MEDIA_ERROR: 'mediaError', NETWORK_ERROR: 'networkError' };
     constructor(config) { this.config = config; this.handlers = {}; this.destroyed = false; this.calls = []; hlsMock.instances.push(this); }
     on(name, fn) { this.handlers[name] = fn; }
@@ -465,5 +465,73 @@ describe('goLive and behindLiveS', () => {
     expect(player.behindLiveS()).toBeNull();
     video.seekable = seekable(100); video.currentTime = 90;
     expect(player.behindLiveS()).toBe(10);
+  });
+});
+
+// F554: on iPhone and iPad the hook taps the audio fragments hls.js appends, for the fact-check's stream-data capture.
+describe('F554 the audio fragment tap', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const box = (type, fill) => { const b = new Uint8Array(16).fill(fill); b.set([0, 0, 0, 16], 0); b.set([...type].map((c) => c.charCodeAt(0)), 4); return b; };
+  const append = (hls, type, data, sn = 1) => hls.handlers.hlsBufferAppending('hlsBufferAppending', { type, data, frag: { sn, start: sn * 10, duration: 10, level: 0 }, part: null });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('iPhone: hands out a tap fed by BUFFER_APPENDING, and closes it when the stream is let go', async () => {
+    vi.stubGlobal('navigator', { userAgent: IPHONE, maxTouchPoints: 5 });
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const player = hook(true);
+    expect(player.getAudioTap()).toBeNull(); // hls.js has not loaded yet
+    await instanceReady();
+    const hls = hlsMock.instances[0];
+    const tap = player.getAudioTap();
+    expect(tap).not.toBeNull();
+    expect(tap.hasAudio()).toBe(false);
+    append(hls, 'video', box('ftyp', 1));
+    append(hls, 'audio', box('ftyp', 1));
+    append(hls, 'audio', box('moof', 2), 7);
+    expect(tap.hasAudio()).toBe(true);
+    const got = []; const closed = vi.fn();
+    tap.subscribe((f) => got.push(f), closed);
+    expect(got.map((f) => f.startS)).toEqual([70]);
+    harness.unmount();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(tap.hasAudio()).toBe(false);
+    expect(player.getAudioTap()).toBeNull();
+  });
+
+  it('a reload gives a new tap and closes the old one', async () => {
+    vi.stubGlobal('navigator', { userAgent: IPHONE, maxTouchPoints: 5 });
+    const video = fakeVideo(); harness.refFactory = () => video;
+    const first = harness.render((p) => useHlsPlayer(true, { src: SRC, mountKey: p.key, ...handlers }), { key: 0 });
+    await instanceReady();
+    const old = first.getAudioTap();
+    const closed = vi.fn();
+    old.subscribe(() => {}, closed);
+    const second = harness.render((p) => useHlsPlayer(true, { src: SRC, mountKey: p.key, ...handlers }), { key: 1 });
+    expect(closed).toHaveBeenCalledTimes(1);
+    await instanceReady(2);
+    expect(second.getAudioTap()).not.toBe(old);
+    expect(second.getAudioTap()).not.toBeNull();
+  });
+
+  it('iPhone playing the stream itself (no hls.js): no tap', async () => {
+    vi.stubGlobal('navigator', { userAgent: IPHONE, maxTouchPoints: 5 });
+    hlsMock.supported = false;
+    const video = fakeVideo({ native: true }); harness.refFactory = () => video;
+    const player = hook(true);
+    await vi.waitFor(() => expect(video.src).toBe(SRC));
+    expect(player.getAudioTap()).toBeNull();
+  });
+
+  it('Android and desktop: hls.js is not tapped at all', async () => {
+    for (const userAgent of ['Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0.0.0 Mobile Safari/537.36', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36']) {
+      harness.reset(); hlsMock.instances = [];
+      vi.stubGlobal('navigator', { userAgent, maxTouchPoints: 0 });
+      const video = fakeVideo(); harness.refFactory = () => video;
+      const player = hook(true);
+      await instanceReady();
+      expect(hlsMock.instances[0].handlers.hlsBufferAppending).toBeUndefined();
+      expect(player.getAudioTap()).toBeNull();
+      harness.unmount();
+    }
   });
 });

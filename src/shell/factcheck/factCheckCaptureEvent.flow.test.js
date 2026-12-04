@@ -11,6 +11,7 @@ vi.mock('../../lib/supabaseClient.js', () => ({
 import { createFactCheckSession } from '../../lib/factcheck/session.js';
 import { trackProductEvent } from '../../lib/productAnalytics.js';
 import { createFactCheckController } from './factCheckController.js';
+import { handleAnalyticsApi } from '../../../server/analyticsApi.mjs';
 
 const ON = { available: true, creditsPerMinute: 500, userId: 'u1' };
 const PARAMS = { videoId: 'abcdefghijk', channelId: 'ch1', videoKind: 'live', startPositionS: null, seed: { channel: 'DD News', title: '' } };
@@ -87,6 +88,8 @@ function world({ route = 'microphone', platform = 'ios', words = () => '', tabSh
 }
 
 const events = () => posts.filter((p) => p.url === '/api/analytics/event' && p.body.name === 'factcheck_capture');
+// F554: the three props every session has sent since F493; `diag` beside them is checked on its own below.
+const core = ({ diag: _diag, ...rest }) => rest;
 async function finish(w) {
   await vi.advanceTimersByTimeAsync(5000);
   expect(w.client.stop).toHaveBeenCalledTimes(1);
@@ -100,7 +103,7 @@ describe('exactly one factcheck_capture event per phone session, whatever ends i
     for (let i = 0; i < 3; i++) await w.piece({ silent: false });
     await w.controller.stop();
     await finish(w);
-    expect(events().map((e) => e.body.props)).toEqual([{ route: 'microphone', platform: 'ios', outcome: 'ok' }]);
+    expect(events().map((e) => core(e.body.props))).toEqual([{ route: 'microphone', platform: 'ios', outcome: 'ok' }]);
   });
 
   it('no speech for 90 seconds (audible pieces, no words): no_speech', async () => {
@@ -150,7 +153,7 @@ describe('exactly one factcheck_capture event per phone session, whatever ends i
     w.media.el = { isConnected: true, muted: false, paused: false, volume: 1, captureStream() {} };
     w.controller.mediaChanged();
     await finish(w);
-    expect(events().map((e) => e.body.props)).toEqual([{ route: 'element', platform: 'android', outcome: 'reloaded' }]);
+    expect(events().map((e) => core(e.body.props))).toEqual([{ route: 'element', platform: 'android', outcome: 'reloaded' }]);
   });
 });
 
@@ -205,7 +208,7 @@ describe('F496: a session whose first 30 seconds were all silent pieces stops th
     expect(pieces * PIECE_MS).toBe(35000); // the first piece at 5 s, then 30 s
     const stop = await finish(w);
     expect([stop.end_reason, stop.end_detail]).toEqual(['other', 'no_sound']);
-    expect(events().map((e) => e.body.props)).toEqual([{ route: 'microphone', platform: 'ios', outcome: 'silent' }]);
+    expect(events().map((e) => core(e.body.props))).toEqual([{ route: 'microphone', platform: 'ios', outcome: 'silent' }]);
   });
 
   it('the stream route stops the same way', async () => {
@@ -357,5 +360,41 @@ describe('F496 review: the 30-second stop counts only pieces captured while the 
     expect(w.views.at(-1).capture.audible).toBe(true); // and the 90-second rule from here
     await silentFor(w, 8);
     expect(w.client.stop).not.toHaveBeenCalled();
+  });
+});
+
+// F554: the round trip. The event the real controller posts is stored whole by the real server route (its key-by-key
+// check passes); the same event with one typed value in diag is stored without diag, and with a typed key beside the
+// props it is refused.
+describe('F554: the diag the page sends is what the server accepts', () => {
+  async function serve(body) {
+    const inserts = [];
+    const admin = { rpc: async () => ({ data: true, error: null }), from: () => ({ insert: async (row) => { inserts.push(row); return { data: null, error: null }; } }) };
+    const req = { method: 'POST', url: '/api/analytics/event', headers: { host: 'localhost' }, body };
+    const res = { setHeader() {}, end: vi.fn() };
+    await handleAnalyticsApi(req, res, () => {}, { adminClient: () => admin, clientForToken: () => ({}) });
+    return { status: res.statusCode, inserts };
+  }
+  it.each([
+    ['microphone', 'ios', async (w) => { for (let i = 0; i < 3; i++) await w.piece({ silent: false }); await w.controller.stop(); }],
+    ['element', 'android', async (w) => { for (let i = 0; i < 7 && w.client.stop.mock.calls.length === 0; i++) await w.piece({ silent: true }); }],
+    ['microphone', 'desktop', async () => { await vi.advanceTimersByTimeAsync(21000); }],
+  ])('%s on %s', async (route, platform, act) => {
+    const w = world({ route, platform, words: (p) => `words ${p.seq}` });
+    await w.begin();
+    await act(w);
+    await finish(w);
+    const [event] = events();
+    expect(Object.keys(event.body.props).sort()).toEqual(['diag', 'outcome', 'platform', 'route']);
+    expect(Object.keys(event.body.props.diag)).toHaveLength(17);
+    const stored = await serve(event.body);
+    expect(stored.status).toBe(200);
+    expect(stored.inserts[0].props).toEqual(event.body.props);
+    const typed = await serve({ ...event.body, props: { ...event.body.props, diag: { ...event.body.props.diag, path: 'typed by a client' } } });
+    expect(typed.status).toBe(200);
+    expect(typed.inserts[0].props).toEqual(core(event.body.props));
+    const extra = await serve({ ...event.body, props: { ...event.body.props, note: 'typed by a client' } });
+    expect(extra.status).toBe(400);
+    expect(extra.inserts).toHaveLength(0);
   });
 });
