@@ -127,6 +127,18 @@ describe('F491: the page\'s own <video> for the stream-audio test', () => {
     render(props(true, { mediaRef: null }));
     expect(opts.getMediaElement()).toBeNull();
   });
+  it('F554: reads the stream player\'s fragment tap through the newest getter the page gave, null without one', () => {
+    render(props(true));
+    const [opts] = made.options;
+    expect(opts.getSegmentTap()).toBeNull();
+    const tap = { id: 1 };
+    render(props(true, { audioTap: () => tap }));
+    expect(opts.getSegmentTap()).toBe(tap);
+    render(props(true, { audioTap: () => null }));
+    expect(opts.getSegmentTap()).toBeNull();
+    render(props(true, { audioTap: null }));
+    expect(opts.getSegmentTap()).toBeNull();
+  });
   it('tells the controller after every render, so a <video> remounted under the same ref (Reload stream) is seen', () => {
     const ref = { current: { tag: 'video', n: 1 } };
     render(props(true, { mediaRef: ref }));

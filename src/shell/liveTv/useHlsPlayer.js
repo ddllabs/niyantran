@@ -4,6 +4,8 @@
 // runs; the browser's own HLS is the fallback where it does not (iPhone Safari) or when the chunk fails to load.
 import { useEffect, useRef, useState } from 'react';
 import { positionSample } from './position.js';
+import { capturePlatform } from '../../lib/factcheck/capture.js';
+import { createFragmentTap } from '../../lib/factcheck/segmentAudio.js';
 
 // What onError is told. Any of them means "this stream is not playing": the page shows the offline card.
 export const HLS_FATAL = 'hls-fatal'; // the stream or the player failed while playing
@@ -32,18 +34,20 @@ export const AUTO_RETRY_MS = 30000; // the stream-down card tries the stream aga
  * onMutedChange   the video's mute changed (a page button or the native controls)
  * onPlaying       the video started playing (once per attach)
  * onError         the stream failed: called with one of the HLS_* codes
- * Returns { mediaRef, requestMute(muted), goLive(), behindLiveS(), seekS(), getPositionS(), getPosition() }.
+ * Returns { mediaRef, requestMute(muted), goLive(), behindLiveS(), seekS(), getPositionS(), getPosition(), getAudioTap() }.
  * goLive() moves to the live edge (hls.liveSyncPosition, else the end of the seekable range) and plays; it returns
  * whether it knew where that is. behindLiveS() is how far playback is behind that point, or null when unknown.
  * seekS is always false: these streams are live only. getPosition() is { positionS, playerState } (1 playing,
  * 2 paused, as the YouTube player says) or null.
+ * F554: getAudioTap() is the fragment tap of the hls.js instance now playing (iPhone and iPad only: fact-check reads
+ * the stream's audio from it there), or null: no hls.js, another platform, or the stream was let go.
  */
 export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, onPlaying } = {}) {
   const mediaRef = useRef(null);
   const handlers = useRef({ onMutedChange, onError, onPlaying });
   handlers.current = { onMutedChange, onError, onPlaying };
   const attachedEl = useRef(null); // the element the stream is attached to
-  const live = useRef({ hls: null }); // the current Hls instance (a non-null initial value: see hookHarness useRef)
+  const live = useRef({ hls: null, tap: null }); // the current Hls instance (a non-null initial value: see hookHarness useRef)
   const [elementTick, setElementTick] = useState(0);
 
   useEffect(() => {
@@ -53,6 +57,7 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     const liveRef = live.current;
     let dead = false;
     let hls = null;
+    let tap = null; // F554
     let retryTimer = null;
     let watchdog = null;
     const fail = (code) => { if (!dead) handlers.current.onError?.(code); };
@@ -100,6 +105,15 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
       let lastFatalAt = 0;
       let lastMediaAt = 0;
       live.current.hls = hls;
+      // F554: iPhone and iPad only. The tap is attached before the stream loads, so it sees the first init segment,
+      // and it keeps the newest audio fragments (about ten minutes, encoded): what hls.js buffered ahead of the
+      // video before a fact-check starts.
+      if (capturePlatform() === 'ios') {
+        tap = createFragmentTap();
+        live.current.tap = tap;
+        const own = tap;
+        hls.on(Hls.Events?.BUFFER_APPENDING ?? 'hlsBufferAppending', (_event, data) => own.onAppending(data));
+      }
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (dead || !hls) return;
         // A playlist that is gone or refused (fatal or not; a code of 0 is a 404 the browser hid) will not come back in
@@ -132,6 +146,8 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
       clearTimeout(retryTimer);
       stopWatchdog();
       liveRef.hls = null;
+      // F554: a running capture is told the stream is gone and drops what it queued.
+      if (tap) { if (liveRef.tap === tap) liveRef.tap = null; tap.close(); tap = null; }
       video.removeEventListener('volumechange', onVolume);
       video.removeEventListener('playing', onPlayingEvent);
       video.removeEventListener('loadeddata', stopWatchdog);
@@ -190,7 +206,8 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     const t = timeOf();
     return t === null ? null : positionSample({ positionS: t, playerState: mediaRef.current.paused ? 2 : 1 });
   };
-  return { mediaRef, requestMute, goLive, behindLiveS, seekS, getPositionS, getPosition };
+  const getAudioTap = () => live.current.tap ?? null;
+  return { mediaRef, requestMute, goLive, behindLiveS, seekS, getPositionS, getPosition, getAudioTap };
 }
 
 /**
