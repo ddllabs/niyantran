@@ -235,6 +235,19 @@ describe('transcript', () => {
 describe('extraction and checks', () => {
   const claim = (id, over = {}) => ({ id, quote: `q${id}`, claim_en: `claim ${id}`, claimant: 'A', reported_by: null, kind: 'claim', status: 'pending', ...over });
 
+  it('F555: the state carries the topic the server wrote into the ledger, and keeps it until a new one arrives', async () => {
+    const w = world();
+    expect(w.session.getState().topic ?? null).toBeNull();
+    w.client.extract
+      .mockResolvedValueOnce({ claims: [], ledger: { entries: [{ name: 'current topic', kind: 'topic', note: 'Union Budget 2026: fiscal deficit' }] } })
+      .mockResolvedValueOnce({ claims: [], ledger: { entries: [{ name: 'Nirmala Sitharaman', kind: 'person', note: 'Finance Minister' }, { name: 'current topic', kind: 'topic', note: 'Union Budget 2026: fiscal deficit' }] } });
+    await w.start();
+    expect(w.session.getState().topic).toBeNull();
+    await w.emit(piece(0), piece(1));
+    expect(w.session.getState().topic).toBe('Union Budget 2026: fiscal deficit');
+    await w.session.stop();
+  });
+
   it('sends a turn of two pieces to extract with the last 3 turns, the ledger, the seed and timing', async () => {
     const w = world();
     w.client.extract.mockResolvedValueOnce({ claims: [], ledger: { who: 'A' } });
@@ -1009,6 +1022,9 @@ describe('pacing', () => {
     await settle();
     expect(w.client.extract).toHaveBeenCalledTimes(2);
     expect(w.client.extract.mock.calls[1][0].turn.text).toBe('text 2 text 3 text 4 text 5');
+    // F555: merged turns name the first line of the first of them.
+    expect(w.client.extract.mock.calls[0][0].turn.seq_from).toBe(0);
+    expect(w.client.extract.mock.calls[1][0].turn.seq_from).toBe(2);
     await w.session.stop();
   });
 
@@ -1321,7 +1337,9 @@ describe('shared results: piece numbers, positions and piece ranges', () => {
     const turn = w.client.extract.mock.calls[0][0].turn;
     expect(turn.text).toBe('text 0 text 1');
     expect(turn).not.toHaveProperty('piece_from');
-    expect(Object.keys(turn)).toEqual(['text', 'spoken_at', 'position_s']);
+    // F555: a text turn also names its first line, so the server can read the speech before it.
+    expect(Object.keys(turn)).toEqual(['text', 'spoken_at', 'position_s', 'seq_from']);
+    expect(turn.seq_from).toBe(0);
     await w.session.stop();
   });
 

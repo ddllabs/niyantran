@@ -4,11 +4,11 @@
 // the held-claim update and the final save safe against a second request.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import type { CheckResult, ClaimInsert, ClaimRow, ClaimStore, HeldPatch, SessionRow } from './types.ts';
+import type { CheckResult, ClaimInsert, ClaimRow, ClaimStore, HeldPatch, LineRow, SessionRow } from './types.ts';
 
 const CLAIM_COLUMNS =
   'id,session_id,user_id,quote,claim_en,claimant,reported_by,kind,status,verdict,reason,sources,checked_at,fail_reason,spoken_at,supersedes,shared,position_s,topic';
-const SESSION_COLUMNS = 'id,user_id,video_id,channel_id,video_kind';
+const SESSION_COLUMNS = 'id,user_id,video_id,channel_id,video_kind,capture_route';
 
 type Db = Pick<SupabaseClient, 'from'>;
 
@@ -35,6 +35,15 @@ export function postgrestStore(db: () => Db): ClaimStore {
       const r = await claims().select(CLAIM_COLUMNS).eq('session_id', sessionId).eq('user_id', userId)
         .order('spoken_at', { ascending: false }).order('id', { ascending: false }).limit(limit);
       return (must(r) as ClaimRow[] | null) ?? [];
+    },
+    async lines(userId, sessionId, beforeSeq, limit) {
+      let q = db().from('factcheck_lines').select('seq,overlap_ms,text').eq('session_id', sessionId).eq(
+        'user_id',
+        userId,
+      );
+      if (beforeSeq !== null) q = q.lt('seq', beforeSeq);
+      const r = await q.order('seq', { ascending: false }).limit(limit);
+      return (must(r) as LineRow[] | null) ?? [];
     },
     async insertClaims(rows: ClaimInsert[]) {
       if (!rows.length) return [];

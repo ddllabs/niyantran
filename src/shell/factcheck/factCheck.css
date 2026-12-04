@@ -341,6 +341,10 @@
 .fc-line { overflow-wrap: anywhere; }
 .fc-line + .fc-line, .fc-line + .fc-listening { margin-top: 4px; }
 .fc-jump { position: absolute; right: 8px; bottom: 8px; box-shadow: var(--shadow); }
+/* F555: the "Now discussing" line above the claims: one quiet line, wrapping on a phone. */
+/* F555: the "Now discussing" line above the "Now hearing" line. */
+.fc-panel p.fc-topic { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.fc-topic-label { font-weight: 600; color: var(--fg); }
 .fc-claims { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 
 .fc-card {

@@ -893,6 +893,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
           <div className="fc-work" id="fc-panel-claims" role="tabpanel" aria-labelledby="fc-tab-claims" hidden={tab !== 'claims'}>
             <Claims
               claims={s.claims} live={live} lines={s.transcript} onOpenTranscript={openTranscript} hearing={hearingState}
+              topic={live ? s.topic ?? null : null}
               emptyText={live ? 'No claims yet.' : 'No claims were found.'}
               timing={{ kind: s.videoKind ?? null, timeZone, seek: seekable ? onSeekTo : null }} onSeeInTranscript={seeInTranscript}
               filters={filters} onToggle={toggleFilter} onClear={() => setFilters([])} source={videoTitle || channelName}
