@@ -654,3 +654,111 @@ describe('GET /api/analytics/factcheck-sessions', () => {
     expect((await invoke(request('POST', PATH, { authorization: 'Bearer admin-token' }), deps)).status).toBe(404);
   });
 });
+
+// F554: factcheck_capture props are checked key by key (closed sets and bounded numbers); every other event is unchanged.
+describe('POST /api/analytics/event factcheck_capture', () => {
+  const post = (props) => request('POST', '/api/analytics/event', { body: { name: 'factcheck_capture', props, sessionId: 's-1' } });
+  const BASE = { route: 'element', platform: 'ios', outcome: 'ok' };
+  const DIAG = {
+    path: 'segments', rate: 48000, pieces: 12, silentPieces: 1, peak: 0.257, ec: null, ns: null, agc: null, micRate: null,
+    audioSession: 'auto', muted: false, volume: 0.5, paused: false, speed: 1, playback: 'hls', os: 18, browser: 'safari',
+  };
+  const MIC = {
+    path: 'microphone', rate: 44100, pieces: 0, silentPieces: 0, peak: null, ec: false, ns: true, agc: false, micRate: 48000,
+    audioSession: 'play-and-record', muted: null, volume: null, paused: true, speed: null, playback: 'youtube', os: 17.1, browser: 'chrome',
+  };
+
+  it.each([
+    ['the three props an older cached page sends', BASE],
+    ['a stream session with diag', { ...BASE, diag: DIAG }],
+    ['a microphone session with diag', { route: 'microphone', platform: 'android', outcome: 'silent', diag: MIC }],
+    ['a refused start (nothing measured)', { route: 'microphone', platform: 'desktop', outcome: 'refused', diag: { ...Object.fromEntries(Object.keys(DIAG).map((k) => [k, null])), pieces: 0, silentPieces: 0, playback: 'other', browser: 'other' } }],
+    ['a diag with only some keys', { ...BASE, diag: { path: 'captureStream', pieces: 3 } }],
+    ['the bounds themselves', { ...BASE, diag: { ...DIAG, os: 999, speed: 16, peak: 1, volume: 0, pieces: 100000 } }],
+  ])('stores %s', async (_label, props) => {
+    const { admin, deps } = setup();
+    const response = await invoke(post(props), deps);
+    expect(response.status).toBe(200);
+    expect(admin.inserts[0].row).toMatchObject({ name: 'factcheck_capture', props });
+  });
+
+  it('accepts every listed outcome, route, platform, path, audio session, playback and browser', async () => {
+    const lists = {
+      outcome: ['ok', 'silent', 'no_speech', 'reloaded', 'interrupted', 'refused', 'error'],
+      route: ['element', 'microphone'], platform: ['ios', 'android', 'desktop'],
+    };
+    const diagLists = {
+      path: ['captureStream', 'mediaElementSource', 'microphone', 'segments'],
+      audioSession: ['auto', 'playback', 'transient', 'transient-solo', 'ambient', 'play-and-record', 'other'],
+      playback: ['hls', 'native', 'youtube', 'other'],
+      browser: ['safari', 'chrome', 'firefox', 'edge', 'samsung', 'other'],
+    };
+    const { deps } = setup();
+    for (const [key, values] of Object.entries(lists)) for (const v of values) expect((await invoke(post({ ...BASE, [key]: v }), deps)).status).toBe(200);
+    for (const [key, values] of Object.entries(diagLists)) for (const v of values) expect((await invoke(post({ ...BASE, diag: { ...DIAG, [key]: v } }), deps)).status).toBe(200);
+  });
+
+  it.each([
+    ['no props', undefined],
+    ['no outcome', { route: 'element', platform: 'ios' }],
+    ['a route outside the list', { ...BASE, route: 'display' }],
+    ['a platform outside the list', { ...BASE, platform: 'windows phone' }],
+    ['an outcome outside the list', { ...BASE, outcome: 'fine' }],
+    ['an extra key', { ...BASE, videoId: 'abcdefghijk' }],
+    ['free text beside the props', { ...BASE, note: 'the user said hello' }],
+    ['props as an array', [BASE]],
+  ])('rejects %s with 400 and never writes', async (_label, props) => {
+    const { admin, deps } = setup();
+    const response = await invoke(post(props), deps);
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ ok: false, error: 'Invalid event props' });
+    expect(admin.inserts).toHaveLength(0);
+  });
+
+  // The session's one event is never lost to its diagnostics: with the three props valid, a diag that fails any
+  // check is left out and the event is stored without it.
+  it.each([
+    ['diag that is not an object', { ...BASE, diag: 'segments' }],
+    ['diag as an array', { ...BASE, diag: [1] }],
+    ['a diag key outside the list', { ...BASE, diag: { ...DIAG, userAgent: 'Mozilla/5.0' } }],
+    ['a nested object in diag', { ...BASE, diag: { ...DIAG, path: { a: 1 } } }],
+    ['a path outside the list', { ...BASE, diag: { ...DIAG, path: 'my own path' } }],
+    ['an audio session outside the list', { ...BASE, diag: { ...DIAG, audioSession: 'free text' } }],
+    ['a playback outside the list', { ...BASE, diag: { ...DIAG, playback: 'https://example.test/x.m3u8' } }],
+    ['a browser outside the list', { ...BASE, diag: { ...DIAG, browser: 'Mozilla/5.0 (iPhone)' } }],
+    ['null written as text', { ...BASE, diag: { ...DIAG, browser: 'null' } }],
+    ['a key of Object.prototype', { ...BASE, diag: { ...DIAG, constructor: 1 } }],
+    ['pieces below zero', { ...BASE, diag: { ...DIAG, pieces: -1 } }],
+    ['pieces not a whole number', { ...BASE, diag: { ...DIAG, pieces: 1.5 } }],
+    ['pieces out of bounds', { ...BASE, diag: { ...DIAG, pieces: 1e9 } }],
+    ['pieces as text', { ...BASE, diag: { ...DIAG, pieces: '12' } }],
+    ['silentPieces out of bounds', { ...BASE, diag: { ...DIAG, silentPieces: 100001 } }],
+    ['a peak above 1', { ...BASE, diag: { ...DIAG, peak: 2 } }],
+    ['a negative peak', { ...BASE, diag: { ...DIAG, peak: -0.1 } }],
+    ['a volume above 1', { ...BASE, diag: { ...DIAG, volume: 3 } }],
+    ['a rate out of bounds', { ...BASE, diag: { ...DIAG, rate: 10000000 } }],
+    ['a micRate as text', { ...BASE, diag: { ...DIAG, micRate: '48000' } }],
+    ['an os out of bounds', { ...BASE, diag: { ...DIAG, os: 5000 } }],
+    ['an os as text', { ...BASE, diag: { ...DIAG, os: '18.0' } }],
+    ['ec as text', { ...BASE, diag: { ...DIAG, ec: 'yes' } }],
+    ['muted as a number', { ...BASE, diag: { ...DIAG, muted: 1 } }],
+    ['paused as text', { ...BASE, diag: { ...DIAG, paused: 'false' } }],
+    ['a speed above 16', { ...BASE, diag: { ...DIAG, speed: 17 } }],
+    ['a negative speed', { ...BASE, diag: { ...DIAG, speed: -1 } }],
+    ['a speed as text', { ...BASE, diag: { ...DIAG, speed: '1x' } }],
+    ['an os just past the bound', { ...BASE, diag: { ...DIAG, os: 999.5 } }],
+  ])('stores the event without diag for %s', async (_label, props) => {
+    const { admin, deps } = setup();
+    const response = await invoke(post(props), deps);
+    expect(response.status).toBe(200);
+    expect(admin.inserts).toHaveLength(1);
+    expect(admin.inserts[0].row.props).toEqual(BASE);
+  });
+
+  it('another event name keeps its free props', async () => {
+    const { admin, deps } = setup();
+    const response = await invoke(request('POST', '/api/analytics/event', { body: { name: 'factcheck_other', props: { anything: 'goes' } } }), deps);
+    expect(response.status).toBe(200);
+    expect(admin.inserts).toHaveLength(1);
+  });
+});
