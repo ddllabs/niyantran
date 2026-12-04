@@ -11,6 +11,11 @@
 # Requires Docker with two containers already running:
 #   niyantran-recovery-db     postgres:17-alpine       (no pgvector)
 #   niyantran-corpus-test-db  pgvector/pgvector:pg17   (pgvector)
+# created as CI creates them (.github/workflows/ci.yml), with 256 MB of /dev/shm (F558):
+#   docker run -d --name niyantran-recovery-db --shm-size=256m -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+#   docker run -d --name niyantran-corpus-test-db --shm-size=256m -e POSTGRES_PASSWORD=postgres pgvector/pgvector:pg17
+# Docker's default 64 MB fails a parallel HNSW build whenever anything else holds shared memory, so a run refuses
+# a smaller /dev/shm; recreate an older container (docker rm -f, then the line above).
 #
 # Each fixture gets a database created from scratch, so a run never inherits
 # state from the last one. Bootstrap chains come from each fixture's header.
@@ -1982,6 +1987,17 @@ fi
 
 # SQL_LIST_ONLY=1 prints the fixtures this run would take, one per line, and stops (CI checks the shards with it).
 if [ "${SQL_LIST_ONLY:-}" = 1 ]; then printf '%s\n' "${FIXTURES[@]}"; exit 0; fi
+
+# F558: /dev/shm as CI gives it (see the header), measured inside each container. At Docker's default 64 MB a
+# parallel HNSW build (one ~61 MiB segment at maintenance_work_mem 64MB) passes or fails by chance.
+for c in "$PLAIN" "$VECTOR"; do
+  shm_kb="$(docker exec "$c" df -Pk /dev/shm 2>/dev/null | awk 'NR == 2 { print $2 }')" || shm_kb=
+  if ! [[ "$shm_kb" =~ ^[0-9]+$ ]]; then
+    echo "cannot read /dev/shm in container $c: is it running? See this file's header." >&2; exit 2
+  elif [ "$shm_kb" -lt $((256 * 1024)) ]; then
+    echo "container $c has $((shm_kb / 1024)) MB of /dev/shm; CI gives 256 MB (F558). Recreate it as this file's header shows." >&2; exit 2
+  fi
+done
 
 fail=0
 # Seconds per fixture, its extra checks and vacuity included, so the CI job's
