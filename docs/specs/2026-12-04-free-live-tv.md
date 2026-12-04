@@ -1,7 +1,7 @@
-# F554: Free Live TV, a 90-second fact-check for signed-out visitors
+# F556: Free Live TV, a 90-second fact-check for signed-out visitors
 
 > **Status: Living.** A discussion draft from 2026-12-04, not an approved spec. Nothing here is built and no decision
-> in it is final until the developer agrees to it. Its open-work entry is F554 in `docs/plans/open-work.md`.
+> in it is final until the developer agrees to it. Its open-work entry is F556 in `docs/plans/open-work.md`.
 > The figures were read from NTER on 2026-12-04 with read-only queries, on the developer's go-ahead. Statements about
 > the code come from reading it on the session branch at `b63c0c71`, not from running it.
 
