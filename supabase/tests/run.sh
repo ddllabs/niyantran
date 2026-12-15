@@ -10,10 +10,10 @@
 #
 # Requires Docker with two containers already running:
 #   niyantran-recovery-db     postgres:17-alpine       (no pgvector)
-#   niyantran-corpus-test-db  pgvector/pgvector:pg17   (pgvector)
+#   niyantran-corpus-test-db  pgvector/pgvector:0.8.7-pg17 (pgvector 0.8.7, pinned: F559)
 # created as CI creates them (.github/workflows/ci.yml), with 256 MB of /dev/shm (F558):
 #   docker run -d --name niyantran-recovery-db --shm-size=256m -e POSTGRES_PASSWORD=postgres postgres:17-alpine
-#   docker run -d --name niyantran-corpus-test-db --shm-size=256m -e POSTGRES_PASSWORD=postgres pgvector/pgvector:pg17
+#   docker run -d --name niyantran-corpus-test-db --shm-size=256m -e POSTGRES_PASSWORD=postgres pgvector/pgvector:0.8.7-pg17
 # Docker's default 64 MB fails a parallel HNSW build whenever anything else holds shared memory, so a run refuses
 # a smaller /dev/shm; recreate an older container (docker rm -f, then the line above).
 #
