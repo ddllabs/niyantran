@@ -36,12 +36,31 @@ A task agent implements one dispatched scope. It does not choose a different
 task, widen its scope, edit this coordination protocol, commit, merge, push, or
 deploy. It returns an uncommitted diff and an evidence report.
 
-### Model assignment (owner, 2026-11-01)
+### Model assignment
+
+#### Claude Code (owner decision, 2026-11-01)
 
 - Sonnet: engineering tasks.
 - Haiku: documentation.
 - Opus: deeper builds (migrations, admission and authorization paths, concurrency, data movement) and code review.
 - Fable: whole-system review at phase gates.
+
+#### Codex
+
+| Workflow task | Role | Model | Reasoning | Use |
+| --- | --- | --- | --- | --- |
+| Primary chat and orchestration | Main thread | `gpt-6.2-sol` | `high` | Use standard speed to coordinate the work, resolve dependencies, and integrate verified changes. |
+| Docs and Git history reading | `scout` | `gpt-6-luna` | `medium` | Read-only review of documentation, Git history, and relevant files. |
+| Engineering work | Main thread | `gpt-6.2-sol` | `high` | Implement in small slices and use regression tests to verify behavior changes. |
+| Routine code review | `reviewer` | `gpt-6.2-sol` | `high` | Independently read the task diff and report correctness, edge cases, and unnecessary complexity. |
+| Reproducible bugs | Main thread | `gpt-6.2-sol` | `high` | Reproduce failures and trace them through logs, tests, and the affected module. |
+| Hard root-cause analysis and architecture | `architect` | `gpt-6.3-astra` | `xhigh`, escalating to `max` when needed | Investigate concurrency, cross-service state, schema changes, or gaps in a spec. |
+| UI and visual verification | `ui-verifier` | `gpt-6.1-terra` | `medium` | Check rendered screenshots or browser flows and report observed behavior. |
+
+The named roles are dispatch labels. Use the model and reasoning level when
+they are available in the session. Scouts, reviewers, and UI verifiers are
+read-only. Give an architect an exclusive write scope if the assignment includes
+implementation. Use subagents only when the dispatch permits delegation.
 
 The supervisor decides parallel or sequential work under "Sequential and parallel work". A reviewer gets the code, the
 data and the rules, not the writer's conclusions, so its review stays independent.
@@ -108,9 +127,11 @@ changing either source of truth.
 
 ### 4. Dispatch
 
-Each dispatch names the exact task, plan, checkout, branch, write scope, and
-verification. A task that lacks any of these is not ready to start. New agents
-receive `docs/agents/onboarding.md` first.
+Use the [onboarding dispatch template](onboarding.md#dispatch-template).
+Each dispatch names the task, outcome, role, checkout, branch, verification,
+and delegation permission. Include the spec and plan for non-trivial work.
+Specify read-only access or the exact files or modules the agent may modify.
+New agents receive `docs/agents/onboarding.md` first.
 
 ### 5. Execute
 
