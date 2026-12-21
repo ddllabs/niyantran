@@ -78,6 +78,7 @@ describe('F501 marker on every marketing and sign-in route', () => {
   const routes = [
     ['/', '#/', 'HomePage'],
     ['/', '', 'HomePage'],
+    ['/live-tv', '', 'GuestLiveTvPage'],
     ['/', '#/pricing', 'PricingPage'],
     ['/', '#/login', 'LoginPage'],
     ['/', '#/signup', 'SignupPage'],
@@ -114,11 +115,13 @@ describe('F501 marker on every marketing and sign-in route', () => {
     fake.cleanups = [];
     fake.layoutOnly = false;
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it.each(routes)('marks html and body on %s%s (%s)', async (pathname, hash, page) => {
     stubDocument();
     vi.stubGlobal('location', { pathname, hash, search: '' });
+    vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
     vi.resetModules();
     const { default: MarketingSite } = await import('./MarketingSite.jsx');
     fake.cursor = 0;
@@ -151,6 +154,6 @@ describe('F501 marker on every marketing and sign-in route', () => {
   it('renders the marketing and sign-in pages only through MarketingSite', () => {
     const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
     const marketingImports = [...app.matchAll(/from '\.\/marketing\/([^']+)'/g)].map((m) => m[1]);
-    expect(marketingImports.sort()).toEqual(['MarketingSite.jsx', 'legalRoutes.js']);
+    expect(marketingImports.sort()).toEqual(['MarketingSite.jsx', 'guestLiveTv.js', 'legalRoutes.js']);
   });
 });

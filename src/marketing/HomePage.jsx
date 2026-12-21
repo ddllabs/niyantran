@@ -6,6 +6,7 @@ import SegmentCarousel from './SegmentCarousel.jsx';
 import NterLatestRail from './NterLatestRail.jsx';
 import DataGlobe from './DataGlobe.jsx';
 import HeroPersonas from './HeroPersonas.jsx';
+import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled } from './guestLiveTv.js';
 import './homeHero.css';
 import { figure } from '../lib/siteFigures.js';
 import { stageBar, shareBars, LOK_SABHA_SEATS } from '../lib/previewFigures.js';
@@ -254,6 +255,9 @@ export default function HomePage({ onLogin, onCoverage, onPricing }) {
               <button type="button" className="nd-btn nd-btn-secondary" onClick={onPricing}>
                 See plans
               </button>
+              {guestLiveTvEnabled() && (
+                <a className="nd-btn nd-btn-secondary nd-live-tv-link" href={GUEST_LIVE_TV_PATH}>Try Live TV</a>
+              )}
             </div>
             <button type="button" className="nd-coverage-link" onClick={onCoverage}>
               View data coverage <span aria-hidden="true">↓</span>
