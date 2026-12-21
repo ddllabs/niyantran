@@ -15,12 +15,24 @@ vi.mock('./BillAiDropDemo.jsx', () => ({ default: () => null }));
 // F140 (client design, owner 2026-10-13): the design's hero, our figures and the globe with seven data
 // labels. F212 (owner 2026-10-16): the persona column and the coverage box from the reference v5.
 describe('homepage hero', () => {
+  let HomePage;
   let html = '';
   let hero = '';
   beforeAll(async () => {
-    const { default: HomePage } = await import('./HomePage.jsx');
+    ({ default: HomePage } = await import('./HomePage.jsx'));
     html = renderToStaticMarkup(<HomePage onLogin={() => {}} onCoverage={() => {}} onPricing={() => {}} />);
     hero = html.slice(html.indexOf('nd-hero-shell'), html.indexOf('mkt-ai-demo'));
+  });
+
+  it('F556 shows the Try Live TV link only when enabled', () => {
+    vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '0');
+    try {
+      expect(renderToStaticMarkup(<HomePage />)).not.toContain('Try Live TV');
+      vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
+      expect(renderToStaticMarkup(<HomePage />)).toMatch(/<a[^>]*href="\/live-tv"[^>]*>Try Live TV<\/a>/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('gives the preview filter a stable form identity and accessible name', () => {

@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import MarketingSite from './marketing/MarketingSite.jsx';
 import { isLegalPathname, isLegalHash, deskDeepLink, stashDeskDeepLink } from './marketing/legalRoutes.js';
 import './shell/terminalStyles.js';
+import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled } from './marketing/guestLiveTv.js';
 import { startSiteHead, trackGoogleLoginReturn } from './lib/siteHead.js';
 import { supabase } from './lib/supabaseClient.js';
 import { applyPersonaForUser, readPersonaId } from './lib/personas.js';
@@ -90,13 +91,22 @@ function isBootingSession() {
   return !isAdminPath() && !isLegalPath() && !isMarketingOverlayPath() && !isSignedIn() && hasPersistedSupabaseSession();
 }
 
-// The shared Live TV address /live-tv opens the page at its hash route.
 // F512: the Back stack (phone sheets and overlays) listens for popstate before any router or the page-view counter adds
 // its listener, so a Back that only closes an overlay never reaches them (listeners on window run in the order added).
 pageBackStack();
 
-if (typeof history !== 'undefined' && typeof location !== 'undefined' && history.replaceState && pathKey() === '/live-tv') {
-  history.replaceState(null, '', `/${location.search || ''}#/livetv`);
+function replaceWithTerminalLiveTv() {
+  history.replaceState(history.state ?? null, '', `/${location.search || ''}#/livetv`);
+}
+
+// With F556 off, retain the original shared URL redirect for every visitor.
+if (typeof history !== 'undefined' && typeof location !== 'undefined' && history.replaceState
+    && pathKey() === GUEST_LIVE_TV_PATH && !guestLiveTvEnabled()) {
+  replaceWithTerminalLiveTv();
+}
+
+function isGuestLiveTvPath() {
+  return guestLiveTvEnabled() && pathKey() === GUEST_LIVE_TV_PATH;
 }
 
 // Never wait longer than this for the auth bootstrap before showing the marketing site.
@@ -122,6 +132,7 @@ export default function App() {
   const [legal, setLegal] = useState(isLegalPath);
   const [authed, setAuthed] = useState(isSignedIn);
   const [mktOverlay, setMktOverlay] = useState(isMarketingOverlayPath);
+  const [guestLiveTvPath, setGuestLiveTvPath] = useState(isGuestLiveTvPath);
   // True only at start-up of a new tab with a persisted session, until the auth bootstrap answers.
   // Never set back to true, so a later sign-out shows the marketing site at once.
   const [booting, setBooting] = useState(isBootingSession);
@@ -207,6 +218,7 @@ export default function App() {
       setAdmin(isAdminPath());
       setLegal(isLegalPath());
       setMktOverlay(isMarketingOverlayPath());
+      setGuestLiveTvPath(isGuestLiveTvPath());
     };
     window.addEventListener('popstate', sync);
     window.addEventListener('hashchange', sync);
@@ -216,6 +228,15 @@ export default function App() {
     };
   }, []);
 
+  // Resolve the clean URL before the terminal reads its initial hash.
+  const openingTerminalLiveTv = guestLiveTvPath && !mktOverlay && authed && isSignedIn();
+  useLayoutEffect(() => {
+    if (!openingTerminalLiveTv) return;
+    replaceWithTerminalLiveTv();
+    setGuestLiveTvPath(false);
+  }, [openingTerminalLiveTv]);
+
+  if (openingTerminalLiveTv) return loading;
   if (admin) return <ChunkBoundary><Suspense fallback={loading}><AdminApp /></Suspense></ChunkBoundary>;
 
   // A persisted session is being checked: wait for the answer rather than flash the marketing page.

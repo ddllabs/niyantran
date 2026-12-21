@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import HomePage from './HomePage.jsx';
+import GuestLiveTvPage from './GuestLiveTvPage.jsx';
+import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled } from './guestLiveTv.js';
 import LoginPage from './LoginPage.jsx';
 import SignupPage from './SignupPage.jsx';
 import ForgotPasswordPage from './ForgotPasswordPage.jsx';
@@ -36,6 +38,7 @@ function pageFromRoute() {
   if (raw.startsWith('login')) return 'login';
   const legalHash = Object.keys(LEGAL).find((key) => raw.startsWith(key));
   if (legalHash) return legalHash;
+  if (path === GUEST_LIVE_TV_PATH && guestLiveTvEnabled()) return 'live-tv';
   return 'home';
 }
 
@@ -81,8 +84,8 @@ export function marketingNav(path, next) {
   const legalHref = LEGAL[next];
   if (legalHref) return path === legalHref ? { stay: true } : { push: legalHref };
   const hash = next === 'home' ? '#/' : `#/${next}`;
-  // F531: the auth pages are also chosen by their clean path first, so a hash alone never leaves them.
-  if (isLegalPathname(path) || AUTH_PATHS.includes(path)) return { push: `/${hash}` };
+  // Leave clean marketing paths at the root so clearing a hash also returns to the homepage.
+  if (isLegalPathname(path) || AUTH_PATHS.includes(path) || path === GUEST_LIVE_TV_PATH) return { push: `/${hash}` };
   return { hash };
 }
 
@@ -124,6 +127,7 @@ export default function MarketingSite({ onAuthed }) {
     if (page === 'privacy') setPageTitle('Privacy Policy');
     else if (page === 'terms') setPageTitle('Terms & Conditions');
     else if (page === 'pricing') setPageTitle('Pricing');
+    else if (page === 'live-tv') setPageTitle('Live TV Preview');
     else if (page === 'about') setPageTitle('About us');
     else if (page === 'contact') setPageTitle('Contact us');
     else if (page === 'refunds') setPageTitle('Refund & Cancellation Policy');
@@ -238,6 +242,7 @@ export default function MarketingSite({ onAuthed }) {
       {page === 'home' && (
         <HomePage onLogin={() => go('login')} onCoverage={onCoverage} onPricing={() => go('pricing')} />
       )}
+      {page === 'live-tv' && <GuestLiveTvPage />}
       {page === 'pricing' && (
         <PricingPage
           onLogin={(planId) => {

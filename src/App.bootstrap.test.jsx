@@ -94,6 +94,7 @@ afterEach(async () => {
   root = null;
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('persisted session check', () => {
@@ -151,6 +152,26 @@ describe('new tab with a persisted session', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(shown()).toBe('MARKETING');
   });
+});
+
+it('F556 keeps the guest URL until a persisted session is verified, then opens terminal Live TV', async () => {
+  vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
+  Object.assign(location, { pathname: '/live-tv/', search: '?ref=home' });
+  vi.stubGlobal('history', {
+    replaceState: vi.fn((state, title, url) => {
+      const next = new URL(url, 'https://example.test');
+      Object.assign(location, { pathname: next.pathname, search: next.search, hash: next.hash });
+    }),
+  });
+  persist();
+  auth.publish = async () => setSessionUser({ id: 'uid-1', email: 'person@example.org', type: 'student' });
+  await mount();
+  expect(shown()).toBe('LOADING');
+  expect(history.replaceState).not.toHaveBeenCalled();
+  await announce('uid-1');
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(location.pathname + location.search + location.hash).toBe('/?ref=home#/livetv');
+  expect(shown()).toBe('TERMINAL');
 });
 
 describe('several identity events at start-up (new tab)', () => {

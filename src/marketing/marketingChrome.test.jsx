@@ -18,7 +18,12 @@ beforeAll(async () => {
   mod = await import('./MarketingSite.jsx');
   MarketingSite = mod.default;
 });
-afterEach(() => { session.user = null; delete globalThis.sessionStorage; });
+afterEach(() => {
+  session.user = null;
+  delete globalThis.sessionStorage;
+  Object.assign(location, { pathname: '/', hash: '#/', search: '' });
+  vi.unstubAllEnvs();
+});
 
 const signIn = () => {
   session.user = { id: 'u1' };
@@ -46,6 +51,18 @@ describe('LNK-13 signed in', () => {
     expect(footer).not.toContain('Live Terminal');
     expect(footer).not.toContain('Request Access');
   });
+});
+
+it('F556 shows the one-channel guest preview only when enabled', () => {
+  location.pathname = '/live-tv/';
+  vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '0');
+  expect(render()).toContain('data-home');
+  vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
+  const html = render();
+  expect(html).toContain('Sansad TV 1');
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Start 5-minute preview<\/button>/);
+  expect(html).not.toMatch(/<(video|iframe)[\s>]/);
+  expect(mod.marketingNav('/live-tv', 'home')).toEqual({ push: '/#/' });
 });
 
 describe('LNK-7 footer social icons', () => {

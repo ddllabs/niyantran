@@ -129,6 +129,11 @@
   border-color: #d1d6ec;
 }
 .nd-btn-secondary:hover { background: #f3f3fa; }
+.nd-actions:has(.nd-live-tv-link) { flex-wrap: wrap; }
+.nd-actions .nd-live-tv-link {
+  box-sizing: border-box;
+  color: var(--nd-blue);
+}
 .nd-btn:focus-visible,
 .nd-coverage-link:focus-visible {
   outline: 3px solid var(--nd-blue);

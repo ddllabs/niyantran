@@ -1,0 +1,37 @@
+.mkt-wrap.mkt-live-tv {
+  max-width: 800px;
+  padding-block: clamp(32px, 6vw, 64px);
+}
+
+.mkt-live-tv h1 {
+  color: var(--mkt-black);
+  font-size: clamp(30px, 5vw, 48px);
+  line-height: 1.1;
+  margin: 0 0 20px;
+}
+
+.mkt-live-tv-channel {
+  display: grid;
+  box-sizing: border-box;
+  align-content: center;
+  min-height: clamp(180px, 34vw, 390px);
+  padding: 24px;
+  border-radius: 12px;
+  background: #1b365d;
+  color: #fff;
+  text-align: center;
+}
+
+.mkt-live-tv-channel h2 {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 38px);
+}
+
+.mkt-live-tv-channel p { margin: 6px 0 0; }
+
+.mkt-live-tv .mkt-cta:disabled {
+  background: #e8eaf1;
+  color: #47516a !important;
+  cursor: default;
+  filter: none;
+}
