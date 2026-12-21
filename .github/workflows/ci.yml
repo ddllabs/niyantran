@@ -66,10 +66,15 @@ jobs:
       - uses: actions/checkout@v5
       # The image first runs a socket-only init server; TCP readiness means the
       # real server is up.
+      # --shm-size (F558): a parallel HNSW build at the default maintenance_work_mem (64MB) asks /dev/shm for
+      # one ~61 MiB segment, and Docker's default /dev/shm is 64 MB, so it failed whenever anything else held
+      # shared memory (PR 312, 2026-12-03). 256m holds four such builds. Keep in step with supabase/tests/run.sh.
+      # pgvector is pinned to 0.8.7 (F559): pgvector/pgvector:pg17 moved to 1.0.0 by 2026-12-15, and two HNSW fixtures
+      # (feature_search_recovery, unscoped_ef_search) fail on it. Move the pin only with F559.
       - name: Start the two local databases
         run: |
-          docker run -d --name niyantran-recovery-db -e POSTGRES_PASSWORD=postgres postgres:17-alpine
-          docker run -d --name niyantran-corpus-test-db -e POSTGRES_PASSWORD=postgres pgvector/pgvector:pg17
+          docker run -d --name niyantran-recovery-db --shm-size=256m -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+          docker run -d --name niyantran-corpus-test-db --shm-size=256m -e POSTGRES_PASSWORD=postgres pgvector/pgvector:0.8.7-pg17
           for c in niyantran-recovery-db niyantran-corpus-test-db; do
             for i in $(seq 1 60); do
               docker exec "$c" pg_isready -h 127.0.0.1 -U postgres -q && break

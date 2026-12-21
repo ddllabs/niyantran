@@ -47,7 +47,9 @@ describe('fix 1: a phone capture that never produces a piece', () => {
       t.clock.t += 1000; t.state('running');
       expect(t.session.stop).toHaveBeenCalledTimes(1);
       t.state('ended', { endReason: NO_SOUND });
-      expect(t.track.mock.calls[0][1]).toEqual({ route, platform: 'android', outcome: 'silent' });
+      const { diag, ...core } = t.track.mock.calls[0][1];
+      expect(core).toEqual({ route, platform: 'android', outcome: 'silent' });
+      expect(diag).toMatchObject({ pieces: 0, silentPieces: 0, peak: null }); // F554
     });
   }
   it('a piece arriving at 19 s keeps it going', async () => {

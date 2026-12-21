@@ -7,7 +7,7 @@ vi.mock('../supabaseClient.js', () => ({
   functionsUrl: name => `https://example.test/functions/v1/${name}`,
 }));
 
-import { FactCheckError, createFactCheckClient } from './client.js';
+import { FactCheckError, createFactCheckClient, factcheckFunctionName } from './client.js';
 
 function make(responder) {
   const calls = [];
@@ -391,4 +391,27 @@ describe('recheck', () => {
     expect(err).toMatchObject({ status: 0, reason: 'network' });
   });
 
+});
+
+describe('which function (preview test copy)', () => {
+  it('names factcheck, or a factcheck-<suffix> test copy', () => {
+    expect(factcheckFunctionName(undefined)).toBe('factcheck');
+    expect(factcheckFunctionName('factcheck')).toBe('factcheck');
+    expect(factcheckFunctionName(' factcheck-f555 ')).toBe('factcheck-f555');
+  });
+  it('ignores any other value: it can only fall back to the production function', () => {
+    for (const raw of ['', 'factcheck-', 'factcheck-F555', 'factcheck-f555/x', 'other', '../factcheck', 'factcheck-a.b', `factcheck-${'a'.repeat(21)}`, 7, null]) {
+      expect(factcheckFunctionName(raw)).toBe('factcheck');
+    }
+  });
+  it('calls the function VITE_FACTCHECK_FUNCTION names, and factcheck without it', async () => {
+    const seen = [];
+    const fetchImpl = async (url) => { seen.push(url); return json(200, { ok: true }); };
+    vi.stubEnv('VITE_FACTCHECK_FUNCTION', 'factcheck-f555');
+    await createFactCheckClient({ fetchImpl, getToken: async () => 't' }).stop({ session_id: 's' }).catch(() => {});
+    vi.stubEnv('VITE_FACTCHECK_FUNCTION', '');
+    await createFactCheckClient({ fetchImpl, getToken: async () => 't' }).stop({ session_id: 's' }).catch(() => {});
+    vi.unstubAllEnvs();
+    expect(seen).toEqual(['https://example.test/functions/v1/factcheck-f555', 'https://example.test/functions/v1/factcheck']);
+  });
 });

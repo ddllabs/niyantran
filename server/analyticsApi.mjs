@@ -87,6 +87,60 @@ function validPageViewProps(props) {
   return true;
 }
 
+// F554: a factcheck_capture event (one per phone-route fact-check session) carries exactly these props: three words
+// from closed sets and, from pages since F554, a `diag` object of fixed keys holding numbers, booleans and words from
+// closed sets (null where unknown). No key takes free text, so a client cannot store an identifier, an address or a
+// sentence here. The lists mirror src/shell/factcheck/factCheckController.js (reportDiag). The event is a session's
+// only record, so a diag that fails any check is left out and the rest is stored; an unknown top-level key or a
+// base prop outside its set is still refused.
+const CAPTURE_KEYS = new Set(['route', 'platform', 'outcome', 'diag']);
+const CAPTURE_WORDS = {
+  route: new Set(['element', 'microphone']),
+  platform: new Set(['ios', 'android', 'desktop']),
+  outcome: new Set(['ok', 'silent', 'no_speech', 'reloaded', 'interrupted', 'refused', 'error']),
+};
+const oneOf = (...words) => { const set = new Set(words); return (v) => typeof v === 'string' && set.has(v); };
+const numberUpTo = (max) => (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max;
+const countUpTo = (max) => (v) => Number.isInteger(v) && v >= 0 && v <= max;
+const isFlag = (v) => typeof v === 'boolean';
+const MAX_RATE = 1000000; // a sample rate in Hz
+const MAX_PIECES = 100000; // far above the three-hour ceiling (about 1,100 pieces)
+// Each diag key and the test a value that is not null must pass.
+const CAPTURE_DIAG = {
+  path: oneOf('captureStream', 'mediaElementSource', 'microphone', 'segments'),
+  rate: numberUpTo(MAX_RATE),
+  pieces: countUpTo(MAX_PIECES),
+  silentPieces: countUpTo(MAX_PIECES),
+  peak: numberUpTo(1),
+  ec: isFlag,
+  ns: isFlag,
+  agc: isFlag,
+  micRate: numberUpTo(MAX_RATE),
+  audioSession: oneOf('auto', 'playback', 'transient', 'transient-solo', 'ambient', 'play-and-record', 'other'),
+  muted: isFlag,
+  volume: numberUpTo(1),
+  paused: isFlag,
+  speed: numberUpTo(16), // the <video>'s playbackRate
+  playback: oneOf('hls', 'native', 'youtube', 'other'),
+  os: numberUpTo(999),
+  browser: oneOf('safari', 'chrome', 'firefox', 'edge', 'samsung', 'other'),
+};
+
+/** The props to store for a factcheck_capture event, or null when the event is refused. */
+function captureProps(props) {
+  if (!Object.keys(props).every((k) => CAPTURE_KEYS.has(k))) return null;
+  // The three props every page has sent since F493 are required; diag is absent from pages cached before F554.
+  for (const [key, words] of Object.entries(CAPTURE_WORDS)) {
+    if (typeof props[key] !== 'string' || !words.has(props[key])) return null;
+  }
+  const base = { route: props.route, platform: props.platform, outcome: props.outcome };
+  if (!('diag' in props)) return base;
+  const diag = props.diag;
+  const sound = isPlainObject(diag)
+    && Object.keys(diag).every((k) => Object.hasOwn(CAPTURE_DIAG, k) && (diag[k] === null || CAPTURE_DIAG[k](diag[k])));
+  return sound ? { ...base, diag } : base;
+}
+
 /** Returns the row to insert, or throws HttpError(400) for anything out of bounds. */
 function parseEvent(raw) {
   let payload;
@@ -101,11 +155,15 @@ function parseEvent(raw) {
   if (typeof name !== 'string' || name.length > MAX_NAME || !NAME_PATTERN.test(name)) {
     throw new HttpError(400, 'Invalid event name');
   }
-  const eventProps = props ?? {};
+  let eventProps = props ?? {};
   if (!isPlainObject(eventProps) || Buffer.byteLength(JSON.stringify(eventProps)) > MAX_PROPS_BYTES) {
     throw new HttpError(400, 'Invalid event props');
   }
   if (name === 'page_view' && !validPageViewProps(eventProps)) throw new HttpError(400, 'Invalid event props');
+  if (name === 'factcheck_capture') {
+    eventProps = captureProps(eventProps);
+    if (!eventProps) throw new HttpError(400, 'Invalid event props');
+  }
   if (sessionId != null && (typeof sessionId !== 'string' || sessionId.length > MAX_SESSION_ID)) {
     throw new HttpError(400, 'Invalid session id');
   }

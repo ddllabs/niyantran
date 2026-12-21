@@ -748,3 +748,70 @@ Deno.test('the check answer never contains the stored topic', async () => {
   assertEquals(res.status, 200);
   assertEquals(JSON.stringify(await res.json()).includes('SECRET-TOPIC-VALUE'), false);
 });
+
+// ---- F555: the checker sees the speaker's words and the speech around them ---------------------------------
+
+const userMessage = (h: Harness) => (sonar(h)[0].body as { messages: { content: string }[] }).messages[1].content;
+const QUOTE = 'अपराध में बीस प्रतिशत की कमी आई है इस साल';
+const savedLine = (seq: number, text: string) => ({ session_id: SESSION, user_id: USER, seq, overlap_ms: 0, text });
+const withSpeech = (route: 'tab' | 'element' | 'microphone' | null) => {
+  const h = withClaim({ quote: QUOTE });
+  h.store.sessions[0].capture_route = route;
+  h.store.savedLines.push(
+    savedLine(0, 'बहुत पहले की बात'),
+    savedLine(1, 'एक'),
+    savedLine(2, 'दो'),
+    savedLine(3, 'गृह मंत्री अमित शाह ने संसद में कहा'),
+    savedLine(4, `कि ${QUOTE} और`),
+    savedLine(5, 'पुलिस ने बेहतर काम किया'),
+    savedLine(6, 'अगली बात'),
+    savedLine(7, 'बहुत बाद की बात'),
+  );
+  verdict(h, 'Supported');
+  return h;
+};
+
+Deno.test('F555: a tab session sends the quote and the stored speech around it (3 lines before, 2 after)', async () => {
+  for (const route of ['tab', 'element'] as const) {
+    const h = withSpeech(route);
+    assertEquals((await handleFactcheck(req(), h.deps)).status, 200);
+    const user = userMessage(h);
+    assertStringIncludes(user, `<said>\n${QUOTE}\n</said>`);
+    const speech = /<speech>\n([^\n]*)\n<\/speech>/.exec(user)![1];
+    assertEquals(speech, `एक दो गृह मंत्री अमित शाह ने संसद में कहा कि ${QUOTE} और पुलिस ने बेहतर काम किया अगली बात`, route);
+    assertEquals(user.indexOf('<speech>') < user.indexOf('<claim>'), true, 'the claim stays last');
+  }
+});
+
+Deno.test('F555: a microphone session, or one whose route is unknown, sends the quote but no speech, and reads no lines', async () => {
+  for (const route of ['microphone', null] as const) {
+    const h = withSpeech(route);
+    assertEquals((await handleFactcheck(req(), h.deps)).status, 200);
+    const user = userMessage(h);
+    assertStringIncludes(user, `<said>\n${QUOTE}\n</said>`);
+    assertEquals(user.includes('<speech>'), false, String(route));
+    assertEquals(h.store.ops.includes('lines'), false, String(route));
+  }
+});
+
+Deno.test('F555: a quote not in the stored lines, a quote under 3 words, or a failed read sends no speech and still checks', async () => {
+  const cases: [string, (h: Harness) => void][] = [
+    ['not found', (h) => {
+      h.store.rows[0].quote = 'ये शब्द कहीं नहीं बोले गए';
+    }],
+    ['short', (h) => {
+      h.store.rows[0].quote = 'बीस प्रतिशत';
+    }],
+    ['read fails', (h) => {
+      h.store.failLines = true;
+    }],
+  ];
+  for (const [name, setup] of cases) {
+    const h = withSpeech('tab');
+    setup(h);
+    const res = await handleFactcheck(req(), h.deps);
+    assertEquals(res.status, 200, name);
+    assertEquals((await res.json()).verdict, 'supported', name);
+    assertEquals(userMessage(h).includes('<speech>'), false, name);
+  }
+});

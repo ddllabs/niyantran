@@ -16,6 +16,7 @@
 // resampler (createResampler) takes over; it has no low-pass filter, which is
 // acceptable for speech recognition at 16 kHz.
 import { RATE, createPieceCutter, encodeWav, isSilent } from './pieces.js';
+import { concatBytes, createLowPass, createPacedQueue, createPacer, mixToMono } from './segmentAudio.js';
 
 export const DISPLAY_MEDIA_OPTIONS = Object.freeze({
   video: true,
@@ -141,6 +142,9 @@ function resolveDeps(deps = {}) {
     isSecureContext: g.isSecureContext,
     setTimeout: (...a) => g.setTimeout(...a),
     clearTimeout: (...a) => g.clearTimeout(...a),
+    setInterval: (...a) => g.setInterval(...a),
+    clearInterval: (...a) => g.clearInterval(...a),
+    now: () => Date.now(),
     ...deps,
     AudioContext: audioContextClass(own ? deps : g),
   };
@@ -160,11 +164,14 @@ function resolveDeps(deps = {}) {
  *   onSamples(frame) receives every 16 kHz mono frame before it is cut into pieces, and context is an AudioContext
  *   the check made inside the user's tap: it is used instead of a new one and never closed here. The handle then
  *   carries probe: { track, context }. A real capture passes no probe and is unchanged.
+ * F554: `segments` goes with `element`: the page player's fragment tap (segmentAudio.js createFragmentTap) while
+ *   hls.js plays the stream, else null. On iPhone and iPad, unless the stream is muxed, the audio is decoded from
+ *   the fragments it hands on (path 'segments') and Web Audio never reads the element. Everywhere else it is ignored.
  */
-export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null, microphone = false, probe = null } = {}) {
+export async function startCapture({ onPiece = () => {}, onEnded = () => {}, onError = () => {}, deps, external = false, element = null, microphone = false, probe = null, segments = null } = {}) {
   const d = resolveDeps(deps);
   const handlers = { onPiece, onEnded, onError };
-  if (element) return startElementCapture(element, handlers, d);
+  if (element) return startElementCapture(element, handlers, d, segments);
   if (microphone) return startMicrophoneCapture(handlers, d, probe);
   if (typeof d.mediaDevices?.getDisplayMedia !== 'function' || typeof d.AudioContext !== 'function') {
     throw new CaptureError('unsupported');
@@ -265,13 +272,135 @@ function unreadable(element, d) {
   try { return new URL(src, d.location?.href).origin !== d.location?.origin; } catch { return true; }
 }
 
-function startElementCapture(element, handlers, d) {
+// F554: one timer step of the segments path. The amount fed each step comes from the clock, not from this number.
+export const SEGMENT_TICK_MS = 200;
+// F554: fragments are decoded only this far ahead of the video's position (the decoded queue is bounded); the rest
+// wait encoded. hls.js buffers minutes ahead of a viewer who is behind live.
+export const SEGMENT_AHEAD_S = 30;
+const SEGMENT_WAITING_MAX = 64; // as many as the tap keeps
+// F554: a decodeAudioData that answers neither way would hold every later fragment back; after this long the
+// fragment is skipped.
+export const SEGMENT_DECODE_TIMEOUT_MS = 5000;
+
+// F554: iPhone and iPad only, whenever hls.js plays the stream (a tap exists), unless the tap has seen a muxed
+// append. Fragments need not have arrived yet: the other path reads silence from a <video> there (measured), so a
+// Start pressed just after a reload waits for the stream's audio instead of costing a silent minute. A
+// MediaElementSource would also move the viewer's sound onto our context for the life of the element, so this is
+// decided before it or captureStream is tried.
+function takesSegments(segments, d) {
+  if (!segments || typeof segments.subscribe !== 'function') return false;
+  if (capturePlatform({ navigator: d.navigator }) !== 'ios') return false;
+  try { return segments.isMuxed?.() !== true; } catch { return false; }
+}
+
+// F554: a decoded fragment as 16 kHz mono. decodeAudioData resamples to the context's rate (the device's, 48 kHz
+// on iPhone), so the buffer is low-passed and resampled from that rate here, each fragment on its own.
+function fragmentSamples(buffer) {
+  const mono = mixToMono(buffer);
+  const rate = buffer.sampleRate;
+  if (!rate || rate === RATE) return mono;
+  return createResampler(rate, RATE)(rate > RATE ? createLowPass(rate)(mono) : mono);
+}
+
+// F554: the audio of the fragments hls.js appends. No Web Audio graph: each fragment is joined to the init segment,
+// decoded as the video approaches it and queued by its media time, and a timer feeds the piece cutter what the wall
+// clock is owed, taken from the queue only as far as the video has played (silence otherwise). The AudioContext is used for decodeAudioData
+// alone, which a suspended context does; it is never resumed, so it plays nothing and takes no audio session, and
+// it is closed with the session.
+function startSegmentCapture(element, segments, handlers, d) {
+  let ctx;
+  try { ctx = new d.AudioContext(); } catch (error) { return Promise.reject(new CaptureError('failed', error?.message)); }
+  // The callback form: older WebKit has no promise form. A copy goes in, because decoding detaches the buffer.
+  // An answer that never comes is a failure after SEGMENT_DECODE_TIMEOUT_MS.
+  const decode = bytes => new Promise((resolve, reject) => {
+    const timer = d.setTimeout(() => reject(new Error('decode timeout')), SEGMENT_DECODE_TIMEOUT_MS);
+    const ok = (buffer) => { d.clearTimeout(timer); resolve(buffer); };
+    const fail = (error) => { d.clearTimeout(timer); reject(error); };
+    try {
+      const promise = ctx.decodeAudioData(bytes.buffer, ok, fail);
+      if (typeof promise?.then === 'function') promise.then(ok, fail);
+    } catch (error) { fail(error); }
+  });
+  const positionS = () => { const t = element.currentTime; return typeof t === 'number' && Number.isFinite(t) ? t : null; };
+  return runCapture(d, handlers, {
+    path: 'segments',
+    tracks: [],
+    openContext: () => ctx,
+    feed(onFrame) {
+      const pacer = createPacer();
+      let over = false;
+      let waiting = []; // encoded fragments not yet decoded: { fragment, before (the chunk it follows), endS }
+      let newest = null;
+      let decoding = false;
+      // One decode at a time: the earliest waiting fragment that the video has not passed and is about to reach.
+      const pump = () => {
+        if (over || decoding) return;
+        const at = positionS();
+        if (at === null) return;
+        waiting = waiting.filter(w => !(w.fragment.durationS > 0 && w.fragment.atS + w.fragment.durationS < at - 1)); // watched
+        const next = waiting.find(w => w.fragment.atS <= at + SEGMENT_AHEAD_S);
+        if (!next) return;
+        waiting = waiting.filter(w => w !== next);
+        // A further chunk of the same fragment starts where the chunk before it ended, once that is decoded.
+        const startS = next.fragment.startS ?? next.before?.endS ?? null;
+        if (startS === null) { pump(); return; }
+        decoding = true;
+        decode(concatBytes(next.fragment.init, next.fragment.data)).then((buffer) => {
+          if (over) return;
+          const samples = fragmentSamples(buffer);
+          next.endS = startS + samples.length / RATE;
+          queue.push(startS, samples);
+        }).catch(() => { /* a fragment that does not decode is skipped */ }).then(() => { decoding = false; pump(); });
+      };
+      const onFragment = (fragment) => {
+        if (over) return;
+        // Only a further chunk of the same fragment keeps a link to the chunk before it.
+        const entry = { fragment, before: fragment.startS === null ? newest : null, endS: null };
+        newest = entry;
+        waiting.push(entry);
+        if (waiting.length > SEGMENT_WAITING_MAX) waiting.shift();
+        pump();
+      };
+      // A seek back: the decoded audio of that stretch was dropped as it played, but the tap still holds it encoded
+      // (hls.js does not append again what it has buffered), so it is queued again from the new position.
+      const queue = createPacedQueue({
+        onJump(fromS, toS) {
+          if (over || toS >= fromS || typeof segments.replay !== 'function') return;
+          waiting = [];
+          newest = null;
+          segments.replay(onFragment, toS - 1);
+        },
+      });
+      // A reload lets the tap go: what was queued belongs to a stream that is gone.
+      const unsubscribe = segments.subscribe(onFragment, () => { waiting = []; queue.clear(); });
+      const timer = d.setInterval(() => {
+        const want = pacer.due(d.now());
+        if (want > 0) onFrame(queue.pull(element.currentTime, want));
+        pump();
+      }, SEGMENT_TICK_MS);
+      pacer.due(d.now());
+      return () => {
+        over = true;
+        d.clearInterval(timer);
+        try { unsubscribe(); } catch { /* the tap is gone */ }
+        waiting = [];
+        queue.clear();
+      };
+    },
+    // Not awaited: the session waits for stop() before the server stop that settles the charge, and whether a
+    // never-resumed context's close() settles on a real iPhone is unproven.
+    async releaseInput() { try { Promise.resolve(ctx.close?.()).catch(() => {}); } catch { /* already closed */ } },
+  });
+}
+
+function startElementCapture(element, handlers, d, segments = null) {
   if (typeof d.AudioContext !== 'function') return Promise.reject(new CaptureError('unsupported'));
   if (unreadable(element, d)) return Promise.reject(new CaptureError('cross_origin', 'The stream is cross-origin and was not loaded with CORS.'));
   // F491: a muted element gives silence to a MediaElementSource, and whether captureStream hears a muted element
   // differs between browsers. The start is the user's own click, so the video is unmuted here, synchronously, as
   // the Start button already does through the page. Nothing here ever mutes it again.
   if (element.muted) element.muted = false;
+  if (takesSegments(segments, d)) return startSegmentCapture(element, segments, handlers, d);
   const known = elementAudio.get(d.AudioContext)?.sources.has(element);
   if (!known && typeof element.captureStream === 'function') {
     // F491: mozCaptureStream is not used: Firefox takes the element's sound off the speakers while it is captured.
@@ -432,6 +561,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   let finishing = null;
   let released = false;
   let unwatch = null; // F492: removes the microphone's interruption watch
+  let stopFeed = null; // F554: stops the segments path's timer and leaves the fragment tap
 
   const emit = piece => {
     try {
@@ -454,6 +584,7 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
     if (released) return;
     released = true;
     try { unwatch?.(); } catch { /* already removed */ }
+    try { stopFeed?.(); } catch { /* already stopped */ }
     for (const track of audioTracks) track.removeEventListener?.('ended', onTrackEnded);
     if (tap) {
       try { tap.port?.postMessage?.('stop'); } catch { /* already gone */ }
@@ -485,6 +616,8 @@ async function runCapture(d, { onPiece, onEnded, onError }, input) {
   try {
     ctx = input.openContext();
     handle.sampleRate = ctx.sampleRate || null;
+    // F554: the segments path has no source node: it feeds 16 kHz mono frames itself, from a timer.
+    if (input.feed) { stopFeed = input.feed(onFrame); return handle; }
     if (ctx.sampleRate && ctx.sampleRate !== RATE) resample = createResampler(ctx.sampleRate, RATE);
     try { await ctx.resume?.(); } catch { /* the first frames will start it */ }
     if (finishing) return handle; // the share ended while the context started

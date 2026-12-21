@@ -235,12 +235,20 @@ const LIVE_HEADS = {
   silent: { text: 'Not hearing anything', dot: 'fc-live-dot--quiet' },
   ending: { text: 'Finishing…', dot: 'fc-live-dot--steady' },
 };
-function LiveEmpty({ lines, onOpenTranscript, hearing = 'hearing' }) {
+// F555: what the programme is about now (the ledger's current topic), one line. Shown only while live. It shares
+// existing slots (the "Now hearing" slot, and inside the listening state) rather than adding a sibling slot,
+// which would shift React's useId values of the cards below.
+function NowDiscussing({ topic }) {
+  return <p className="fc-topic" data-fc="now-discussing"><span className="fc-topic-label">Now discussing:</span> <span dir="auto">{topic}</span></p>;
+}
+
+function LiveEmpty({ lines, onOpenTranscript, hearing = 'hearing', topic = null }) {
   const recent = lines.slice(-4);
   const head = LIVE_HEADS[hearing] || LIVE_HEADS.hearing;
   return (
     <div className="fc-live-empty" data-fc="live-empty">
       <p className="fc-live-head"><span className={`${head.dot} fc-live-dot`} aria-hidden="true"><span className="fc-dot" /></span>{head.text}</p>
+      {topic ? <NowDiscussing topic={topic} /> : null}
       <p className="fc-live-note">{`Claims appear here as they are checked. Speech shows about ${DELAY_SECONDS} seconds after it is said.`}</p>
       {recent.length ? (
         <div className="fc-live-lines">
@@ -267,16 +275,23 @@ function NowHearing({ line, onOpenTranscript, hearing = 'hearing' }) {
  * The Claims tab: the verdict tiles, then the cards (newest first) that pass the filter. Controlled.
  * `live` (a running or ending session) with no claims shows the listening state instead of the tiles and the
  * empty text; with claims it adds the "Now hearing" line above the list. Not live: as before (tiles always).
+ * `topic` (F555), while live, adds one "Now discussing" line above the "Now hearing" line (or in the listening state).
  */
-export function Claims({ claims, emptyText, recheck, filters, onToggle, onClear, source = '', live = false, lines = [], onOpenTranscript = () => {}, hearing = 'hearing', timing = {}, onSeeInTranscript = null }) {
+export function Claims({ claims, emptyText, recheck, filters, onToggle, onClear, source = '', live = false, lines = [], onOpenTranscript = () => {}, hearing = 'hearing', timing = {}, onSeeInTranscript = null, topic = null }) {
   const ctx = { rechecks: recheck.states, price: recheck.price };
   const shown = filterClaims(claims, filters, ctx);
-  if (live && claims.length === 0) return <LiveEmpty lines={lines} onOpenTranscript={onOpenTranscript} hearing={hearing} />;
+  const about = live && topic ? topic : null;
+  if (live && claims.length === 0) return <LiveEmpty lines={lines} onOpenTranscript={onOpenTranscript} hearing={hearing} topic={about} />;
   const newest = live ? lines[lines.length - 1] : null;
   return (
     <>
       <VerdictTiles counts={verdictCounts(claims, ctx)} active={filters} onToggle={onToggle} onClear={onClear} />
-      {newest ? <NowHearing line={newest} onOpenTranscript={onOpenTranscript} hearing={hearing} /> : null}
+      {newest || about ? (
+        <>
+          {about ? <NowDiscussing topic={about} /> : null}
+          {newest ? <NowHearing line={newest} onOpenTranscript={onOpenTranscript} hearing={hearing} /> : null}
+        </>
+      ) : null}
       {claims.length === 0 ? <p className="fc-empty">{emptyText}</p> : shown.length === 0 ? (
         <p className="fc-empty">No claims match these filters yet.</p>
       ) : (

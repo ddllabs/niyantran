@@ -44,12 +44,41 @@ export const NOT_HEARD = 'not_heard';
 export const NOT_HEARD_MS = 30000;
 export const NOT_HEARD_MIN_PIECES = 2;
 // F493: field evidence for the phone routes, one event per session. Props are exactly { route, platform, outcome },
-// each from a closed set; no video id and no text.
+// each from a closed set; no video id and no text. F554: plus `diag`, an object of fixed keys holding only numbers,
+// booleans and words from closed sets (the server refuses anything else: server/analyticsApi.mjs).
 export const CAPTURE_EVENT = 'factcheck_capture';
 export const CAPTURE_EVENT_SEND = Object.freeze({ keepalive: true, retryMs: 2000 }); // F496
 // F493: capture failures that are a refusal (the user, the browser or the page said no) rather than a fault.
 const REFUSED = new Set(['denied', 'blocked', 'no_microphone', 'mic_busy', 'cross_origin', 'unsupported', 'no_audio']);
 const ROUTE_NAME = { element: 'element', microphone: 'microphone' };
+// F554: the closed sets of the diag object. A value outside them is sent as 'other' or null, never as it came.
+const DIAG_PATHS = new Set(['captureStream', 'mediaElementSource', 'microphone', 'segments']);
+const AUDIO_SESSION_TYPES = new Set(['auto', 'playback', 'transient', 'transient-solo', 'ambient', 'play-and-record']);
+const YOUTUBE_ID = /^[\w-]{11}$/;
+const flagOrNull = (v) => (typeof v === 'boolean' ? v : null);
+const numberOrNull = (v, max) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
+
+/**
+ * F554: { os, browser } from the user agent, for the capture event. os is the phone's major.minor as a number
+ * (iOS 17.1 -> 17.1, Android 14 -> 14), null on a desktop or when it cannot be read; browser is one of safari, chrome,
+ * firefox, edge, samsung, other. Nothing else of the user agent is kept.
+ */
+export function captureClientInfo(nav) {
+  const ua = String(nav?.userAgent || '');
+  const version = (m) => numberOrNull(m ? Number(`${m[1]}.${m[2] || 0}`) : NaN, 999); // the server's bound
+  let os = null;
+  if (/iPhone|iPad|iPod/i.test(ua)) os = version(/OS (\d+)[_.](\d+)/.exec(ua));
+  // iPadOS asks for desktop pages as a Mac; Safari's own version there is the system's.
+  else if (/Macintosh/i.test(ua) && Number(nav?.maxTouchPoints) > 1) os = version(/Version\/(\d+)\.(\d+)/.exec(ua));
+  else if (/Android/i.test(ua)) os = version(/Android (\d+)(?:\.(\d+))?/.exec(ua));
+  let browser = 'other';
+  if (/Edg(e|A|iOS)?\//.test(ua)) browser = 'edge';
+  else if (/SamsungBrowser\//.test(ua)) browser = 'samsung';
+  else if (/Firefox\/|FxiOS\//.test(ua)) browser = 'firefox';
+  else if (/Chrome\/|CriOS\/|Chromium\//.test(ua)) browser = 'chrome';
+  else if (/Safari\//.test(ua)) browser = 'safari';
+  return { os, browser };
+}
 
 const OFF = { available: false, creditsPerMinute: null, recheckCredits: null, sharing: null, userId: null };
 const IDLE = {
@@ -85,6 +114,8 @@ export function createFactCheckController({
   // F491: the page's own <video> while a direct-stream (HLS) channel plays it, else null.
   getMediaElement = null,
   elementSupported = isElementCaptureSupported,
+  // F554: the page player's audio fragment tap while hls.js plays the stream (iPhone and iPad), else null.
+  getSegmentTap = null,
   // F492: the microphone, for devices without tab sharing; and where the screen wake lock is asked for
   // (navigator.wakeLock, document) on both phone routes.
   microphoneSupported = isMicrophoneSupported,
@@ -174,6 +205,7 @@ export function createFactCheckController({
     ...(checkOffered(route.kind) ? { micCheck: checkView() } : {}),
   }; };
   const pageElement = () => { try { return getMediaElement?.() ?? null; } catch { return null; } };
+  const pageTap = () => { try { return getSegmentTap?.() ?? null; } catch { return null; } };
 
   // ---- F495: the microphone check. It starts no session, makes no server call and holds nothing. ----
   function checkOffered(kind) {
@@ -367,13 +399,46 @@ export function createFactCheckController({
     try { pos = getPosition?.() ?? null; } catch { pos = null; }
     return !pos || typeof pos.playerState !== 'number' || pos.playerState === 1;
   }
+  // F554: what the session measured and the state it ended in, for its event. Fixed keys; numbers, booleans and
+  // words from closed sets only (null where unknown), so nothing typed or identifying can ride along.
+  function reportDiag(r) {
+    const nav = wakeEnv?.navigator;
+    const el = r.element || pageElement();
+    const p = el ? null : pagePlayer();
+    let sessionType = null;
+    try { sessionType = nav?.audioSession ? String(nav.audioSession.type) : null; } catch { sessionType = null; }
+    let playback = 'other';
+    if (el) playback = r.hls || String(el.currentSrc || el.src || '').startsWith('blob:') ? 'hls' : 'native';
+    else if (YOUTUBE_ID.test(String(video.videoId || ''))) playback = 'youtube';
+    return {
+      path: DIAG_PATHS.has(r.path) ? r.path : null,
+      rate: numberOrNull(r.rate, 1000000),
+      pieces: r.pieces,
+      silentPieces: r.silentPieces,
+      peak: r.peak === null ? null : Math.round(r.peak * 1000) / 1000,
+      ec: flagOrNull(r.settings?.echoCancellation),
+      ns: flagOrNull(r.settings?.noiseSuppression),
+      agc: flagOrNull(r.settings?.autoGainControl),
+      micRate: numberOrNull(r.settings?.sampleRate, 1000000),
+      audioSession: sessionType === null ? null : AUDIO_SESSION_TYPES.has(sessionType) ? sessionType : 'other',
+      muted: flagOrNull(el ? el.muted : p?.muted),
+      volume: el ? numberOrNull(el.volume, 1) : null,
+      paused: el ? flagOrNull(el.paused) : typeof p?.playing === 'boolean' ? !p.playing : null,
+      speed: el ? numberOrNull(el.playbackRate, 16) : null,
+      playback,
+      ...captureClientInfo(nav),
+    };
+  }
   // F493: the session's one factcheck_capture event. Never throws; sent once per session.
   function sendReport(outcome) {
     if (!report || report.sent) return;
     report.sent = true;
     // F496: a keepalive request with one retry after 2 s, so a session's only record is not lost to one failed send
     // or to the page navigating away as it ends.
-    try { track(CAPTURE_EVENT, { route: report.route, platform: platformHere, outcome }, CAPTURE_EVENT_SEND); } catch { /* analytics never blocks */ }
+    // F554: diag is built on its own: if that throws, the session's one event still goes, without it.
+    let diag = null;
+    try { diag = reportDiag(report); } catch { diag = null; }
+    try { track(CAPTURE_EVENT, { route: report.route, platform: platformHere, outcome, ...(diag ? { diag } : {}) }, CAPTURE_EVENT_SEND); } catch { /* analytics never blocks */ }
   }
   function outcomeOf(state) {
     if (state.status === 'error') {
@@ -397,7 +462,13 @@ export function createFactCheckController({
     mediaDiag = diag;
     captureElement = element;
     // F496: heard: { since, pieces } of the pieces captured while the video played with sound (the 30-second stop).
-    report = { route: element ? 'element' : 'microphone', audible: false, sent: false, heard: { since: null, pieces: 0 } };
+    // F554: read now, so a reloaded stream gives its new tap. The capture decides whether it is used (capture.js).
+    const tap = element ? pageTap() : null;
+    // F554: element, hls, path, rate, settings, pieces, silentPieces and peak (the highest piece peak) are for diag.
+    report = {
+      route: element ? 'element' : 'microphone', audible: false, sent: false, heard: { since: null, pieces: 0 },
+      element, hls: Boolean(tap), path: null, rate: null, settings: null, pieces: 0, silentPieces: 0, peak: null,
+    };
     const own = report;
     holdScreen();
     const onPiece = (piece) => {
@@ -405,6 +476,9 @@ export function createFactCheckController({
       diag.pieces += 1;
       diag.peak = peak;
       if (piece?.silent !== true) own.audible = true;
+      own.pieces += 1;
+      if (piece?.silent === true) own.silentPieces += 1;
+      if (peak !== null && Number.isFinite(peak)) own.peak = Math.min(1, Math.max(own.peak ?? 0, peak, 0));
       if (soundOn(element)) { own.heard.pieces += 1; own.heard.since ??= now(); }
       recent.push(peak ?? 0);
       if (recent.length > 3) recent.shift();
@@ -416,7 +490,7 @@ export function createFactCheckController({
     };
     let handle;
     try {
-      handle = await startCapture(element ? { ...opts, onPiece, element } : { ...opts, onPiece, microphone: true });
+      handle = await startCapture(element ? { ...opts, onPiece, element, ...(tap ? { segments: tap } : {}) } : { ...opts, onPiece, microphone: true });
     } catch (error) {
       releaseScreen();
       if (report === own) sendReport(REFUSED.has(error?.reason) ? 'refused' : 'error');
@@ -425,6 +499,9 @@ export function createFactCheckController({
     diag.path = handle?.path ?? null;
     diag.sampleRate = handle?.sampleRate ?? null;
     if (handle?.settings) diag.settings = { ...handle.settings }; // F492: what the browser applied to the microphone
+    own.path = diag.path;
+    own.rate = diag.sampleRate;
+    own.settings = diag.settings ?? null;
     if (mediaDiag === diag) emit();
     return handle;
   }

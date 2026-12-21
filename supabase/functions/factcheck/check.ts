@@ -1,3 +1,4 @@
+import { speechAround } from './context.ts';
 import { ApiError, sessionNotFound } from './apiError.ts';
 import { log } from '../_shared/logging.ts';
 import { clip } from './claimText.ts';
@@ -139,6 +140,9 @@ export async function verdictFor(
   p: { purpose: 'claim_check' | 'claim_recheck'; claim: ClaimRow; session: SessionRow; detached?: boolean },
 ): Promise<{ result: CheckResult; citations: number; attempts: number }> {
   const now = ctx.now();
+  // F555: the speech the claim came from, read once from the session's saved transcript (none for a microphone
+  // session, or when the quote is not found); the stored quote is the speaker's own words.
+  const speech = await speechAround(ctx, p.session, p.claim.quote ?? '');
   for (let attempts = 1;; attempts++) {
     const { payload, text } = await chatCompletion(ctx, {
       purpose: p.purpose,
@@ -154,6 +158,8 @@ export async function verdictFor(
         channel: channelName(p.session.channel_id),
         kind: p.session.video_kind,
         topic: p.claim.topic ?? null,
+        said: p.claim.quote ?? null,
+        speech,
       }),
       maxTokens: 700,
       // The call is logged as an error row ("unusable: <code>") when the reply cannot be saved, not as a success.
@@ -163,7 +169,8 @@ export async function verdictFor(
       // has always received the claim, the claimant, who reported it and the channel name. It now also receives one
       // line a model wrote (the topic), which can draw on the video title, the ledger and the transcript (on a
       // private session the browser supplies the first two), and under D7 the claim itself can carry the
-      // subject's name from that line.
+      // subject's name from that line. F555: it also receives the stored quote (the speaker's words) and up to
+      // 1,500 characters of the saved transcript around it, never for a microphone session.
     });
     const parsed = text === null ? undefined : parseVerdict(text);
     const sources = parseSources(payload);

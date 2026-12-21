@@ -102,6 +102,12 @@ describe('an HLS channel (Sansad TV)', () => {
     expect(h.fcArgs.mediaRef).toBe(h.hlsPlayer.mediaRef);
     expect(byType(out, 'video').props.crossOrigin).toBeUndefined();
   });
+  it('F554: hands fact-check the stream player\'s audio fragment tap while the stream is up', async () => {
+    const tap = { id: 1 };
+    h.hlsPlayer.getAudioTap = () => tap;
+    await open([hlsChannel()]);
+    expect(h.fcArgs.audioTap()).toBe(tap);
+  });
   // F493: the element route is possible exactly where tab sharing is not supported; no switch is involved.
   it('F493: the <video> asks for CORS where tab sharing is not supported', async () => {
     h.fcTabSharing = false;

@@ -52,6 +52,15 @@ import { applyPiece } from './transcriptLines.js';
 // before the ceiling.
 export const OPEN_ENDED = Object.freeze({ blockMinutes: 5, maxMinutes: 180, noticeBeforeMinutes: 10, graceMs: 15000 });
 
+// F555: what the programme is about now: the ledger's "current topic" entry, which the server writes after
+// each turn that names its subject. Null when there is none (or it is empty); at most 200 characters.
+export function currentTopic(ledger) {
+  const entries = Array.isArray(ledger?.entries) ? ledger.entries : [];
+  const entry = entries.find(e => e && e.kind === 'topic' && typeof e.name === 'string' && e.name.toLowerCase() === 'current topic');
+  const note = typeof entry?.note === 'string' ? entry.note.replace(/\s+/g, ' ').trim() : '';
+  return note ? [...note].slice(0, 200).join('') : null;
+}
+
 export const LIMITS = Object.freeze({
   transcribeConcurrency: 2,
   checkConcurrency: 3,
@@ -220,6 +229,7 @@ export function createFactCheckSession({
       secondsLeft: frozenLeft ?? (status === 'running' ? left() : status === 'sharing' || status === 'starting' ? minutesBought * 60 : 0),
       openEnded, extend, lowCredits, ceilingNotice, maxMinutes,
       transcript: lines.map(l => ({ ...l, atMs: startedAt + l.startMs })),
+      topic: currentTopic(ledger),
       claims: [...claims.values()].map(c => ({ ...c, sources: [...c.sources], lineSeqs: [...c.lineSeqs] })),
       silentFor: Math.max(0, latestEnd - lastAudibleEnd),
       skippedPieces: skipped, droppedTurns: dropped, budgetReached: budgetPaused, shareable, final, endReason, endDetail, error: error && { ...error },
@@ -476,7 +486,10 @@ export function createFactCheckSession({
         && seqs.every((q, i) => storedSeqs.has(q) && (i === 0 || q === seqs[i - 1] + 1));
       const payload = {
         session_id: sessionId,
-        turn: ranged ? { piece_from: seqs[0] + 1, piece_to: seqs.at(-1) + 1, ...when } : { text: turn.text, ...when },
+        // F555: a text turn names its first line, so the server can read the speech before it from the saved transcript.
+        turn: ranged
+          ? { piece_from: seqs[0] + 1, piece_to: seqs.at(-1) + 1, ...when }
+          : { text: turn.text, ...when, ...(seqs.length ? { seq_from: seqs[0] } : {}) },
         recent: batch[0].recent, ledger, seed,
       };
       let requeued = false;

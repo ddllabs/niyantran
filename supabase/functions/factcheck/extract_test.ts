@@ -947,3 +947,86 @@ Deno.test('a retried turn whose first run held a claim by the rule gets that row
   ]]);
   assertEquals(h.store.rows.length, 1);
 });
+
+// ---- F555: the speech before the turn comes from the session's saved transcript ----------------------------
+
+const userOf = (h: Harness) => (h.fetches[0].body as { messages: { content: string }[] }).messages[1].content;
+const previousOf = (user: string) => /<previous_turns>\n([\s\S]*?)\n<\/previous_turns>/.exec(user)![1];
+const line = (seq: number, text: string, overlap_ms = 1000) => ({
+  session_id: SESSION,
+  user_id: USER,
+  seq,
+  overlap_ms,
+  text,
+});
+
+Deno.test('F555: a text turn with seq_from reads the stored lines before it as context, in order, not the browser turns', async () => {
+  const h = harness();
+  h.store.savedLines.push(
+    line(0, 'पहली बात', 0),
+    line(1, 'दूसरी बात'),
+    line(2, 'तीसरी बात'),
+    line(3, 'यह मौजूदा turn है'),
+  );
+  const { res } = await run(h, {
+    turn: { text: 'यह मौजूदा turn है', spoken_at: '2026-11-16T10:00:00.000Z', position_s: null, seq_from: 3 },
+    recent: ['browser recent text'],
+  });
+  assertEquals(res.status, 200);
+  const previous = previousOf(userOf(h));
+  assertEquals(previous, '(turn -1) पहली बात दूसरी बात तीसरी बात');
+  assertEquals(previous.includes('मौजूदा'), false, 'the turn itself is not repeated as context');
+  assertEquals(previous.includes('browser recent'), false);
+  assertEquals(h.store.scopes.some((s) => s.op === 'lines' && s.userId === USER && s.sessionId === SESSION), true);
+});
+
+Deno.test('F555: stored context keeps its END within 9,000 characters, from at most 40 lines', async () => {
+  const h = harness();
+  for (let seq = 0; seq < 60; seq++) h.store.savedLines.push(line(seq, `L${seq} ${'x'.repeat(290)}`, 0));
+  await run(h, { turn: { text: 'now', spoken_at: '2026-11-16T10:00:00.000Z', position_s: null, seq_from: 60 } });
+  const previous = previousOf(userOf(h)).replace('(turn -1) ', '');
+  assertEquals([...previous].length <= 9000, true);
+  assertEquals(previous.endsWith('x'), true);
+  assertStringIncludes(previous, 'L59 ');
+  assertEquals(previous.includes('L19 '), false, 'older than the 40 newest lines');
+});
+
+Deno.test('F555: no seq_from, a bad seq_from, nothing stored or a failed read: the browser turns, as before', async () => {
+  for (
+    const [seqFrom, setup] of [
+      [undefined, (_h: Harness) => {}],
+      ['3', (_h: Harness) => {}],
+      [-1, (_h: Harness) => {}],
+      [3, (_h: Harness) => {}],
+      [3, (h: Harness) => {
+        h.store.savedLines.push(line(1, 'stored'));
+        h.store.failLines = true;
+      }],
+    ] as const
+  ) {
+    const h = harness();
+    setup(h);
+    const turn: Record<string, unknown> = {
+      text: 'turn text',
+      spoken_at: '2026-11-16T10:00:00.000Z',
+      position_s: null,
+    };
+    if (seqFrom !== undefined) turn.seq_from = seqFrom;
+    const { res } = await run(h, { turn, recent: ['browser recent text'] });
+    assertEquals(res.status, 200, `seq_from ${String(seqFrom)}`);
+    assertEquals(previousOf(userOf(h)), '(turn -1) browser recent text', `seq_from ${String(seqFrom)}`);
+  }
+});
+
+Deno.test("F555: another session or user's lines are never read as context", async () => {
+  const h = harness();
+  h.store.savedLines.push(
+    { ...line(1, 'other session'), session_id: '99999999-9999-4999-8999-999999999999' },
+    { ...line(1, 'other user'), user_id: '99999999-9999-4999-8999-999999999999' },
+  );
+  await run(h, {
+    turn: { text: 't', spoken_at: '2026-11-16T10:00:00.000Z', position_s: null, seq_from: 5 },
+    recent: ['mine'],
+  });
+  assertEquals(previousOf(userOf(h)), '(turn -1) mine');
+});

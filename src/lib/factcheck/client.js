@@ -65,10 +65,20 @@ const videoSeconds = v => {
   return Number.isFinite(n) && n >= 0 && n < 1e8 ? String(n) : null;
 };
 
+/**
+ * The Edge Function to call: `factcheck`, or a test copy named `factcheck-<suffix>` when VITE_FACTCHECK_FUNCTION
+ * says so (set only on a Vercel Preview branch, to try a server change before it reaches production). Any other
+ * value is ignored, so a mistyped setting can only fall back to the production function.
+ */
+export function factcheckFunctionName(raw) {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  return /^factcheck(-[a-z0-9]{1,20})?$/.test(name) ? name : 'factcheck';
+}
+
 export function createFactCheckClient({
   fetchImpl = (...args) => globalThis.fetch(...args),
   getToken = () => accessToken(),
-  url = functionsUrl('factcheck'),
+  url = functionsUrl(factcheckFunctionName(import.meta.env?.VITE_FACTCHECK_FUNCTION)),
 } = {}) {
   async function call(body, signal) {
     const token = await getToken();

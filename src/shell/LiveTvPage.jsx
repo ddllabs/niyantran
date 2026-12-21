@@ -616,6 +616,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
     },
     // F491: the stream's own <video>, while it is up (F493: read for fact-check where tab sharing is not supported)
     mediaRef: hlsMode && !hlsNoSrc && !streamError ? hlsPlayer.mediaRef : null,
+    // F554: the stream player's audio fragment tap (iPhone and iPad: the stream route reads its audio from it)
+    audioTap: hlsMode && !hlsNoSrc && !streamError ? hlsPlayer.getAudioTap ?? null : null,
     // F495: read and set by the hidden microphone check (?fcmedia=1) only
     player: { muted: isMuted, playing: isPlaying, setMuted: applyMute },
   });

@@ -233,3 +233,29 @@ Deno.test('every read and write that returns a claim selects the topic column', 
   await store.insertClaims([insert]);
   assertEquals(has(f.calls, 'insert', [insert]), true);
 });
+
+Deno.test('F555: transcript lines are read from factcheck_lines by session AND user, newest first, before a seq when given', async () => {
+  const f = fakeDb({ data: [{ seq: 4, overlap_ms: 1000, text: 't' }], error: null });
+  const store = postgrestStore(() => f.db as never);
+  assertEquals(await store.lines('U', 'S', 5, 40), [{ seq: 4, overlap_ms: 1000, text: 't' }]);
+  assertEquals([
+    has(f.calls, 'from', 'factcheck_lines'),
+    has(f.calls, 'select', 'seq,overlap_ms,text'),
+    has(f.calls, 'eq', 'session_id', 'S'),
+    has(f.calls, 'eq', 'user_id', 'U'),
+    has(f.calls, 'lt', 'seq', 5),
+    has(f.calls, 'order', 'seq', { ascending: false }),
+    has(f.calls, 'limit', 40),
+  ], [true, true, true, true, true, true, true]);
+  const all = fakeDb({ data: null, error: null });
+  assertEquals(await postgrestStore(() => all.db as never).lines('U', 'S', null, 120), []);
+  assertEquals(all.calls.some((c) => c[0] === 'lt'), false, 'no seq bound when none is given');
+  const bad = fakeDb({ data: null, error: { code: '42501', message: 'row text' } });
+  let message = '';
+  try {
+    await postgrestStore(() => bad.db as never).lines('U', 'S', 1, 1);
+  } catch (e) {
+    message = (e as Error).message;
+  }
+  assertEquals(message, 'database error 42501');
+});
