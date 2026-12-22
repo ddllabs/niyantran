@@ -245,6 +245,11 @@ Deno.test('all indexed collections share one admission and embedding and use cal
     ['questions', 'national', 'Parliamentary Question Database'],
     ['law', 'law', 'NCLT / NCLAT (Insolvency)'],
     ['regulatory', 'national', 'Regulatory Body Watch (RBI SEBI TRAI CCI)'],
+    ['mp-profiles', 'national', 'MP Profiles & Performance (MPLAD attendance debates)'],
+    ['cabinet', 'national', 'Cabinet Decisions'],
+    ['budget', 'national', 'Budget Utilisation & Schemes'],
+    ['industry', 'national', 'Industry Updates (Ministry Data)'],
+    ['transfers', 'national', 'Bureaucratic Transfers — AGMUT Cadre'],
   ];
   const chunks = scopes.map(([id, tier, feature]) => ({
     ...hit,

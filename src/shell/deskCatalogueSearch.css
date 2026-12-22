@@ -101,7 +101,7 @@
 .bill-search-results li{border-bottom:1px solid var(--line,#ded9d1);padding:16px 0;overflow-wrap:anywhere}
 .bill-search-results strong{display:block;font-size:15px;line-height:1.4;font-weight:650}
 .bill-search-results p{margin:8px 0 0}
-.bill-search-results mark{background:var(--accent-soft,#e8eef8);color:var(--text,#151515);border-radius:3px;padding-inline:2px;box-decoration-break:clone}
+.bill-search-results mark{background:var(--accent,#123db5);color:var(--on-accent,#fff);border-radius:3px;padding-inline:2px;box-decoration-break:clone}
 .bill-search-results small{display:block;margin-top:4px;color:var(--muted,#777)}
 .bill-search-results p,.bill-search-status{font-size:13px;line-height:1.45;color:var(--muted,#777)}
 .bill-search-status:not(:empty),.bill-search-reader{margin:12px 20px 16px}
