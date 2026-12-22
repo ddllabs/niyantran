@@ -1,8 +1,11 @@
 import { embedTexts } from '../_shared/embed.ts';
-import { hydrateDocumentRoles } from '../_shared/retrieval.ts';
+import { afterRpcFailure, hydrateDocumentRoles } from '../_shared/retrieval.ts';
 import { serviceClient, userClient } from '../_shared/supabase.ts';
 import { sha256Hex } from '../_shared/textNormalise.ts';
-import { BILL_FEATURE, handleBillSearch } from './handler.ts';
+import { handleBillSearch } from './handler.ts';
+import { createHybridFlagCache, HYBRID_FLAG_KEY, HYBRID_FLAG_READ_TIMEOUT_MS } from '../research-chat/hybridFlag.ts';
+
+const lawHybrid = createHybridFlagCache({ now: Date.now });
 
 // Reuse the cross-instance counter, with isolated keys for this search surface.
 async function rateHit(bucket: string, limit: number, signal: AbortSignal) {
@@ -30,17 +33,24 @@ Deno.serve((req) =>
       if (!vector?.every(Number.isFinite)) throw new Error('invalid embedding');
       return { vector, model: result.model };
     },
-    match: async (token, args, signal) => {
+    lawHybrid: (token) =>
+      lawHybrid.get(async () => {
+        const flag = await userClient(token).from('app_flags').select('value').eq('key', HYBRID_FLAG_KEY)
+          .abortSignal(AbortSignal.timeout(HYBRID_FLAG_READ_TIMEOUT_MS)).maybeSingle();
+        if (flag.error) throw new Error('Law hybrid flag unavailable');
+        return flag.data?.value;
+      }),
+    match: async (token, args, signal, fn) => {
       const client = userClient(token);
-      const result = await client.rpc('match_documents', args).abortSignal(signal);
+      const result = await client.rpc(fn, args).abortSignal(signal);
       if (result.error) return result;
       const data = await hydrateDocumentRoles(result.data ?? [], async (ids) => {
         const read = await client.from('documents').select('id,metadata').in('id', ids)
-          .eq('desk_tier', 'national').eq('desk_feature', BILL_FEATURE).not('indexed_at', 'is', null)
+          .eq('desk_tier', args.p_desk_tier).eq('desk_feature', args.p_desk_feature).not('indexed_at', 'is', null)
           .abortSignal(signal);
         if (read.error) throw new Error('document metadata unavailable');
         return read.data ?? [];
-      });
+      }).catch(afterRpcFailure);
       return { data, error: null };
     },
   })

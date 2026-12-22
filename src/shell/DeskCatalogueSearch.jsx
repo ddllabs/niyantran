@@ -8,7 +8,7 @@ import { deskHash } from '../lib/deskRoute.js';
 import { aiDragProps, openAiResearch } from '../lib/aiDrop.js';
 import DictationButton from '../components/DictationButton.jsx';
 import CommandSearch from './CommandSearch.jsx';
-import BillDocumentSearch from './BillDocumentSearch.jsx';
+import DocumentCollectionSearch, { DOCUMENT_COLLECTIONS } from './BillDocumentSearch.jsx';
 import { phoneNow, useBackClose } from './backStack.js';
 import { loadDeskCatalogueSummary } from './deskCatalogueSummary.js';
 import './deskCatalogueSearch.css';
@@ -117,7 +117,8 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
   const lockedKey = lockedIds.join('\0');
   const restricted = Boolean(detail && lockedIds.includes(detail.tab));
   const hi = lang === 'hi';
-  const billsAvailable = recordTabs.some(tab => tab.id === 'national') && !lockedIds.includes('national');
+  const visibleCollections = DOCUMENT_COLLECTIONS.filter(collection =>
+    recordTabs.some(tab => tab.id === collection.desk) && !lockedIds.includes(collection.desk));
   // F512: on phones the search (opened from the account sheet) holds a history entry; Android Back closes it.
   useBackClose(open && phoneNow(), () => setOpen(false));
   // F530: the module-details dialog opened from a result holds its own entry; Back closes it (F524's V6Dialog gap here).
@@ -190,7 +191,7 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
       <div className="catalogue-modes" role="group" aria-label="Search mode">
         <button type="button" aria-pressed={mode === 'catalogue'} onClick={() => setMode('catalogue')}>Modules</button>
         <button type="button" aria-pressed={mode === 'records'} onClick={() => setMode('records')}>Records</button>
-        {billsAvailable && <button type="button" aria-pressed={mode === 'bills'} onClick={() => setMode('bills')}>Bill documents</button>}
+        {visibleCollections.length > 0 && <button type="button" aria-pressed={mode === 'documents'} onClick={() => setMode('documents')}>Documents</button>}
         {/* DSN-26: a touch screen has no Esc key, so there the button reads Close (deskCatalogueSearch.css picks the word). */}
         <button type="button" className="catalogue-close" aria-label="Close search" onClick={() => setOpen(false)}><span className="catalogue-close-key" aria-hidden="true">Esc</span><span className="catalogue-close-word" aria-hidden="true">Close</span></button>
       </div>
@@ -200,7 +201,8 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
         </div><div className="catalogue-meta">SEARCH {new Set(searchDeskCatalogue('').map(entry => entry.tab)).size} DESKS<span role="status">{results.length} modules</span></div>
         <div onKeyDown={keydown}><CatalogueResults results={results} selected={active} lockedIds={lockedIds} listId={listId} onSelect={choose} onHighlight={setSelected} /></div>
         <div className="catalogue-footer">Every module, one search.<span>↵ Select a result to explore</span></div>
-      </> : mode === 'bills' && billsAvailable ? <BillDocumentSearch query={query} onQuery={setQuery} />
+      </> : mode === 'documents' && visibleCollections.length > 0 ? <DocumentCollectionSearch
+        key={visibleCollections.map(c => c.id).join(',')} collections={visibleCollections} query={query} onQuery={setQuery} />
         : <div className="catalogue-records"><p>Search indexed record snapshots across your available desks. Some modules, including Sports and Entertainment, have no indexed records. Use Modules to find every destination.</p><CommandSearch query={query} onQuery={setQuery} scope="records" tabs={recordTabs} identity={identity} lang={lang} searchRecords={searchRecords} onOpen={hit => { setOpen(false); onOpen(hit); }} /></div>}
     </dialog>}
     {coverageView && (coverageTarget ? createPortal(coverageView, coverageTarget) : coverageView)}
