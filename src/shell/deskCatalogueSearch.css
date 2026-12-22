@@ -96,3 +96,10 @@
   .catalogue-close-key { display:none; }
   .catalogue-close-word { display:inline; }
 }
+
+.bill-search-results{list-style:none;margin:0;padding:0 20px 12px}
+.bill-search-results li{border-bottom:1px solid var(--line,#ded9d1);padding:12px 0;overflow-wrap:anywhere}
+.bill-search-results small{display:block;margin-top:4px;color:var(--muted,#777)}
+.bill-search-results p,.bill-search-status{font-size:13px;line-height:1.45;color:var(--muted,#777)}
+.bill-search-status:not(:empty),.bill-search-reader{margin:12px 20px 16px}
+.bill-search-reader>button{margin-bottom:16px}
