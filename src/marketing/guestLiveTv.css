@@ -35,3 +35,96 @@
   cursor: default;
   filter: none;
 }
+
+.mkt-live-tv-content {
+  display: grid;
+  gap: clamp(20px, 3vw, 32px);
+}
+
+.mkt-live-tv-channel:has(video:not(.mkt-live-tv-video-preparing)) {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.mkt-live-tv-channel video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.mkt-live-tv-channel .mkt-live-tv-video-preparing {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mkt-live-tv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mkt-live-tv-challenge {
+  max-width: 400px;
+  margin-block: 0 12px;
+}
+
+.mkt-live-tv-countdown {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.mkt-live-tv-checks {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mkt-live-tv-checks h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.mkt-live-tv-checks ol {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mkt-live-tv-checks ol > li {
+  padding: 14px;
+  border: 1px solid #d9dfeb;
+  border-radius: 8px;
+}
+
+.mkt-live-tv-checks li p {
+  margin: 6px 0;
+}
+
+.mkt-live-tv-checks ul {
+  padding-inline-start: 18px;
+}
+
+.mkt-live-tv-verdict {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1b365d;
+}
+
+@media (min-width: 840px) {
+  .mkt-wrap.mkt-live-tv:has(.mkt-live-tv-checks) {
+    max-width: 1100px;
+  }
+
+  .mkt-live-tv-content:has(.mkt-live-tv-checks) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}

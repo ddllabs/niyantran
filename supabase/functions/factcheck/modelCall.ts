@@ -160,6 +160,10 @@ export async function callProvider(
   usable: (payload: Record<string, unknown>) => boolean | string = () => true,
 ): Promise<ProviderOutcome> {
   const started = ctx.now();
+  const defaultTimeout = meta.timeoutMs ?? PROVIDER_TIMEOUT_MS;
+  const limit = ctx.deps.beforeProvider ? await ctx.deps.beforeProvider(meta.purpose, meta.sessionId) : undefined;
+  const timeout = limit === undefined ? defaultTimeout : Math.min(defaultTimeout, limit - (ctx.now() - started));
+  if (timeout <= 0) throw new ApiError(409, 'The session is over.', { reason: 'expired' });
   let status: ModelCallRow['status'] = 'error';
   let reason: string | null = 'Provider attempt failed.';
   let payload: Record<string, unknown> | null = null;
@@ -168,8 +172,8 @@ export async function callProvider(
     const response = await send(
       // detached: work that must finish (a paid re-check) ignores a client that went away; only the timeout stops it.
       meta.detached
-        ? AbortSignal.timeout(meta.timeoutMs ?? PROVIDER_TIMEOUT_MS)
-        : AbortSignal.any([ctx.req.signal, AbortSignal.timeout(meta.timeoutMs ?? PROVIDER_TIMEOUT_MS)]),
+        ? AbortSignal.timeout(timeout)
+        : AbortSignal.any([ctx.req.signal, AbortSignal.timeout(timeout)]),
     );
     if (!response.ok) {
       await response.body?.cancel();

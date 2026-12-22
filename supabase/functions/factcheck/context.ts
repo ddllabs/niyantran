@@ -22,8 +22,8 @@ const MIN_KEY_WORDS = 3;
 const MAX_SEQ = 100_000;
 
 /** A line sequence number from a request, or null when absent or not valid (never an error). */
-export function lineSeq(v: unknown): number | null {
-  return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_SEQ ? (v as number) : null;
+export function lineSeq(v: unknown, maximum = MAX_SEQ): number | null {
+  return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= maximum ? (v as number) : null;
 }
 
 /** Newest-first rows as overlap-aware items, oldest first: a line overlaps the one before when it is the next seq. */

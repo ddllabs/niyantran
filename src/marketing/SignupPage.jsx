@@ -1,3 +1,4 @@
+import { rememberGuestSignup } from './guestLiveTv.js';
 import { useEffect, useRef, useState } from 'react';
 import { landAfterSignUp } from './globeDestinations.js';
 import { PERSONAS, applyPersonaForUser } from '../lib/personas.js';
@@ -175,6 +176,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
         await enterTerminal(seat);
         return;
       }
+      rememberGuestSignup(signUpData?.user?.id);
     } catch (authErr) {
       console.warn('Native auth signup error:', authErr);
       setError('Network error connecting to authentication server. Please try again.');

@@ -86,6 +86,12 @@ m() { echo "$MIG/$1"; }
 # fixture name -> container, then the ordered bootstrap files.
 chain() {
   case "$1" in
+    guest_live_tv_admission)
+      CONTAINER="$PLAIN"
+      FILES=("$TESTS/bootstrap_auth.sql" "$(as_non_superuser 20261222100000_guest_live_tv_admission.sql)") ;;
+    guest_live_tv_work)
+      chain guest_live_tv_admission
+      FILES+=("$(as_non_superuser 20261222110000_guest_live_tv_work.sql)") ;;
     # F341/F418: the contributor's private-file-manager fixtures, re-pointed at main's file-manager chain
     # F411's chain (file_manager_schema) is what each fixture proves, so the vacuity check drops 20261126150000 and the
     # tables go missing. The same fixture must also pass on main's final state (grants F412 and credit fixes F413
@@ -1929,6 +1935,7 @@ run_fixture() {
     [ "$name" = billing_manual_grace ] && { bash "$TESTS/billing_manual_grace_concurrency.sh" || rc=1; }
     [ "$name" = billing_purchases ] && { bash "$TESTS/billing_concurrency.sh" || rc=1; }
     [ "$name" = factcheck ] && { bash "$TESTS/factcheck_concurrency.sh" || rc=1; }
+    [ "$name" = guest_live_tv_admission ] && { bash "$TESTS/guest_live_tv_admission_concurrency.sh" "$CONTAINER" || rc=1; }
     [ "$name" = credit_paise_contract ] && { credit_paise_atomic_check "$db" || rc=1; }
     [ "${VACUITY:-1}" = 1 ] && { vacuity_check "$name" || rc=1; }
     case "$name" in user_files_*) user_files_full_chain_check "$name" || rc=1 ;; esac

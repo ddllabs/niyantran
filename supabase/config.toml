@@ -466,3 +466,7 @@ verify_jwt = false
 # factcheck checks the user itself (requireUser and the active-account check), so its 401 and 403 carry CORS.
 [functions.factcheck]
 verify_jwt = false
+
+# The guest endpoint verifies a separate proxy credential before reading a browser's trial.
+[functions.guest-live-tv]
+verify_jwt = false

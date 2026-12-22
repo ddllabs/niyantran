@@ -1,171 +1,119 @@
-# F556: Free Live TV, a 90-second fact-check for signed-out visitors
+# F556 — Five-minute guest Live TV and fact-check
 
-> **Status: Living.** A discussion draft from 2026-12-04, not an approved spec. Nothing here is built and no decision
-> in it is final until the developer agrees to it. Its open-work entry is F556 in `docs/plans/open-work.md`.
-> The figures were read from NTER on 2026-12-04 with read-only queries, on the developer's go-ahead. Statements about
-> the code come from reading it on the session branch at `b63c0c71`, not from running it.
+> **Status: Living.** Block 1 was approved for staged work on 2026-12-22.
+> This replaces the 90-second guest trial proposed on 2026-12-04.
+> [F556 in open work](../plans/open-work.md) tracks the remaining work.
 
-## The client's idea
+## Objective and current state
 
-Any visitor, with no account, gets the live TV fact-check free for 90 seconds, at the company's cost. Then they are
-asked to sign in. After sign-in the fact-check is charged to the user's own credits, as it is today.
+Let a visitor open Live TV from the public NTER homepage and try live
+fact-checking for up to five minutes before creating an account. Today,
+`/live-tv` resolves to the terminal route, and the fact-check handler requires
+a verified active account. Its five-minute option holds credits against that
+user's balance. F554 added stream-fragment capture for supported iPhones, with
+simulator evidence and physical iPhone verification still outstanding.
 
-The developer settled what the trial covers (2026-12-04): **the trial is the fact-check, not just watching.** The
-fact-check is the whole value of the product, so the trial must offer it, and it is always charged after sign-in.
+## Pilot flow
 
-## Current state
+1. **Try Live TV** on the public homepage opens `/live-tv`. A signed-in visitor
+   gets the existing terminal page. A guest sees a short description, one
+   approved channel, and **Start 5-minute preview**.
+2. The visitor starts the preview explicitly. Start the clock once playback is
+   ready and the server admits the session. The same 300-second window covers
+   video playback and live fact-checking. Display the remaining time and any
+   verified claims beside the player.
+3. At expiry, stop preview playback and reject new fact-check work. Keep the
+   claims already shown visible with **Sign up** and **Sign in**. Return the
+   authenticated visitor to the same channel. The visitor explicitly starts
+   any new fact-check session under ordinary account rules.
+4. If playback, audio capture, or admission fails before the session starts,
+   explain the failure without consuming the trial. If a started session
+   loses its source, tell the visitor that checking stopped and settle it.
 
-- **Live TV needs a login today, as does the whole terminal.** The shared `/live-tv` address becomes `#/livetv`
-  (`src/App.jsx`). A signed-out visitor gets the marketing and login pages, and the link is saved for after sign-in.
-- **Watching costs us almost nothing per viewer.** Channels play in YouTube's player (`youtube-nocookie.com`) or from the
-  broadcaster's own HLS stream (Sansad TV streams from `playhls.media.nic.in`), not through our servers. Our per-viewer
-  costs are the channel list, which is cached at the edge, and the YouTube data lookups. Those are cached for 10 minutes
-  per channel, not per viewer, inside a daily YouTube quota of 10,000 units (`server/liveTvApi.mjs`).
-- **The fact-check is what costs money.** It runs speech-to-text, claim extraction and claim checks
-  (`supabase/functions/factcheck/`), and charges `credits_per_minute` against a hold on the user's balance. Sessions,
-  holds and the ledger all need a user id. The app flag `livetv_factcheck` is now `enabled: true, audience: "all",
-  credits_per_minute: 500, recheck_credits: 100, unlock_credits_per_minute: 100, share_recorded: false`.
-- **Analytics already accepts signed-out visitors.** `POST /api/analytics/event` (`server/analyticsApi.mjs`) records
-  anonymous events with a browser session id (`src/lib/productAnalytics.js`, kept in `sessionStorage`). It adds
-  `user_id` only from a verified bearer token. The admin Insights page reads `public.analytics_events`.
-- **New accounts get sign-up credits.** `credit_settings` on NTER: `signup_credits` 10,000 (₹100 at ₹0.01 a credit,
-  about 20 fact-check minutes), valid 30 days, `usd_to_inr` 95.
+## Scope and limits
 
-## Figures from NTER, 2026-12-04
+- Start with **Sansad TV 1 · Lok Sabha** as the pilot candidate. It uses the
+  existing NIC HLS player and has F554 simulator evidence. Verify that the
+  broadcaster is carrying checkable speech and confirm permission to use the
+  source for this preview before enabling it. Promotion from candidate to
+  pilot requires real-device evidence.
+- Use a guest-specific server session scoped to the pilot channel and its
+  own results. Keep the existing active-account requirement for ordinary
+  fact-checking. Reuse the current transcription, extraction, and verification
+  pipeline with a separate company-funded trial allowance.
+- Allow one trial per browser for the pilot. The server owns admission and
+  expiry. Reloading, retrying a start, or opening a second tab must leave the
+  original deadline intact. Require a server-verified bot check, a soft rate
+  limit, and a hard daily spend ceiling. Reserve enough budget at admission
+  to cover the allowed work and settle it when the session stops. Use a feature
+  flag to stop new trials independently of signed-in sessions.
+- Defer channel switching, pasted links, microphone-only capture, and guest
+  history transfer to later work. The other Excel blocks, corpus ingestion,
+  and changes to account credits are outside F556.
 
-Traffic (`public.analytics_events`, which starts on 2026-09-28):
+## Ordered slices
 
-| Figure | Value |
-|---|---|
-| Signed-out browser sessions, last 7 days | 186 (about 27 a day) |
-| Signed-out browser sessions since 2026-09-28 | 232, so most of the traffic is recent |
-| Signed-out sessions that opened `#/livetv`, last 30 days | 5 |
-| Where signed-out visitors landed, last 30 days (sessions) | `/` 151, `/login` 71, `/pricing` 21, `/signup` 20 |
-| Sign-ups, last 30 days | 22 (38 accounts in total) |
-| Accounts that have ever used the fact-check | 4: 164 sessions, 1,316 billed minutes, almost all in the last 14 days |
+| Slice | Scope and dependency | Acceptance evidence |
+| --- | --- | --- |
+| 1. Confirm the pilot | This spec and the F556 tracker entry. Test the existing signed-in channel on a physical desktop, Android phone, and iPhone. | Record browser and device class, the selected channel, advancing playback, clear speech, capture route, a transcript, a claim supported by the broadcast and evidence, and a clean stop. Distinguish playback-only results, simulations, and unavailable devices. |
+| 2. Public entry | After pilot verification, update marketing navigation and the app route, and add the guest player page behind the F556 flag. | The homepage CTA and direct link resolve to the right page for both guest and signed-in states. A page visit does not consume a trial. |
+| 3. Bounded guest checking | After the entry flow, add guest session admission, expiry, and budget accounting in the server and database, plus the preview's fact-check controls. | A guest sees claims from their own session. Reloads and concurrent starts preserve the deadline. Expired, disabled, or over-budget sessions cannot start new provider work. Existing paid sessions still pass. |
+| 4. Sign-in handoff | After guest expiry works, connect the preview's end state to the marketing auth and terminal Live TV routes. | Email and Google auth return to the same channel. The handoff neither starts a new fact-check nor places a credit hold by itself. |
+| 5. Pilot rollout | Verify conversion and spend reporting, and obtain approval for the daily limit, selected source, and production enablement. | Disposable SQL, focused Vitest and Deno tests, lint, build, and router import pass. Real desktop and phone checks pass end to end. The daily ceiling and kill switch are proven before the homepage CTA is enabled. |
 
-If those 4 accounts are the team testing, no real customer has used the fact-check yet. To confirm.
+The first checkpoint is a verified channel on real devices. Record cost per
+minute from a representative session before choosing the daily spend limit.
+The [December 4 discussion](https://github.com/ddllabs/niyantran/blob/cfefde3f6524ea6f1dd9ee9b2b840fa276133b3f/docs/specs/2026-12-04-free-live-tv.md#L49-L59)
+recorded about ₹2.15 in provider cost per billed minute, with some unreported
+calls. Use fresh pilot measurements for the budget decision.
 
-Cost of the fact-check (`public.model_call_logs`, caller `factcheck`; `public.factcheck_sessions`):
+## Implementation plan for Slices 3 and 4
 
-| Figure | Value |
-|---|---|
-| Provider cost, all fact-check calls | $29.81 (claim check $15.10, claim extraction $9.89, transcription $4.77, re-check $0.05) |
-| Provider cost per billed minute | about $0.0227, about **₹2.15** at ₹95 a dollar |
-| Price charged per minute | 500 credits, **₹5** |
-| One 90-second trial | about **₹3 to ₹4** of company money |
-| Sign-up credits if fully used | ₹100 of price, about ₹43 of provider cost |
+| Part | Write scope and dependency | Acceptance check |
+| --- | --- | --- |
+| 3a. Admission and expiry | Guest-specific migration and SQL fixture. Keep identity, reservations and the clock in PostgreSQL. Wire the preview status and start endpoints after the database contract passes. | Reading status creates no trial. One admission per browser, one reservation on concurrent retries, a fixed five-minute deadline, disabled and over-budget refusals, and database access restricted to the service role. |
+| 3b. Guest checking and playback | Guest-only server action dispatch and store, the guest marketing page, and shared capture and fact-check helpers where needed. Gate each provider attempt again using the same trial and deadline before dispatch. | A test provider returns a transcript and claims to the owning browser. Expiry, a disabled policy and exhausted reservations prevent new provider work. Player stops at the deadline. Paid session tests and signed-in routes pass. |
+| 4. Same-channel handoff | Guest end screen, marketing auth navigation and existing terminal Live TV deep link. Start after verifying guest expiry. | Email and OAuth return to Sansad TV 1 after verified sign-in. The handoff starts no session and places no credit hold. |
 
-The cost per minute is a floor: 70 calls reported no cost, and billed minutes are rounded up.
+The browser uses an HttpOnly same-site identifier. The database serializes
+admission against the preview policy and holds the full trial reservation
+for the days the trial overlaps. Costs are in paise. The deployment policy
+defaults to disabled, with cap and reservation values unset. Guest work uses
+a separate store. Test with disposable PostgreSQL, a local browser and fixture
+provider responses. Production values, source clearance and rollout are Slice 5.
 
-## Can people get around the 90 seconds?
+## Slice 3 and 4 local evidence
 
-We cannot tell three browsers apart from three different people. Nobody can do that reliably without invasive
-fingerprinting. What we can do is make each reset deliberate and slow, and cap the total spend.
+- Disposable PostgreSQL fixtures verify service-only access, one reservation
+  across concurrent retries, a deadline exactly five minutes after admission,
+  an atomic daily cap, and refusal at expiry. Each provider attempt reserves
+  against the guest allowance before dispatch, including retries. Unused
+  reservation is released at stop or expiry. Costs already reserved for
+  provider calls remain counted.
+- A local Chrome fixture used HLS media and player audio to exercise prebuffer,
+  challenge, admission, WAV capture, a checked claim, reload with the original
+  deadline, and playback removal with claims retained. The provider and
+  challenge responses were fixtures.
+- Chrome at 1440 px and 390 px verified the existing signed-in Live TV route
+  and the preview handoff. Password sign-in, OAuth, and email verification in
+  a new tab returned to Sansad TV 1 in local fixtures without starting a paid
+  fact-check.
+- The initial JavaScript bundle check remains over budget. The base build
+  measured 189,800 bytes gzip against a limit of 182,508 bytes. The Slice 3 and 4
+  build measured 190,080 bytes with the interactive player lazy-loaded.
 
-| Case | What happens |
-|---|---|
-| Reloading the page, including in an incognito window | **Does not reset**, if built as below. An incognito window keeps its storage and cookies across reloads; it wipes them only when every incognito window is closed. The trial's start time is held by the server under a signed guest cookie, not by a timer that restarts on load. |
-| Closing every incognito window and opening a new one | A new trial. Needs a deliberate step each time. |
-| Three different browsers | Three trials. They look like three visitors. |
-| A script that keeps opening fresh sessions | Stopped by a bot check before the trial starts. |
-| A whole office or mobile network behind one IP address | Mobile networks in India (Jio, Airtel and others) put many users behind one shared IP address, so a per-IP limit can only be soft. |
+A signed HttpOnly cookie carries the guest browser identity for 30 days.
+The preview's server policy starts disabled. Before rollout, verify the
+per-attempt cost bounds and approved daily cap, configure the production
+challenge and guest provider key, confirm source clearance, and run the full
+flow on physical devices.
 
-Device fingerprinting (screen, fonts and similar traits) is unreliable, browsers increasingly block it, and under the
-DPDP Act it is tracking that needs a purpose and notice. Not recommended.
+## Pilot evidence
 
-### Proposed protections
+| Device | Playback | Live fact-check | Result |
+| --- | --- | --- | --- |
+| Mac desktop, in-app browser, 2026-12-22 | Sansad TV 1 showed **LIVE FEED**. The 1920 px video played with its timeline advancing from 16.58 to 25.44 seconds. | The signed-in one-minute run captured shared tab audio. The ended transcript showed six timestamped entries from 02:45:16 to 02:46:07 IST and links to all three extracted claims. Each card showed **Not checkable** and **Opinion**. | Playback, transcription, claim extraction, and automatic expiry verified. The receipt said **Time is up**, showed one minute used and 500 credits charged, and matched the saved **My sessions** row. A source-backed verdict and provider cost measurement are still pending. |
+| Physical Android, 2026-12-22 | Pending | Pending | No reachable Android device was available. |
+| Physical iPhone, 2026-12-22 | Pending | Pending | The local device inventory exposed simulators only. |
 
-1. **The trial starts on a tap, not on page load.** The server issues a signed guest cookie and holds the 90 seconds of
-   audio on its side. After 90 seconds it refuses further fact-check turns for that guest, whatever the browser does.
-2. **A human check before the trial starts.** An invisible challenge (Cloudflare Turnstile or Vercel's bot protection)
-   blocks scripts, leaving only people resetting by hand at about ₹3 a reset.
-3. **A soft per-IP limit**, for example 5 trials per IP address per day.
-4. **A hard daily rupee cap for the whole company.** This is what bounds the cost, whatever anyone does. For example,
-   ₹300 a day is about 90 trials, more than three times today's signed-out traffic, and at most ₹9,000 a month. When the
-   cap is reached, guests go straight to the sign-up wall. An app flag doubles as the kill switch.
-
-## How guests get an identity
-
-**Not recommended: Supabase anonymous users.** Supabase's documentation says anonymous users take the same
-`authenticated` role as permanent users, so every policy written for signed-in users applies to them too. On NTER,
-**67 policies on 42 tables** in `public` grant `authenticated` (2026-12-04). Turning anonymous sign-in on would open
-all of them to guests, unless each policy is audited and changed to check the `is_anonymous` claim. That is a large
-security surface for a 90-second trial. `auth.users` has no anonymous users today.
-
-**Recommended: one company "trial" account, server-side.**
-
-- Guest sessions run on the server under one dedicated account with its own credit balance.
-- The `factcheck` function gets a narrow guest mode: start, then turns up to 90 seconds of audio, nothing else. Nothing
-  in the database opens to guests.
-- That account's ledger is the trial spend, to the rupee, and `model_call_logs` gives the provider cost per session.
-  This answers "at the company's cost" in the accounts.
-- After sign-up, the guest's claims move to the new account, and checking continues as a normal paid session from the
-  same moment in the video. The existing deep-link handling (`stashDeskDeepLink`) covers returning to Live TV.
-
-**Later, if traffic grows: one shared fact-check per channel.** The company runs one session per popular channel, and
-every guest on that channel sees its claims. The cost depends on the channels running, not on the number of guests, so
-resetting the timer costs nothing. Live sessions are private today, so this needs a new "house session" concept. It is
-not worth building at 27 visitors a day.
-
-## Flow
-
-1. A signed-out visitor opens a shared `/live-tv` link, or taps "Fact-check live TV free" on the home page.
-2. Live TV opens on a curated channel. The video plays; nothing is charged.
-3. The visitor taps to start the fact-check. The bot check runs, the server checks the per-IP limit and the daily cap,
-   and issues the guest cookie.
-4. Claims appear for 90 seconds of audio.
-5. At 90 seconds the fact-check stops, and the video and claims stay on screen behind the wall: "Sign up free to keep
-   checking, with 20 minutes included" (the existing sign-up credits).
-6. After sign-up or sign-in, the visitor returns to the same channel, the trial's claims are in their account, and
-   checking continues as a paid session.
-7. If the daily cap is reached, or the guest has already had a trial, step 3 goes straight to the wall.
-
-## Measuring it
-
-Events, each with an anonymous guest id kept in `localStorage` so that it survives a Google login round trip:
-
-`livetv_guest_view → factcheck_guest_start → 30 s / 60 s → wall_shown → wall_login_clicked → signup_completed →
-first paid fact-check minute → first purchase`
-
-What they show:
-
-- **Conversion:** sign-ups from the wall against today's login page.
-- **Value:** how many of those users go on to spend credits.
-- **Cost per paying user:** trial spend (the trial account's ledger) divided by users who pay.
-- **Bypass:** the rate of new guest ids per IP address.
-
-The analytics cannot be exact, and the reports must say so. People who get around the timer count as several guests,
-so the guest count runs high and the conversion rate low. Report the raw counts and an estimate with repeats removed
-(the same IP address and browser type within 30 minutes counted as one person), as a range. Sign-ups and purchases are
-exact, because they belong to real accounts; judge the trial on those.
-
-## Recommendations (2026-12-04)
-
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | What the trial covers | 90 seconds of the live fact-check on curated channels. Pasted links and microphone capture still need sign-in. *Developer: the trial is the fact-check (settled).* |
-| 2 | Charging after sign-in | Watching stays free; the fact-check is charged, as today. *Developer: always charged (settled).* YouTube's API terms restrict charging for access to embedded content (from memory, to be confirmed by the client's legal team), so a paywall on watching should not be planned. The broadcaster streams have their own terms. |
-| 3 | What the 90 seconds is per | One trial per guest cookie, with the protections above. Bypass is accepted and its cost is capped. |
-| 4 | Company budget | A daily cap of about ₹300 to start, plus a kill switch. |
-| 5 | What the wall offers | "Sign up free to keep checking, with 20 minutes included." |
-| 6 | Success measure | Sign-ups from the wall and the first paid fact-check minute within 7 days, with the trial cost per paying user. |
-| 7 | Where guests come in | Shared `/live-tv` links and a "Fact-check live TV free" button on the home page, where most visitors land. |
-| 8 | Rollout | No A/B split for now: at 27 visitors a day, half the traffic would take months to show a clear difference. Launch to everyone behind the flag and compare with the weeks before. Add a split once traffic allows. |
-
-## Open decisions
-
-1. The daily cap figure (suggested: ₹300).
-2. Whether a bot check is acceptable. It may need a Cloudflare Turnstile key, or Vercel's bot protection switched on.
-3. Whether this work also closes the hole in the sign-up credits: anyone with throwaway email addresses gets ₹100 of
-   credit per account, which is a bigger exposure than the trial.
-4. Whether the 4 accounts that used the fact-check are internal.
-5. The client's legal view on YouTube's terms and the broadcaster streams.
-
-## Scope when built
-
-Sensitive scopes, each needing focused verification: authentication (the guest token), billing (the trial account and
-the cap), analytics, and the `factcheck` Edge Function. A migration and a function deploy need the developer's approval
-for production.
-
-Not in scope: Supabase anonymous sign-in, device fingerprinting, charging for watching, the shared per-channel session.
+Historical comparisons live in the [F554 capture record](2026-12-04-iphone-stream-audio.md).

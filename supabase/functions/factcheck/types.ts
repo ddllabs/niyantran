@@ -3,7 +3,7 @@
 // transcribe-audio, so tests use fakes.
 
 import type { Verify } from '../_shared/auth.ts';
-import type { ModelCallRow } from './modelCall.ts';
+import type { ModelCallRow, Purpose } from './modelCall.ts';
 
 export interface RpcResult {
   data: unknown;
@@ -146,6 +146,8 @@ export interface FactcheckDeps {
   /** The app's public origin, for confirming a recorded video (LIVETV_API_BASE). Empty: nothing is shareable. */
   livetvApiBase?: string;
   fetch(input: string, init: RequestInit): Promise<Response>;
+  /** Guest-only authorization and maximum time left for this attempt. */
+  beforeProvider?(purpose: Purpose, sessionId: string): Promise<number>;
   /** Inserts the row with the service client. May throw or hang; see recordModelCall(). */
   logModelCall(row: ModelCallRow): Promise<void>;
   now?: () => number;
