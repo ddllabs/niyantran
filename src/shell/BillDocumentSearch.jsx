@@ -9,10 +9,15 @@ import { documentRoleLabel } from '../types/citation.js';
 const MAX_QUERY = 160;
 
 export const DOCUMENT_COLLECTIONS = [
-  { id: 'bills', desk: 'national', label: 'National bills', inputLabel: 'Search indexed National bill documents' },
-  { id: 'questions', desk: 'national', label: 'Parliamentary Questions', inputLabel: 'Search indexed Parliamentary Questions' },
-  { id: 'law', desk: 'law', label: 'Law · NCLT / NCLAT', inputLabel: 'Search indexed NCLT and NCLAT orders' },
-  { id: 'regulatory', desk: 'national', label: 'Regulatory Body Watch', inputLabel: 'Search indexed Regulatory documents' },
+  { id: 'bills', desk: 'national', label: 'National bills', inputLabel: 'Search indexed National bill documents', referenceLabel: 'acronyms' },
+  { id: 'questions', desk: 'national', label: 'Parliamentary Questions', inputLabel: 'Search indexed Parliamentary Questions', referenceLabel: 'references' },
+  { id: 'law', desk: 'law', label: 'Law · NCLT / NCLAT', inputLabel: 'Search indexed NCLT and NCLAT orders', referenceLabel: 'references' },
+  { id: 'regulatory', desk: 'national', label: 'Regulatory Body Watch', inputLabel: 'Search indexed Regulatory documents', openUnlinkedDocuments: true, referenceLabel: 'references' },
+  { id: 'mp-profiles', desk: 'national', label: 'MP Profiles & Performance', openUnlinkedDocuments: true, referenceLabel: 'references' },
+  { id: 'cabinet', desk: 'national', label: 'Cabinet Decisions', openUnlinkedDocuments: true, referenceLabel: 'references' },
+  { id: 'budget', desk: 'national', label: 'Budget & Schemes', openUnlinkedDocuments: true },
+  { id: 'industry', desk: 'national', label: 'Industry Updates', openUnlinkedDocuments: true },
+  { id: 'transfers', desk: 'national', label: 'Bureaucratic Transfers', openUnlinkedDocuments: true },
 ];
 
 export async function searchBillDocuments(query, signal, client = supabase) {
@@ -91,12 +96,12 @@ export function BillSearchResults({ lexical, semantic, onPassage, collection = D
   const related = lexical.phase === 'loading' ? [] : semantic.rows.filter(row => !exactIds.has(row.document_id));
   const empty = lexical.phase === 'ready' && semantic.phase === 'ready' && !lexical.rows.length && !related.length;
   return <>
-    {lexical.phase === 'idle' && <p className="bill-search-status">{collection.label} · Titles, {collection.id === 'bills' ? 'acronyms' : 'references'}, phrases and related passages</p>}
+    {lexical.phase === 'idle' && <p className="bill-search-status">{collection.label} · Titles, {collection.referenceLabel && `${collection.referenceLabel}, `}phrases and related passages</p>}
     {lexical.phase === 'loading' && <p className="bill-search-status" role="status">Searching {collection.label}…</p>}
     {lexical.phase === 'error' && <p className="bill-search-status" role="status">Title and phrase search is unavailable. Try again.</p>}
     {lexical.rows.length > 0 && <>
       <Heading className="bill-search-group">Title and phrase matches</Heading>
-      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} query={query} openUnlinkedDocuments={collection.id === 'regulatory'} />
+      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} query={query} openUnlinkedDocuments={collection.openUnlinkedDocuments} />
     </>}
     {semantic.phase === 'loading' && <p className="bill-search-status" role="status">Looking for related passages…</p>}
     {semantic.phase === 'error' && <p className="bill-search-status" role="status">Related passages are temporarily unavailable.</p>}
@@ -209,7 +214,7 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
     </label>}
     <form className="catalogue-field" onSubmit={submit}>
       <Search size={18} aria-hidden="true" />
-      <input type="search" aria-label={collection.inputLabel}
+      <input type="search" aria-label={collection.inputLabel ?? `Search indexed ${collection.label}`}
         value={query} maxLength={MAX_QUERY} placeholder="Search by title, phrase, or meaning…" onChange={event => {
           resetResults();
           onQuery(event.target.value);

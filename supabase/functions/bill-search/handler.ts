@@ -10,6 +10,11 @@ const COLLECTIONS = {
   questions: { tier: 'national', feature: 'Parliamentary Question Database' },
   law: { tier: 'law', feature: HYBRID_FEATURE },
   regulatory: { tier: 'national', feature: 'Regulatory Body Watch (RBI SEBI TRAI CCI)' },
+  'mp-profiles': { tier: 'national', feature: 'MP Profiles & Performance (MPLAD attendance debates)' },
+  cabinet: { tier: 'national', feature: 'Cabinet Decisions' },
+  budget: { tier: 'national', feature: 'Budget Utilisation & Schemes' },
+  industry: { tier: 'national', feature: 'Industry Updates (Ministry Data)' },
+  transfers: { tier: 'national', feature: 'Bureaucratic Transfers — AGMUT Cadre' },
 };
 type Collection = keyof typeof COLLECTIONS;
 type SearchScope = typeof COLLECTIONS[Collection];

@@ -103,9 +103,16 @@ describe('Parliamentary Questions document search', () => {
   });
 });
 
-it('offers Regulatory under National and opens stored text when a title match has no file', () => {
-  const collection = DOCUMENT_COLLECTIONS.find(item => item.id === 'regulatory');
-  expect(collection).toMatchObject({ desk: 'national', label: 'Regulatory Body Watch' });
+it.each([
+  ['regulatory', 'Regulatory Body Watch'],
+  ['mp-profiles', 'MP Profiles & Performance'],
+  ['cabinet', 'Cabinet Decisions'],
+  ['budget', 'Budget & Schemes'],
+  ['industry', 'Industry Updates'],
+  ['transfers', 'Bureaucratic Transfers'],
+])('offers %s under National and opens stored text when a title match has no file', (id, label) => {
+  const collection = DOCUMENT_COLLECTIONS.find(item => item.id === id);
+  expect(collection).toMatchObject({ desk: 'national', label });
   const row = { document_id: 'notice', title: 'Payment Directions', match_kind: 'title' };
   const html = renderToStaticMarkup(<BillSearchResults
     lexical={{ phase: 'ready', rows: [row] }}
@@ -116,6 +123,13 @@ it('offers Regulatory under National and opens stored text when a title match ha
   expect(html).toContain('Payment Directions');
   expect(html).toContain('Open document');
   expect(html).not.toContain('Open passage');
+});
+
+it('only advertises reference search for collections with reference IDs', () => {
+  for (const item of DOCUMENT_COLLECTIONS.filter(item => item.id !== 'bills')) {
+    const html = renderToStaticMarkup(<BillDocumentSearch query="" onQuery={() => {}} collections={[item]} />);
+    expect(html.includes('references'), item.id).toBe(['questions', 'law', 'regulatory', 'mp-profiles', 'cabinet'].includes(item.id));
+  }
 });
 
 describe('All indexed collections', () => {
@@ -160,10 +174,14 @@ describe('All indexed collections', () => {
       law: { phase: 'ready', rows: [order] },
       regulatory: { phase: 'error', rows: [] },
     };
+    for (const { id } of DOCUMENT_COLLECTIONS.slice(4)) {
+      lexical[id] = { phase: 'ready', rows: [{ document_id: id, title: id, match_kind: 'title' }] };
+      semantic[id] = { phase: 'ready', rows: [] };
+    }
     const html = renderToStaticMarkup(<documentSearch.GroupedDocumentResults
       collections={DOCUMENT_COLLECTIONS} lexical={lexical} semantic={semantic} onPassage={() => {}}
     />);
-    expect([...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(match => match[1]))
+    expect([...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(match => match[1].replaceAll('&amp;', '&')))
       .toEqual(DOCUMENT_COLLECTIONS.map(collection => collection.label));
     const sections = html.split('</section>');
     expect(sections[0].split(bill.title)).toHaveLength(2);
