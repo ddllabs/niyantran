@@ -208,6 +208,8 @@
 
 ## Frontend follow-up (closed items)
 
+- [x] **F564 — Regulatory Body Watch search implementation.** Added title, source record ID, body phrase and related passage search for indexed Regulatory documents in `2fde35d1`. [Plan and local verification](2026-12-22-regulatory-document-search.md).
+
 - [x] **F563 — Central search for Parliamentary Questions and Law documents implementation.** Added scoped title, reference, phrase and related results for indexed questions and NCLT/NCLAT orders in `fcd43c86`. [Plan and local evidence](2026-12-22-question-and-law-search.md). Hosted rollout remains tracked separately.
 
 - [x] **F562 — Central AI Search, National Bill documents implementation.** Title, acronym and phrase search in `62a3a042` and related passages in `fbfcb22c`. [Spec and local checks](../specs/2026-12-22-national-bill-search.md). Hosted rollout and verification remain tracked in open work.
