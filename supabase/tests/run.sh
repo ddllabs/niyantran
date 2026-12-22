@@ -220,6 +220,9 @@ chain() {
     hybrid_sitewide)
       chain chunk_hybrid_search
       FILES+=("$(as_non_superuser 20261124100000_hybrid_sitewide.sql)") ;;
+    national_bill_search)
+      chain hybrid_sitewide
+      FILES+=("$(as_non_superuser 20261222120000_national_bill_search.sql)") ;;
     # Keeping NCLT search warm. The function only looks relations up by name, so the fixture makes stand-ins with
     # those names and the chain is the bare roles-and-extensions-schema bootstrap (a full corpus chain cost ~290 s of
     # the CI job's budget, F302). The container's migrator is not a superuser and so cannot create the extension
@@ -1518,7 +1521,7 @@ hybrid_private_check() {
   if grep -qiw private "$mig"; then
     echo "  PRIVATE FAIL - the migration names the schema private:"; grep -niw private "$mig" | head -3 | sed 's/^/    /'; return 1
   fi
-  if grep -rlw retrieval_internal "$MIG" | grep -vqE '20261102120000_chunk_hybrid_search.sql|20261124100000_hybrid_sitewide.sql'; then
+  if grep -rlw retrieval_internal "$MIG" | grep -vqE '20261102120000_chunk_hybrid_search.sql|20261124100000_hybrid_sitewide.sql|20261222120000_national_bill_search.sql'; then
     echo "  PRIVATE FAIL - another migration uses the name retrieval_internal:"; grep -rlw retrieval_internal "$MIG" | grep -vE 'chunk_hybrid_search|hybrid_sitewide' | sed 's/^/    /'; return 1
   fi
   if ! grep -q '^create schema retrieval_internal;' "$mig"; then
