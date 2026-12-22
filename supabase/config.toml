@@ -428,6 +428,10 @@ verify_jwt = false
 [functions.research-chat]
 verify_jwt = false
 
+# Bill search uses the same caller JWT verification inside the handler.
+[functions.bill-search]
+verify_jwt = false
+
 # desk-brief verifies the caller itself (requireUser), like research-chat.
 [functions.desk-brief]
 verify_jwt = false

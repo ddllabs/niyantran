@@ -29,9 +29,14 @@ from (values
     'Rules for processing of personal data apply.', '{"origin":"supplied-text"}')
 ) v(key,title,tier,body,metadata);
 
-insert into document_chunks (document_id, desk_feature, chunk_hash, chunk_index, char_from, char_to, content, chunker_version)
-select id, desk_feature, source_key, 0, 0, length(ocr_text), ocr_text, 4
-from documents;
+with fixtures as (
+  select d.*, source_key in ('health-bill', 'draft-bill', 'state-bill', 'law:trib:IBBI_NCLT:bill-search-hidden') as near
+  from documents d
+)
+insert into document_chunks (document_id, desk_feature, chunk_hash, chunk_index, char_from, char_to, content, chunker_version, embedding)
+select id, desk_feature, source_key, 0, 0, length(ocr_text), ocr_text, 4,
+       (array[(near::int)::real, ((not near)::int)::real] || array_fill(0::real, array[1534]))::vector
+from fixtures;
 update law_listing_settings set seeded = true, active = true;
 
 set local role authenticated;
@@ -57,6 +62,14 @@ select pg_temp.ok(not exists(select 1 from search_national_bill_documents('data 
   'body phrase matches preserve word order');
 select pg_temp.ok(not exists(select 1 from search_national_bill_documents(repeat('personal data ',30))),
   'overlong queries are ignored');
+select pg_temp.ok((
+  select count(*) = 4 and bool_and(m.desk_tier = 'national')
+    and count(*) filter (where m.ordinality = 1 and m.title = 'Digital Health Records (Mandatory Use) Bill, 2025') = 1
+  from match_documents(
+    (array[1::real, 0::real] || array_fill(0::real, array[1534]))::vector,
+    24, null, 'national', 'Bill Passage Probability Index'
+  ) with ordinality m
+), 'the existing RAG vector RPC ranks the matching bill first and excludes equally close hidden, other-tier and unindexed documents');
 do $$
 declare before_gin bigint;
 begin

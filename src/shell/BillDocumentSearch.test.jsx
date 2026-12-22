@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import BillDocumentSearch, { BillDocumentResults, searchBillDocuments } from './BillDocumentSearch.jsx';
+import BillDocumentSearch, { BillDocumentResults, BillSearchResults, searchBillDocuments, searchRelatedBillDocuments } from './BillDocumentSearch.jsx';
 
 describe('National bill document search', () => {
   it('uses the submitted term and an abortable authenticated RPC', async () => {
@@ -32,5 +32,39 @@ describe('National bill document search', () => {
     expect(html).toContain('processing of personal data');
     expect(html).toContain('Open passage');
     expect(html).not.toContain('javascript:');
+  });
+});
+
+describe('combined National bill results', () => {
+  const alias = { document_id: 'one', title: 'Digital Personal Data Protection Bill', match_kind: 'alias' };
+  const phrase = { document_id: 'two', title: 'Digital Health Records Bill', match_kind: 'passage', excerpt: 'processing of personal data' };
+  const related = { document_id: 'three', title: 'Clinical Records Bill', match_kind: 'semantic', excerpt: 'retain clinical records' };
+  const lexical = { phase: 'ready', rows: [alias, phrase] };
+  const render = semantic => renderToStaticMarkup(<BillSearchResults lexical={lexical} semantic={semantic} onPassage={() => {}} />);
+
+  it('sends one abortable semantic invocation with the submitted query', async () => {
+    const signal = new AbortController().signal;
+    const invoke = vi.fn().mockResolvedValue({ data: [related], error: null });
+    await expect(searchRelatedBillDocuments(' hospital records ', signal, { functions: { invoke } })).resolves.toEqual([related]);
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenCalledWith('bill-search', { body: { query: 'hospital records' }, signal });
+  });
+
+  it('keeps aliases and phrase matches ahead of related passages and removes duplicate documents', () => {
+    const html = render({ phase: 'ready', rows: [{ ...phrase, match_kind: 'semantic' }, related] });
+    expect(html.indexOf(alias.title)).toBeLessThan(html.indexOf(related.title));
+    expect(html.indexOf(phrase.title)).toBeLessThan(html.indexOf(related.title));
+    expect(html.split(phrase.title)).toHaveLength(2);
+    expect(html).toContain('Related passage');
+    expect(html).toContain(related.excerpt);
+  });
+
+  it('shows keyword results while the semantic query is pending or unavailable', () => {
+    for (const phase of ['loading', 'error']) {
+      const html = render({ phase, rows: [] });
+      expect(html).toContain(alias.title);
+      expect(html).toContain(phrase.excerpt);
+      expect(html).toContain(phase === 'loading' ? 'Looking for related passages' : 'Related passages are temporarily unavailable');
+    }
   });
 });

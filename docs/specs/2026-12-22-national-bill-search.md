@@ -25,3 +25,18 @@ Other desks, broad vector search in the search box, question cards and the secti
 - Lint, production build, all 12,775 Vitest tests, and all 2,209 Edge Function tests passed.
 - Chrome at 1,200 px and 500 px used the terminal search entry point with a local RPC fixture. Typing issued no request. Explicit searches showed a versioned title result and opened a body match highlighted in the source reader. Vite logged the existing embedded CSV manifest warning.
 - Production latency and the signed-in hosted path have yet to be measured. No provider calls or corpus writes were needed for this slice.
+
+## Slice 2 — Related passages
+
+Add a separate authenticated request after explicit search submission. Continue to show title, acronym and phrase results as soon as their query resolves. Show related passages for additional documents from the existing bill-scoped RAG vector retrieval, in retrieval order. Label these separately and carry the existing reader's citation fields through.
+
+The Edge Function uses the shared query embedding model and retrieval code. Only the caller's own database session reads documents. Reuse the existing server-side rate counter before embedding. Keep the query bounded and leave lexical matches available on semantic failure or timeout. Search creates no research turn and does not charge chat credits. Corpus, ingestion, chat behavior and deployment stay outside this slice.
+
+Implement the scoped Edge Function and its mocked-provider tests first. Then wire the two independent browser requests, verify result order and deduplication, and exercise the combined search with a local browser fixture.
+
+### Semantic verification
+
+- A submitted query runs the exact and semantic requests independently. The related list excludes documents already found by title, acronym or phrase. Admission uses the existing counter with separate buckets for 12 requests per user per minute and 120 requests sitewide per minute.
+- Local Chrome at 1,200 px and 500 px verified a combined alias and semantic result, duplicate suppression, a surviving phrase match during a simulated outage, and a related-only passage opened and highlighted in the reader. Browser endpoints were fixtures.
+- The disposable SQL fixture ran the real RAG vector RPC with synthetic vectors and verified ranking, bill scope and document visibility. The rate-counter fixture also passed. Both passed the check that omitting their respective migration causes failure.
+- Lint, production build, 12,778 Vitest tests and 2,213 Edge Function tests passed. The new function also passed Deno lint and type checking. Hosted search relevance and latency remain to be measured with the deployed function.
