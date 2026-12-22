@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import HomePage from './HomePage.jsx';
 import GuestLiveTvPage from './GuestLiveTvPage.jsx';
-import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled } from './guestLiveTv.js';
+import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled, rememberGuestLiveTvHandoff } from './guestLiveTv.js';
 import LoginPage from './LoginPage.jsx';
 import SignupPage from './SignupPage.jsx';
 import ForgotPasswordPage from './ForgotPasswordPage.jsx';
@@ -242,7 +242,12 @@ export default function MarketingSite({ onAuthed }) {
       {page === 'home' && (
         <HomePage onLogin={() => go('login')} onCoverage={onCoverage} onPricing={() => go('pricing')} />
       )}
-      {page === 'live-tv' && <GuestLiveTvPage />}
+      {page === 'live-tv' && (
+        <GuestLiveTvPage
+          onSignIn={() => { rememberGuestLiveTvHandoff(); go('login'); }}
+          onSignUp={() => { rememberGuestLiveTvHandoff(); go('signup'); }}
+        />
+      )}
       {page === 'pricing' && (
         <PricingPage
           onLogin={(planId) => {

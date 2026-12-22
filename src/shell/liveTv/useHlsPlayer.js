@@ -29,6 +29,7 @@ export const AUTO_RETRY_MS = 30000; // the stream-down card tries the stream aga
  * active          attach the stream while true (the <video> must be mounted then); the page includes whether Live TV is
  *                 open, because the shell keeps the page mounted while it is closed and the <video> goes away
  * src             the master playlist address
+ * autoPlay        defaults to true. False buffers a preview until its caller starts playback.
  * mountKey        change it to attach again (the page passes the key its <video> carries, so a remount and Reload feed
  *                 both attach again). The hook also attaches again whenever the element in mediaRef is a different one.
  * onMutedChange   the video's mute changed (a page button or the native controls)
@@ -42,7 +43,7 @@ export const AUTO_RETRY_MS = 30000; // the stream-down card tries the stream aga
  * F554: getAudioTap() is the fragment tap of the hls.js instance now playing (iPhone and iPad only: fact-check reads
  * the stream's audio from it there), or null: no hls.js, another platform, or the stream was let go.
  */
-export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, onPlaying } = {}) {
+export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, onPlaying, autoPlay = true } = {}) {
   const mediaRef = useRef(null);
   const handlers = useRef({ onMutedChange, onError, onPlaying });
   handlers.current = { onMutedChange, onError, onPlaying };
@@ -68,7 +69,8 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     const stopWatchdog = () => { clearTimeout(watchdog); watchdog = null; };
     const onPlayingEvent = () => { stopWatchdog(); if (!dead) handlers.current.onPlaying?.(); };
     video.addEventListener('playing', onPlayingEvent);
-    video.addEventListener('loadeddata', stopWatchdog);
+    const readyEvent = autoPlay ? 'loadeddata' : 'canplay';
+    video.addEventListener(readyEvent, stopWatchdog);
     watchdog = setTimeout(() => fail(HLS_FATAL), START_WATCHDOG_MS);
 
     // hls.js first wherever it runs (Media Source Extensions); the browser's own HLS only where it does not (iPhone
@@ -87,6 +89,7 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
     // A start the browser refuses because sound is not allowed (autoplay policy, e.g. iPhone after a remount) is
     // tried again muted, and the page is told so its Mute button shows it.
     const startPlay = () => {
+      if (!autoPlay) return;
       Promise.resolve(video.play?.()).catch((err) => {
         if (dead || err?.name !== 'NotAllowedError' || video.muted) return;
         video.muted = true;
@@ -150,12 +153,12 @@ export function useHlsPlayer(active, { src, mountKey, onMutedChange, onError, on
       if (tap) { if (liveRef.tap === tap) liveRef.tap = null; tap.close(); tap = null; }
       video.removeEventListener('volumechange', onVolume);
       video.removeEventListener('playing', onPlayingEvent);
-      video.removeEventListener('loadeddata', stopWatchdog);
+      video.removeEventListener(readyEvent, stopWatchdog);
       video.removeEventListener('error', onNativeError);
       if (hls) { try { hls.destroy(); } catch { /* ignore */ } hls = null; }
       if (native) { try { video.removeAttribute?.('src'); video.load?.(); } catch { /* ignore */ } }
     };
-  }, [active, src, mountKey, elementTick]);
+  }, [active, src, mountKey, elementTick, autoPlay]);
 
   // The <video> can be a new element with none of the other inputs changed: attach to it too. It runs after every
   // render on purpose (a ref change does not render); the guard stops it, as the attach effect records the element.

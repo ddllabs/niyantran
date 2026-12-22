@@ -71,6 +71,19 @@ describe('the hls.js path (a browser without native HLS)', () => {
     expect(video.src).toBe(''); // nothing assigned natively
   });
 
+  it.each([true, false])('prebuffers without playing for a preview (hls.js available: %s)', async (supported) => {
+    hlsMock.supported = supported;
+    const video = fakeVideo({ native: true }); harness.refFactory = () => video;
+    hook(true, { autoPlay: false });
+    if (supported) {
+      await instanceReady();
+      expect(hlsMock.instances[0].media).toBe(video);
+    } else {
+      await vi.waitFor(() => expect(video.src).toBe(SRC));
+    }
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
   it('reports a fatal error and ignores a non-fatal one', async () => {
     const video = fakeVideo(); harness.refFactory = () => video;
     hook(true);

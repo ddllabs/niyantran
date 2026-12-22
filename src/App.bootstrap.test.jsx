@@ -3,7 +3,10 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./marketing/MarketingSite.jsx', () => ({ default: () => 'MARKETING' }));
+vi.mock('./marketing/MarketingSite.jsx', () => ({ default: ({ onAuthed }) => {
+  auth.onAuthed = onAuthed;
+  return 'MARKETING';
+} }));
 vi.mock('./shell/TerminalShell.jsx', () => ({ default: () => 'TERMINAL' }));
 vi.mock('./admin/AdminApp.jsx', () => ({ default: () => 'ADMIN' }));
 vi.mock('./shell/PersonaChooser.jsx', () => ({ default: () => 'CHOOSER' }));
@@ -15,7 +18,7 @@ vi.mock('./lib/entitlementStore.js', () => ({ serverEntitlement: () => null, ref
 
 // The auth bootstrap, driven by the test: the listener App registers and the answer of the
 // verified-session publish.
-const auth = vi.hoisted(() => ({ listener: null, publish: null, subscribed: 0 }));
+const auth = vi.hoisted(() => ({ listener: null, publish: null, subscribed: 0, onAuthed: null }));
 vi.mock('./lib/userStore.js', async (importOriginal) => ({
   ...(await importOriginal()),
   subscribeLocalIdentity: (fn) => { auth.listener = fn; auth.subscribed += 1; return () => { auth.listener = null; }; },
@@ -24,6 +27,7 @@ vi.mock('./lib/userStore.js', async (importOriginal) => ({
 
 import App, { hasPersistedSupabaseSession } from './App.jsx';
 import { setSessionUser } from './lib/userStore.js';
+import { rememberGuestLiveTvHandoff, rememberGuestSignup } from './marketing/guestLiveTv.js';
 
 // A minimal DOM, enough for react-dom/client (the suite runs in the node environment).
 function node(type, name) {
@@ -86,6 +90,7 @@ beforeEach(() => {
   vi.stubGlobal('location', { pathname: '/', hash: '', search: '' });
   container = doc.createElement('div');
   auth.listener = null;
+  auth.onAuthed = null;
   auth.subscribed = 0;
   auth.publish = async () => null;
 });
@@ -172,6 +177,64 @@ it('F556 keeps the guest URL until a persisted session is verified, then opens t
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
   expect(location.pathname + location.search + location.hash).toBe('/?ref=home#/livetv');
   expect(shown()).toBe('TERMINAL');
+});
+
+describe('F556 guest preview handoff', () => {
+  const user = { id: 'uid-1', email: 'person@example.org', type: 'student' };
+  const watchUrl = () => {
+    vi.stubGlobal('history', {
+      replaceState: vi.fn((state, title, url) => {
+        const next = new URL(url, 'https://example.test');
+        Object.assign(location, { pathname: next.pathname, search: next.search, hash: next.hash });
+      }),
+    });
+  };
+
+  it('returns an email sign-in to Sansad TV 1 after the form succeeds', async () => {
+    vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
+    location.hash = '#/login';
+    watchUrl();
+    rememberGuestLiveTvHandoff();
+    await mount();
+    expect(shown()).toBe('MARKETING');
+    expect(history.replaceState).not.toHaveBeenCalled();
+    await act(async () => { setSessionUser(user); auth.onAuthed(); });
+    expect(shown()).toBe('TERMINAL');
+    expect(location.hash).toBe('#/livetv?channel=sansad-tv');
+  });
+
+  it('waits for the verified OAuth session to publish before consuming the guest destination', async () => {
+    vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
+    watchUrl();
+    rememberGuestLiveTvHandoff();
+    persist();
+    await mount();
+    expect(shown()).toBe('LOADING');
+    auth.publish = async () => null;
+    await announce('uid-1', 'SIGNED_IN');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(history.replaceState).not.toHaveBeenCalled();
+    auth.publish = async () => setSessionUser(user);
+    await announce('uid-1', 'SIGNED_IN');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(shown()).toBe('TERMINAL');
+    expect(location.hash).toBe('#/livetv?channel=sansad-tv');
+  });
+
+  it('restores an email verification opened in another tab for the matching new account', async () => {
+    vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
+    watchUrl();
+    rememberGuestLiveTvHandoff();
+    rememberGuestSignup(user.id);
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    persist();
+    auth.publish = async () => setSessionUser(user);
+    await mount();
+    await announce('uid-1', 'SIGNED_IN');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(shown()).toBe('TERMINAL');
+    expect(location.hash).toBe('#/livetv?channel=sansad-tv');
+  });
 });
 
 describe('several identity events at start-up (new tab)', () => {

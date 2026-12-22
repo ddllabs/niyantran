@@ -18,8 +18,8 @@ function must<T>(result: { data: T; error: { code?: string; message?: string } |
   return result.data;
 }
 
-export function postgrestStore(db: () => Db): ClaimStore {
-  const claims = () => db().from('factcheck_claims');
+export function postgrestStore(db: () => Db, tablePrefix: 'factcheck' | 'guest_live_tv' = 'factcheck'): ClaimStore {
+  const claims = () => db().from(`${tablePrefix}_claims`);
   const scoped = (userId: string, sessionId: string, claimId: string) => ({
     id: claimId,
     session_id: sessionId,
@@ -27,7 +27,7 @@ export function postgrestStore(db: () => Db): ClaimStore {
   });
   return {
     async session(userId, sessionId) {
-      const r = await db().from('factcheck_sessions').select(SESSION_COLUMNS).eq('id', sessionId).eq('user_id', userId)
+      const r = await db().from(`${tablePrefix}_sessions`).select(SESSION_COLUMNS).eq('id', sessionId).eq('user_id', userId)
         .maybeSingle();
       return (must(r) as SessionRow | null) ?? null;
     },
@@ -37,7 +37,7 @@ export function postgrestStore(db: () => Db): ClaimStore {
       return (must(r) as ClaimRow[] | null) ?? [];
     },
     async lines(userId, sessionId, beforeSeq, limit) {
-      let q = db().from('factcheck_lines').select('seq,overlap_ms,text').eq('session_id', sessionId).eq(
+      let q = db().from(`${tablePrefix}_lines`).select('seq,overlap_ms,text').eq('session_id', sessionId).eq(
         'user_id',
         userId,
       );

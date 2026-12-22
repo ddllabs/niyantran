@@ -16,6 +16,7 @@
  *   - YouTube API credentials remain strictly server-side (YOUTUBE_API_KEY)
  */
 
+import { handleGuestLiveTvAdmission, handleGuestLiveTvWork } from './guestLiveTvApi.mjs';
 import { LIVE_TV_LISTS, CURATED_CHANNEL_LISTS, LIST_CATEGORY, ADDED_CHANNELS } from './liveTvChannels.mjs';
 
 function json(res, body, status = 200) {
@@ -1322,6 +1323,12 @@ export async function handleLiveTvApi(req, res, next) {
     if (typeof next === 'function') next();
     return;
   }
+
+  if (p === '/api/livetv/preview') {
+    const streamUrl = LIVE_TV_CHANNELS.find((channel) => channel.id === 'sansad-tv')?.hlsUrl;
+    return handleGuestLiveTvAdmission(req, res, { streamUrl });
+  }
+  if (p === '/api/livetv/preview/work') return handleGuestLiveTvWork(req, res);
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     json(res, { ok: false, error: 'GET or HEAD only' }, 405);

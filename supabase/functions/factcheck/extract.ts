@@ -178,7 +178,7 @@ type Plan = { held: ClaimRow; claim: ModelClaim; status: ClaimStatus } | { inser
   existing: ClaimRow;
 };
 
-export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
+export async function extractAction(ctx: Ctx, body: Obj, maxLineSeq?: number): Promise<Obj> {
   const sessionId = uuid(body.session_id, 'session_id');
   if (!isObject(body.turn)) throw badRequest('turn must be an object.');
   // A range of stored pieces (a shareable session) replaces the text; any text sent with it is ignored.
@@ -226,7 +226,7 @@ export async function extractAction(ctx: Ctx, body: Obj): Promise<Obj> {
   // F555: a text turn that names its first line (seq_from) reads the speech before it from the session's own
   // saved transcript, about 3 minutes instead of the browser's last 3 turns. Nothing stored, or a failed read:
   // the browser's turns, as before. A bad seq_from is ignored, never an error.
-  const seqFrom = range ? null : lineSeq(body.turn.seq_from);
+  const seqFrom = range ? null : lineSeq(body.turn.seq_from, maxLineSeq);
   let storedChars = 0;
   if (seqFrom !== null) {
     const stored = await speechBefore(ctx, sessionId, seqFrom);
