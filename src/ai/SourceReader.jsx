@@ -24,10 +24,13 @@ export async function loadSource(citation, client, current = () => true) {
     if (error) return unavailable;
     // No row and no error: the document was deleted (or is not readable), known to be gone.
     if (!doc) return { ...unavailable, documentState: 'gone' };
-    const { data: chunk, error: chunkError } = await client.from('document_chunks').select('content').eq('id', citation.chunk_id).maybeSingle();
-    if (!current()) return null;
-    if (chunkError) return unavailable;
-    const span = await resolveSpan(doc.ocr_text, citation, chunk?.content);
+    let span = { from: 0, to: 0 };
+    if (citation.chunk_id) {
+      const { data: chunk, error: chunkError } = await client.from('document_chunks').select('content').eq('id', citation.chunk_id).maybeSingle();
+      if (!current()) return null;
+      if (chunkError) return unavailable;
+      span = await resolveSpan(doc.ocr_text, citation, chunk?.content);
+    }
     return { loading: false, error: '', doc: { ...doc, file_url: safeSourceUrl(doc.file_url) }, span, documentState: 'ok' };
   } catch { return unavailable; }
 }
@@ -46,8 +49,8 @@ export async function readSource(citation, client, current = () => true, onDocum
 /**
  * The reader pane (RAG spec §H): opens for a `text` citation, loads the
  * document through the Supabase client (RLS permits every signed-in user),
- * scrolls to the cited span and highlights it — or says the passage moved or
- * changed. Rendered inside the AI dock by streaming-research-agent.
+ * verifies and highlights a selected passage. A document result without a chunk
+ * opens from the top.
  *
  * `onDocumentState` hears 'gone' when the document is no longer available and 'ok' once it loads.
  *

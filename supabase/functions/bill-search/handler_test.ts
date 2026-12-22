@@ -216,3 +216,25 @@ Deno.test('Law uses the existing NCLT hybrid setting and a vector fallback in th
   assertEquals(payload.rows.map((row: { document_id: string }) => row.document_id), ['visible-order']);
   assertEquals(calls, [['admit', 'user-one'], ['embed', q]]);
 });
+
+Deno.test('Regulatory semantic search reuses vector retrieval within the indexed Regulatory feature', async () => {
+  const feature = 'Regulatory Body Watch (RBI SEBI TRAI CCI)';
+  const notice = { ...hit, id: 'notice-chunk', document_id: 'notice', desk_feature: feature };
+  const rpcCalls: unknown[] = [];
+  const { deps, calls } = harness({
+    match: (token, args, _signal, fn) => {
+      rpcCalls.push([fn, token, args.p_desk_tier, args.p_desk_feature]);
+      return Promise.resolve({ data: [hit, notice], error: null });
+    },
+  });
+  const response = await handleBillSearch(
+    new Request(request(), { body: JSON.stringify({ query: q, collection: 'regulatory' }) }),
+    deps,
+  );
+  assertEquals(response.status, 200);
+  assertEquals(rpcCalls, [['match_documents', 'test-token', 'national', feature]]);
+  assertEquals(calls, [['admit', 'user-one'], ['embed', q]]);
+  const payload = await response.json();
+  assertEquals(payload.collection, 'regulatory');
+  assertEquals(payload.rows.map((row: { document_id: string }) => row.document_id), ['notice']);
+});
