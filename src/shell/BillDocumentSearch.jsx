@@ -10,6 +10,7 @@ export const DOCUMENT_COLLECTIONS = [
   { id: 'bills', desk: 'national', label: 'National bills', inputLabel: 'Search indexed National bill documents' },
   { id: 'questions', desk: 'national', label: 'Parliamentary Questions', inputLabel: 'Search indexed Parliamentary Questions' },
   { id: 'law', desk: 'law', label: 'Law · NCLT / NCLAT', inputLabel: 'Search indexed NCLT and NCLAT orders' },
+  { id: 'regulatory', desk: 'national', label: 'Regulatory Body Watch', inputLabel: 'Search indexed Regulatory documents' },
 ];
 
 export async function searchBillDocuments(query, signal, client = supabase) {
@@ -43,18 +44,19 @@ export async function searchRelatedBillDocuments(query, signal, client = supabas
 
 const MATCH_LABELS = { title: 'Title match', alias: 'Title alias', passage: 'Passage match', reference: 'Reference match', semantic: 'Related passage' };
 
-export function BillDocumentResults({ rows, onPassage }) {
+export function BillDocumentResults({ rows, onPassage, openUnlinkedDocuments = false }) {
   return <ul className="bill-search-results">
     {rows.map(row => {
       const url = safeSourceUrl(row.file_url);
       const label = MATCH_LABELS[row.match_kind];
+      const openInReader = row.chunk_id || (openUnlinkedDocuments && !url);
       const version = documentRoleLabel(row.document_role);
       return <li key={row.document_id}>
         <strong>{row.title}</strong>
         <small>{[version, row.source_reference, label].filter(Boolean).join(' · ')}</small>
         {row.excerpt && <p>{row.excerpt}</p>}
-        {row.chunk_id
-          ? <button type="button" onClick={() => onPassage(row)}>Open passage</button>
+        {openInReader
+          ? <button type="button" onClick={() => onPassage(row)}>{row.chunk_id ? 'Open passage' : 'Open document'}</button>
           : url && <a href={url} target="_blank" rel="noreferrer">Open source file</a>}
       </li>;
     })}
@@ -71,7 +73,7 @@ export function BillSearchResults({ lexical, semantic, onPassage, collection = D
     {lexical.phase === 'error' && <p className="bill-search-status" role="status">Title and phrase search is unavailable. Try again.</p>}
     {lexical.rows.length > 0 && <>
       <h3 className="bill-search-group">Title and phrase matches</h3>
-      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} />
+      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} openUnlinkedDocuments={collection.id === 'regulatory'} />
     </>}
     {semantic.phase === 'loading' && <p className="bill-search-status" role="status">Looking for related passages…</p>}
     {semantic.phase === 'error' && <p className="bill-search-status" role="status">Related passages are temporarily unavailable.</p>}

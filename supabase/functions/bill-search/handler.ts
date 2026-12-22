@@ -9,6 +9,7 @@ const COLLECTIONS = {
   bills: { tier: 'national', feature: BILL_FEATURE },
   questions: { tier: 'national', feature: 'Parliamentary Question Database' },
   law: { tier: 'law', feature: HYBRID_FEATURE },
+  regulatory: { tier: 'national', feature: 'Regulatory Body Watch (RBI SEBI TRAI CCI)' },
 };
 type SearchScope = typeof COLLECTIONS[keyof typeof COLLECTIONS];
 const MAX_QUERY = 160;

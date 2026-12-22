@@ -284,3 +284,18 @@ describe('a Hindi chip beside an English tooltip (F332, FU5)', () => {
     expect(html).not.toContain('प्रकाशक: Reserve Bank of India"');
   });
 });
+
+it('opens a stored document from the top when no passage was selected', async () => {
+  const tables = [];
+  const document = { ocr_text: 'Funds are held in a separate settlement account.', file_url: null };
+  const client = {
+    from(table) {
+      tables.push(table);
+      return { select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: document }) };
+    },
+  };
+  const state = await reader.loadSource({ document_id: 'notice', title: 'Payment directions' }, client);
+  expect(tables).toEqual(['documents']);
+  expect(state).toMatchObject({ doc: document, span: { from: 0, to: 0 }, documentState: 'ok', error: '' });
+  expect(state.span.status).toBeUndefined();
+});

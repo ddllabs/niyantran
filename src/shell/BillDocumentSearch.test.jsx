@@ -101,3 +101,18 @@ describe('Parliamentary Questions document search', () => {
     expect(result).toContain('6302');
   });
 });
+
+it('offers Regulatory under National and opens stored text when a title match has no file', () => {
+  const collection = DOCUMENT_COLLECTIONS.find(item => item.id === 'regulatory');
+  expect(collection).toMatchObject({ desk: 'national', label: 'Regulatory Body Watch' });
+  const row = { document_id: 'notice', title: 'Payment Directions', match_kind: 'title' };
+  const html = renderToStaticMarkup(<BillSearchResults
+    lexical={{ phase: 'ready', rows: [row] }}
+    semantic={{ phase: 'error', rows: [] }}
+    collection={collection}
+    onPassage={() => {}}
+  />);
+  expect(html).toContain('Payment Directions');
+  expect(html).toContain('Open document');
+  expect(html).not.toContain('Open passage');
+});
