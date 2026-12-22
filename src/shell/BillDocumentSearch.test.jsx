@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as documentSearch from './BillDocumentSearch.jsx';
 import BillDocumentSearch, { BillDocumentResults, BillSearchResults, DOCUMENT_COLLECTIONS, searchBillDocuments, searchIndexedDocuments, searchRelatedBillDocuments } from './BillDocumentSearch.jsx';
+import { DocumentBrowseRows, fetchDocumentBrowsePage } from './DocumentBrowse.jsx';
 
 describe('National bill document search', () => {
   it('uses the submitted term and an abortable authenticated RPC', async () => {
@@ -147,6 +148,51 @@ it('only advertises reference search for collections with reference IDs', () => 
 });
 
 describe('All indexed collections', () => {
+  it('lists every eligible browse section when the search box is empty', () => {
+    const html = renderToStaticMarkup(<BillDocumentSearch query="" onQuery={() => {}} />);
+    expect((html.match(/<summary[^>]*>/g) || [])).toHaveLength(9);
+    expect(html).toContain('Bureaucratic Transfers');
+    const restricted = renderToStaticMarkup(<BillDocumentSearch query="" onQuery={() => {}} collections={DOCUMENT_COLLECTIONS.filter(c => c.id !== 'law')} />);
+    expect((restricted.match(/<summary[^>]*>/g) || [])).toHaveLength(8);
+    expect(restricted).not.toContain('NCLT');
+  });
+
+  it('uses the last displayed result as the next cursor and keeps the lookahead off the page', async () => {
+    const signal = new AbortController().signal;
+    const documents = Array.from({ length: 11 }, (_, index) => ({
+      document_id: String(index), title: 'Duplicate title',
+    }));
+    const abortSignal = vi.fn().mockResolvedValueOnce({ data: documents, error: null })
+      .mockResolvedValueOnce({ data: documents.slice(10), error: null });
+    const rpc = vi.fn(() => ({ abortSignal }));
+    const first = await fetchDocumentBrowsePage('bills', null, signal, { rpc });
+    expect(first).toEqual({ rows: documents.slice(0, 10), hasMore: true });
+    const next = await fetchDocumentBrowsePage('bills', first.rows.at(-1), signal, { rpc });
+    expect(next).toEqual({ rows: documents.slice(10), hasMore: false });
+    expect(rpc).toHaveBeenNthCalledWith(1, 'browse_indexed_documents', {
+      p_collection: 'bills', p_after_title: null, p_after_id: null,
+    });
+    expect(rpc).toHaveBeenNthCalledWith(2, 'browse_indexed_documents', {
+      p_collection: 'bills', p_after_title: 'Duplicate title', p_after_id: '9',
+    });
+    expect(abortSignal).toHaveBeenCalledWith(signal);
+  });
+
+  it('gives file, publisher page and stored text their own actions', () => {
+    const html = renderToStaticMarkup(<DocumentBrowseRows onRead={() => {}} rows={[
+      { document_id: 'file', title: 'Order', file_url: 'https://example.org/order.PDF?source=archive' },
+      { document_id: 'page', title: 'Cabinet announcement', file_url: 'https://example.org/article?id=9' },
+      { document_id: 'text', title: 'Stored notice', has_text: true, file_url: 'javascript:alert(1)' },
+      { document_id: 'missing', title: 'Unavailable notice', file_url: 'https://user:pass@example.org/private' },
+    ]} />);
+    expect(html).toContain('Open file for Order');
+    expect(html).toContain('Open source page for Cabinet announcement');
+    expect(html).toContain('Read text for Stored notice');
+    expect(html).toContain('Source unavailable');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('user:pass');
+  });
+
   it('offers the grouped search alongside individual collections', () => {
     const full = renderToStaticMarkup(<BillDocumentSearch query="payments" onQuery={() => {}} />);
     const single = renderToStaticMarkup(<BillDocumentSearch query="payments" onQuery={() => {}} collections={[DOCUMENT_COLLECTIONS[2]]} />);
