@@ -135,3 +135,84 @@ Deno.test('a cancelled search does not start the vector read even if the embeddi
   assertEquals(response.status, 503);
   assertEquals(calls, [['admit', 'user-one']]);
 });
+
+Deno.test('Parliamentary Questions use their own feature and discard a bill returned from the client', async () => {
+  const qa = {
+    ...hit,
+    id: 'answer-chunk',
+    document_id: 'answer',
+    title: 'Lok Sabha Question No. 6302',
+    desk_feature: 'Parliamentary Question Database',
+  };
+  const seen: unknown[] = [];
+  const { deps } = harness({
+    match: (_token, args) => {
+      seen.push(args.p_desk_tier, args.p_desk_feature);
+      return Promise.resolve({ data: [hit, qa], error: null });
+    },
+  });
+  const response = await handleBillSearch(
+    new Request(request(), {
+      body: JSON.stringify({ query: q, collection: 'questions', desk_feature: BILL_FEATURE }),
+    }),
+    deps,
+  );
+  assertEquals(response.status, 200);
+  assertEquals(seen, ['national', 'Parliamentary Question Database']);
+  const payload = await response.json();
+  assertEquals(payload.collection, 'questions');
+  assertEquals(payload.rows.map((row: { document_id: string }) => row.document_id), ['answer']);
+});
+
+Deno.test('unsupported collections do not reach admission or an embedding', async () => {
+  const { deps, calls } = harness();
+  const response = await handleBillSearch(
+    new Request(request(), {
+      body: JSON.stringify({ query: q, collection: '__proto__' }),
+    }),
+    deps,
+  );
+  assertEquals(response.status, 400);
+  assertEquals(calls, []);
+});
+
+Deno.test('Law uses the existing NCLT hybrid setting and a vector fallback in the same published collection', async () => {
+  const rpcCalls: unknown[] = [];
+  const { deps, calls } = harness({
+    lawHybrid: () => Promise.resolve({ enabled: true, hybridMs: 500, fallbackMs: 1000 }),
+    match: (_token, args, _signal, fn) => {
+      rpcCalls.push([fn, args.p_desk_tier, args.p_desk_feature]);
+      return Promise.resolve(
+        fn === 'match_documents_hybrid' ? { data: null, error: { message: 'test hybrid failure' } } : {
+          data: [
+            hit,
+            {
+              ...hit,
+              id: 'order',
+              document_id: 'visible-order',
+              title: 'Coastal Airways',
+              desk_tier: 'law',
+              desk_feature: 'NCLT / NCLAT (Insolvency)',
+            },
+          ],
+          error: null,
+        },
+      );
+    },
+  });
+  const response = await handleBillSearch(
+    new Request(request(), {
+      body: JSON.stringify({ query: q, collection: 'law' }),
+    }),
+    deps,
+  );
+  assertEquals(response.status, 200);
+  assertEquals(rpcCalls, [
+    ['match_documents_hybrid', 'law', 'NCLT / NCLAT (Insolvency)'],
+    ['match_documents', 'law', 'NCLT / NCLAT (Insolvency)'],
+  ]);
+  const payload = await response.json();
+  assertEquals(payload.collection, 'law');
+  assertEquals(payload.rows.map((row: { document_id: string }) => row.document_id), ['visible-order']);
+  assertEquals(calls, [['admit', 'user-one'], ['embed', q]]);
+});

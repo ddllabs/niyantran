@@ -1,10 +1,16 @@
 import { requireUser } from '../_shared/auth.ts';
 import { corsHeaders, preflight } from '../_shared/cors.ts';
 import { errorResponse, json } from '../_shared/http.ts';
-import { type Chunk, type RetrievalDeps, search } from '../_shared/retrieval.ts';
+import { type Chunk, HYBRID_FEATURE, type HybridConfig, type RetrievalDeps, search } from '../_shared/retrieval.ts';
 import { normalise } from '../_shared/textNormalise.ts';
 
 export const BILL_FEATURE = 'Bill Passage Probability Index';
+const COLLECTIONS = {
+  bills: { tier: 'national', feature: BILL_FEATURE },
+  questions: { tier: 'national', feature: 'Parliamentary Question Database' },
+  law: { tier: 'law', feature: HYBRID_FEATURE },
+};
+type SearchScope = typeof COLLECTIONS[keyof typeof COLLECTIONS];
 const MAX_QUERY = 160;
 const MAX_DOCUMENTS = 8;
 
@@ -13,15 +19,21 @@ export interface BillSearchDeps {
   authenticate?: typeof requireUser;
   admit(userId: string, signal: AbortSignal): Promise<boolean>;
   embed(query: string, signal: AbortSignal): ReturnType<RetrievalDeps['embed']>;
-  match(token: string, args: Record<string, unknown>, signal: AbortSignal): ReturnType<RetrievalDeps['rpc']>;
+  lawHybrid?(token: string): Promise<HybridConfig>;
+  match(
+    token: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    fn: 'match_documents' | 'match_documents_hybrid',
+  ): ReturnType<RetrievalDeps['rpc']>;
 }
 
-function relatedRows(chunks: Chunk[]) {
+function relatedRows(chunks: Chunk[], scope: SearchScope) {
   const seen = new Set<string>();
   return chunks.flatMap((chunk) => {
     if (
       seen.size >= MAX_DOCUMENTS || seen.has(chunk.document_id) ||
-      chunk.desk_tier !== 'national' || chunk.desk_feature !== BILL_FEATURE ||
+      chunk.desk_tier !== scope.tier || chunk.desk_feature !== scope.feature ||
       !chunk.document_id || !chunk.id || !chunk.title || !chunk.content.trim()
     ) return [];
     seen.add(chunk.document_id);
@@ -59,6 +71,12 @@ export async function handleBillSearch(req: Request, deps: BillSearchDeps): Prom
     return json({ error: 'Enter a query of 2–160 characters.' }, 400, headers);
   }
 
+  const collection = body?.collection === undefined ? 'bills' : body.collection;
+  if (typeof collection !== 'string' || !Object.hasOwn(COLLECTIONS, collection)) {
+    return json({ error: 'Unknown document collection.' }, 400, headers);
+  }
+  const scope = COLLECTIONS[collection as keyof typeof COLLECTIONS];
+
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(6000)]);
   try {
     signal.throwIfAborted();
@@ -66,19 +84,21 @@ export async function handleBillSearch(req: Request, deps: BillSearchDeps): Prom
       return json({ error: 'Too many related searches. Try again shortly.' }, 429, headers);
     }
     signal.throwIfAborted();
-    // Phrase and title results have their own ranking. Retrieve one independent
-    // vector list through the same scoped path as AI Research.
+    const lawHybrid = deps.lawHybrid;
     const chunks = await search({
       signal,
       embed: (text) => deps.embed(text, signal),
-      rpc: (fn, args) => {
+      hybrid: collection === 'law' && lawHybrid ? { config: () => lawHybrid(caller.token) } : undefined,
+      rpc: (fn, args, budgetMs) => {
         signal.throwIfAborted();
-        if (fn !== 'match_documents') throw new Error('unexpected retrieval path');
-        return deps.match(caller.token, args, signal);
+        if (fn === 'match_user_files') throw new Error('unexpected retrieval path');
+        const timeout = budgetMs === undefined ? signal : AbortSignal.any([signal, AbortSignal.timeout(budgetMs)]);
+        return deps.match(caller.token, args, timeout, fn);
       },
-    }, { query, deskTier: 'national', deskFeature: BILL_FEATURE, topK: 24, scope: 'shared' });
+    }, { query, deskTier: scope.tier, deskFeature: scope.feature, topK: 24, scope: 'shared' });
     signal.throwIfAborted();
-    return json(relatedRows(chunks), 200, headers);
+    const rows = relatedRows(chunks, scope);
+    return json(collection === 'bills' ? rows : { collection, rows }, 200, headers);
   } catch {
     return json({ error: 'Related passages are temporarily unavailable.' }, 503, headers);
   }

@@ -104,3 +104,5 @@
 .bill-search-status:not(:empty),.bill-search-reader{margin:12px 20px 16px}
 .bill-search-reader>button{margin-bottom:16px}
 .bill-search-group{font-size:13px;margin:12px 20px 0;color:var(--muted,#777)}
+.document-collection-field{display:flex;align-items:center;gap:10px;padding:10px 20px 0;color:var(--muted,#777);font-size:13px}
+.document-collection-field select{min-width:0;max-width:100%;padding:6px 8px;border:1px solid var(--line,#ded9d1);border-radius:6px;background:var(--panel,#fff);color:var(--text,#151515);font:inherit}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import BillDocumentSearch, { BillDocumentResults, BillSearchResults, searchBillDocuments, searchRelatedBillDocuments } from './BillDocumentSearch.jsx';
+import BillDocumentSearch, { BillDocumentResults, BillSearchResults, DOCUMENT_COLLECTIONS, searchBillDocuments, searchIndexedDocuments, searchRelatedBillDocuments } from './BillDocumentSearch.jsx';
 
 describe('National bill document search', () => {
   it('uses the submitted term and an abortable authenticated RPC', async () => {
@@ -66,5 +66,38 @@ describe('combined National bill results', () => {
       expect(html).toContain(phrase.excerpt);
       expect(html).toContain(phase === 'loading' ? 'Looking for related passages' : 'Related passages are temporarily unavailable');
     }
+  });
+});
+
+describe('Parliamentary Questions document search', () => {
+  it('requests the selected collection from both retrieval paths', async () => {
+    const signal = new AbortController().signal;
+    const rpc = vi.fn(() => ({ abortSignal: vi.fn().mockResolvedValue({ data: [], error: null }) }));
+    const invoke = vi.fn().mockResolvedValue({ data: { collection: 'questions', rows: [] }, error: null });
+    await searchIndexedDocuments(' 6302 ', signal, 'questions', { rpc });
+    await searchRelatedBillDocuments(' 6302 ', signal, { functions: { invoke } }, 'questions');
+    expect(rpc).toHaveBeenCalledWith('search_indexed_document_collection', { p_collection: 'questions', p_query: '6302' });
+    expect(invoke).toHaveBeenCalledWith('bill-search', { body: { query: '6302', collection: 'questions' }, signal });
+  });
+
+  it('rejects a legacy or wrong-collection response for a scoped semantic search', async () => {
+    const wrong = [{ document_id: 'bill', title: 'Unrelated bill' }];
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: wrong, error: null })
+      .mockResolvedValueOnce({ data: { collection: 'questions', rows: wrong }, error: null });
+    const signal = new AbortController().signal;
+    await expect(searchRelatedBillDocuments('water supply', signal, { functions: { invoke } }, 'questions')).rejects.toThrow();
+    await expect(searchRelatedBillDocuments('order', signal, { functions: { invoke } }, 'law')).rejects.toThrow();
+  });
+
+  it('shows the section selector and a searchable question reference', () => {
+    const form = renderToStaticMarkup(<BillDocumentSearch query="6302" onQuery={() => {}} collections={DOCUMENT_COLLECTIONS} />);
+    expect(form).toContain('Parliamentary Questions');
+    expect(form).toContain('National bills');
+    expect(form).toContain('Law · NCLT / NCLAT');
+    const result = renderToStaticMarkup(<BillDocumentResults rows={[{ document_id: 'question', title: 'Rural water supply',
+      source_reference: '6302', match_kind: 'reference' }]} onPassage={() => {}} />);
+    expect(result).toContain('Reference match');
+    expect(result).toContain('6302');
   });
 });
