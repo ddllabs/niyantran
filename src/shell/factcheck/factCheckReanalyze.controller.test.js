@@ -58,7 +58,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the length it preselects', () => {
-  it.each([[3, 5], [6, 10], [12, 15], [30, 30], [45, 30], [1, 1]])('a stretch of %s minutes opens at %s', async (minutes, out) => {
+  it.each([[3, 5], [6, 10], [12, 15], [30, 30], [45, 30], [1, 2]])('a stretch of %s minutes opens at %s', async (minutes, out) => {
     const t = setup({ stretches: [stretch('s1', { minutes })] });
     await open(t);
     expect(t.controller.reanalyze('s1')).toBe(true);

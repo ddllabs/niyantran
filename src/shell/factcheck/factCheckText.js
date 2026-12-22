@@ -3,7 +3,7 @@
 import { creditsText } from '../../lib/creditsStore.js';
 import { OPEN_ENDED } from '../../lib/factcheck/session.js';
 
-export const MINUTE_CHOICES = [1, 2, 5, 10, 15, 20, 30];
+export const MINUTE_CHOICES = [2, 5, 10, 15, 20, 30];
 
 /** Measured on 2026-11-17: the transcript runs a median 13.2 s behind the speaker, rounded up. */
 export const DELAY_SECONDS = 14;

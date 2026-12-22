@@ -8,8 +8,8 @@ import { COVERS_REST_TEXT, coverLength } from './factCheckText.js';
 
 describe('coverLength', () => {
   it('is the smallest offered length that covers the seconds left', () => {
-    expect(coverLength(30)).toBe(1);
-    expect(coverLength(60)).toBe(1);
+    expect(coverLength(30)).toBe(2);
+    expect(coverLength(60)).toBe(2);
     expect(coverLength(61)).toBe(2);
     expect(coverLength(300)).toBe(5);
     expect(coverLength(301)).toBe(10);

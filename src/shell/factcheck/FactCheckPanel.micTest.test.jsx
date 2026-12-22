@@ -107,7 +107,7 @@ describe('F492 review: fixed lengths only on the microphone route', () => {
     const html = render(view('choosing', { capture: { external: false, route: 'microphone', lastCapture: null } }));
     expect(html).not.toContain('data-open-ended');
     expect(text(html)).toContain(MIC_FIXED_TEXT);
-    expect(html).toContain('data-minutes="1"');
+    expect(html).toContain('data-minutes="2"');
   });
   it('other routes keep "Until I stop"', () => {
     expect(render(view('choosing', { capture: { external: false, route: 'element', lastCapture: null } }))).toContain('data-open-ended');
