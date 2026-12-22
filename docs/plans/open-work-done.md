@@ -208,6 +208,8 @@
 
 ## Frontend follow-up (closed items)
 
+- [x] **F566 — Five more National collections in Documents search.** Added MP Profiles, Cabinet Decisions, Budget & Schemes, Industry Updates, and Bureaucratic Transfers in `03936a1b`. [Plan and verification](2026-12-22-national-collection-search.md).
+
 - [x] **F565 — All indexed collections search implementation.** Grouped document search, shared query embedding and marked excerpts landed in `ecf6b420`. [Plan and verification](2026-12-22-all-indexed-collections.md).
 
 - [x] **F564 — Regulatory Body Watch search implementation.** Added title, source record ID, body phrase and related passage search for indexed Regulatory documents in `2fde35d1`. [Plan and local verification](2026-12-22-regulatory-document-search.md).
