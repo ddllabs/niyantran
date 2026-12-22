@@ -5,19 +5,19 @@ import { type Chunk, HYBRID_FEATURE, type HybridConfig, type RetrievalDeps, sear
 import { normalise } from '../_shared/textNormalise.ts';
 
 export const BILL_FEATURE = 'Bill Passage Probability Index';
+export const MP_PROFILE_FEATURE = 'MP Profiles & Performance (MPLAD attendance debates)';
 const COLLECTIONS = {
   bills: { tier: 'national', feature: BILL_FEATURE },
   questions: { tier: 'national', feature: 'Parliamentary Question Database' },
   law: { tier: 'law', feature: HYBRID_FEATURE },
   regulatory: { tier: 'national', feature: 'Regulatory Body Watch (RBI SEBI TRAI CCI)' },
-  'mp-profiles': { tier: 'national', feature: 'MP Profiles & Performance (MPLAD attendance debates)' },
+  'mp-profiles': { tier: 'national', feature: MP_PROFILE_FEATURE },
   cabinet: { tier: 'national', feature: 'Cabinet Decisions' },
   budget: { tier: 'national', feature: 'Budget Utilisation & Schemes' },
   industry: { tier: 'national', feature: 'Industry Updates (Ministry Data)' },
   transfers: { tier: 'national', feature: 'Bureaucratic Transfers — AGMUT Cadre' },
 };
 type Collection = keyof typeof COLLECTIONS;
-type SearchScope = typeof COLLECTIONS[Collection];
 
 function isCollection(value: unknown): value is Collection {
   return typeof value === 'string' && Object.hasOwn(COLLECTIONS, value);
@@ -31,6 +31,7 @@ export interface BillSearchDeps {
   admit(userId: string, signal: AbortSignal): Promise<boolean>;
   embed(query: string, signal: AbortSignal): ReturnType<RetrievalDeps['embed']>;
   lawHybrid?(token: string): Promise<HybridConfig>;
+  representativeIds?(token: string, constituency: string, signal: AbortSignal): Promise<string[]>;
   match(
     token: string,
     args: Record<string, unknown>,
@@ -39,15 +40,33 @@ export interface BillSearchDeps {
   ): ReturnType<RetrievalDeps['rpc']>;
 }
 
-function relatedRows(chunks: Chunk[], scope: SearchScope) {
+function currentConstituency(query: string) {
+  const text = normalise(query);
+  if (/\b(?:19|20)\d{2}\b/.test(text)) return;
+  return /\b(?:who\b.*?\brepresents|which\b.*?\brepresents|(?:who is the|current|sitting) (?:lok sabha )?mp (?:for|from))\s+([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '’().-]*?)(?=\s+(?:and|who|in)\s|[,?!;]|$)/iu
+    .exec(text)?.[1].trim();
+}
+
+function relatedRows(chunks: Chunk[], collection: Collection, query: string) {
+  const scope = COLLECTIONS[collection];
+  const years = collection === 'transfers' ? new Set(query.match(/\b(?:19|20)\d{2}\b/g)) : new Set<string>();
+  const year = years.size === 1 ? [...years][0] : undefined;
+  const orderYear = (chunk: Chunk) => /(?:^|\D)[0-3]\d[01]\d((?:19|20)\d{2})(?!\d)/.exec(chunk.title)?.[1];
+  const ordered = year
+    ? chunks.toSorted((a, b) => Number(orderYear(b) === year) - Number(orderYear(a) === year))
+    : chunks;
   const seen = new Set<string>();
-  return chunks.flatMap((chunk) => {
+  return ordered.flatMap((chunk) => {
+    const titleKey = collection === 'bills'
+      ? chunk.title?.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+      : undefined;
+    const key = titleKey || chunk.document_id;
     if (
-      seen.size >= MAX_DOCUMENTS || seen.has(chunk.document_id) ||
+      seen.size >= MAX_DOCUMENTS || seen.has(key) ||
       chunk.desk_tier !== scope.tier || chunk.desk_feature !== scope.feature ||
       !chunk.document_id || !chunk.id || !chunk.title || !chunk.content.trim()
     ) return [];
-    seen.add(chunk.document_id);
+    seen.add(key);
     const body = normalise(chunk.content);
     return [{
       document_id: chunk.document_id,
@@ -104,7 +123,7 @@ export async function handleBillSearch(req: Request, deps: BillSearchDeps): Prom
     const lawHybrid = deps.lawHybrid;
     const searchCollection = async (id: Collection) => {
       const scope = COLLECTIONS[id];
-      const chunks = await search({
+      const retrieval: RetrievalDeps = {
         signal,
         embed: () => Promise.resolve(embedding),
         hybrid: id === 'law' && lawHybrid ? { config: () => lawHybrid(token) } : undefined,
@@ -114,9 +133,22 @@ export async function handleBillSearch(req: Request, deps: BillSearchDeps): Prom
           const timeout = budgetMs === undefined ? signal : AbortSignal.any([signal, AbortSignal.timeout(budgetMs)]);
           return deps.match(token, args, timeout, fn);
         },
-      }, { query, deskTier: scope.tier, deskFeature: scope.feature, topK: 24, scope: 'shared' });
+      };
+      const input = { query, deskTier: scope.tier, deskFeature: scope.feature, topK: 24, scope: 'shared' } as const;
+      const constituency = id === 'mp-profiles' ? currentConstituency(query) : undefined;
+      const candidates = constituency && deps.representativeIds
+        ? await deps.representativeIds(token, constituency, AbortSignal.any([signal, AbortSignal.timeout(900)])).catch(() => [])
+        : [];
+      // Ambiguous and historical queries keep the existing collection-wide retrieval.
+      if (candidates.length === 1) {
+        const focused = await search(retrieval, { ...input, documentIds: candidates }).catch(() => []);
+        signal.throwIfAborted();
+        const rows = relatedRows(focused.filter(chunk => chunk.document_id === candidates[0]), id, query);
+        if (rows.length) return rows;
+      }
+      const chunks = await search(retrieval, input);
       signal.throwIfAborted();
-      return relatedRows(chunks, scope);
+      return relatedRows(chunks, id, query);
     };
 
     if (collection === 'all') {

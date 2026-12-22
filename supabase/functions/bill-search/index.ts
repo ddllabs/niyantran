@@ -2,7 +2,7 @@ import { embedTexts } from '../_shared/embed.ts';
 import { afterRpcFailure, hydrateDocumentRoles } from '../_shared/retrieval.ts';
 import { serviceClient, userClient } from '../_shared/supabase.ts';
 import { sha256Hex } from '../_shared/textNormalise.ts';
-import { handleBillSearch } from './handler.ts';
+import { handleBillSearch, MP_PROFILE_FEATURE } from './handler.ts';
 import { createHybridFlagCache, HYBRID_FLAG_KEY, HYBRID_FLAG_READ_TIMEOUT_MS } from '../research-chat/hybridFlag.ts';
 
 const lawHybrid = createHybridFlagCache({ now: Date.now });
@@ -40,6 +40,17 @@ Deno.serve((req) =>
         if (flag.error) throw new Error('Law hybrid flag unavailable');
         return flag.data?.value;
       }),
+    representativeIds: async (token, constituency, signal) => {
+      const { data, error } = await userClient(token).from('documents').select('id')
+        .eq('desk_tier', 'national').eq('desk_feature', MP_PROFILE_FEATURE)
+        .eq('metadata->citation->>kind', 'mp_member_record')
+        .eq('metadata->citation->>status', 'Sitting')
+        .eq('metadata->citation->>house', 'Lok Sabha')
+        .ilike('metadata->citation->>constituency', constituency)
+        .not('indexed_at', 'is', null).limit(2).abortSignal(signal);
+      if (error) throw new Error('Constituency lookup unavailable');
+      return (data ?? []).map(row => row.id);
+    },
     match: async (token, args, signal, fn) => {
       const client = userClient(token);
       const result = await client.rpc(fn, args).abortSignal(signal);

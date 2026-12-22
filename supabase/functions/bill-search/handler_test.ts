@@ -313,3 +313,81 @@ Deno.test('malformed grouped requests spend no admission or embedding', async ()
   }
   assertEquals(calls, []);
 });
+
+Deno.test('related Bills reserve a slot for a different bill when several versions share a title', async () => {
+  const { deps } = harness({
+    match: () => Promise.resolve({
+      data: [
+        hit,
+        { ...hit, id: 'second-chunk', document_id: 'second-version', title: 'DIGITAL HEALTH RECORDS BILL.' },
+        { ...hit, id: 'third-chunk', document_id: 'other-bill', title: 'Patient Information Bill' },
+        { ...hit, id: 'hindi-one-chunk', document_id: 'hindi-one', title: 'कल' },
+        { ...hit, id: 'hindi-two-chunk', document_id: 'hindi-two', title: 'कुल' },
+      ],
+      error: null,
+    }),
+  });
+  const response = await handleBillSearch(request(), deps);
+  assertEquals((await response.json()).map((row: { document_id: string }) => row.document_id), [
+    'bill-one',
+    'other-bill',
+    'hindi-one',
+    'hindi-two',
+  ]);
+});
+
+Deno.test('a transfer query with an explicit year promotes orders from that year', async () => {
+  const feature = 'Bureaucratic Transfers — AGMUT Cadre';
+  const { deps } = harness({
+    match: () => Promise.resolve({
+      data: [
+        { ...hit, id: 'older-chunk', document_id: 'older-order', desk_feature: feature, title: 'MHA AGMUT order AgmutTransfer_05052025' },
+        { ...hit, id: 'target-chunk', document_id: 'target-order', desk_feature: feature, title: 'MHA AGMUT order AGMUT_15042026' },
+      ],
+      error: null,
+    }),
+  });
+  const transferQuery = (query: string) =>
+    new Request(request(), { body: JSON.stringify({ query, collection: 'transfers' }) });
+  const resultIds = async (query: string) =>
+    (await (await handleBillSearch(transferQuery(query), deps)).json()).rows.map((r: { document_id: string }) => r.document_id);
+  assertEquals(await resultIds('Find the April 2026 IAS reshuffle'), ['target-order', 'older-order']);
+  assertEquals(await resultIds('Find the IAS reshuffle'), ['older-order', 'target-order']);
+  assertEquals(await resultIds('Compare the 2025 and 2026 IAS reshuffles'), ['older-order', 'target-order']);
+});
+
+Deno.test('sitting MP lookups use scoped constituency matches and preserve general retrieval on lookup failure', async () => {
+  const feature = 'MP Profiles & Performance (MPLAD attendance debates)';
+  const mpChunk = (id: string, title: string) => ({
+    ...hit, id: id + '-chunk', document_id: id, title, desk_feature: feature,
+  });
+  const calls: unknown[] = [];
+  const { deps } = harness({
+    match: (_token, args) => {
+      calls.push(args.p_document_ids);
+      const data = args.p_document_ids ? [mpChunk('sitting', 'Member profile: Asha Rao')]
+        : [mpChunk('historical', 'Historical member bioprofile')];
+      return Promise.resolve({ data, error: null });
+    },
+  });
+  const withLookup = {
+    ...deps,
+    representativeIds: (token: string, constituency: string) => {
+      calls.push([token, constituency]);
+      return Promise.resolve(['sitting']);
+    },
+  };
+  const run = async (query: string, inputs = withLookup) => {
+    const response = await handleBillSearch(new Request(request(), {
+      body: JSON.stringify({ query, collection: 'mp-profiles' }),
+    }), inputs);
+    return (await response.json()).rows[0].document_id;
+  };
+  assertEquals(await run('Which parliamentarian represents Test City and worked as an author?'), 'sitting');
+  assertEquals(await run('Who is the Lok Sabha MP for Test City, Kerala?'), 'sitting');
+  assertEquals(await run('Who was the Lok Sabha MP for Test City in 1999?'), 'historical');
+  assertEquals(await run('Who is the MP for Test City?', {
+    ...withLookup, representativeIds: () => Promise.reject(new Error('lookup timed out')),
+  }), 'historical');
+  assertEquals(calls, [['test-token', 'Test City'], ['sitting'], ['test-token', 'Test City'], ['sitting'], null, null]);
+});
