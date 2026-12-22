@@ -214,6 +214,8 @@
 
 - [x] **F568 — Send Parliamentary Question cards to AI with sources.** Implementation `19678707` attaches exact indexed search results or authoritative desk rows with available linked documents, preserves drafts and pins, and waits for Send. [Plan and local verification](2026-12-22-parliamentary-question-cards-to-ai.md).
 
+- [x] **F569 — Browse indexed Documents by section.** Implementation `4cad5836` pages through all nine indexed collections under existing document access rules and opens publisher files, pages, or stored text. [Plan and local verification](2026-12-22-documents-collection-browse.md).
+
 - [x] **F565 — All indexed collections search implementation.** Grouped document search, shared query embedding and marked excerpts landed in `ecf6b420`. [Plan and verification](2026-12-22-all-indexed-collections.md).
 
 - [x] **F564 — Regulatory Body Watch search implementation.** Added title, source record ID, body phrase and related passage search for indexed Regulatory documents in `2fde35d1`. [Plan and local verification](2026-12-22-regulatory-document-search.md).

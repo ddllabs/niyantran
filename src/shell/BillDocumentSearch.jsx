@@ -6,6 +6,7 @@ import { lowerAsDatabase, snippetParts } from '../ai/page-viewer/searchModel.js'
 import { supabase } from '../lib/supabaseClient.js';
 import { normalise } from '../lib/textNormalise.js';
 import { documentRoleLabel } from '../types/citation.js';
+import DocumentBrowse from './DocumentBrowse.jsx';
 
 const MAX_QUERY = 160;
 
@@ -139,6 +140,7 @@ export function GroupedDocumentResults({ collections, lexical, semantic, onPassa
 
 export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion, collections = DOCUMENT_COLLECTIONS }) {
   const request = useRef(null);
+  const returnToSource = useRef(null);
   const [lexical, setLexical] = useState({});
   const [semantic, setSemantic] = useState({});
   const [passage, setPassage] = useState(null);
@@ -155,6 +157,13 @@ export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion
   }
 
   useEffect(() => cancel, []);
+
+  useEffect(() => {
+    if (!passage && returnToSource.current) {
+      returnToSource.current.focus();
+      returnToSource.current = null;
+    }
+  }, [passage]);
 
   async function submit(event) {
     event.preventDefault();
@@ -196,40 +205,43 @@ export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion
     setSemantic({});
   }
 
-  function showPassage(row) {
+  function showPassage(row, trigger) {
+    returnToSource.current = trigger ?? null;
     setPassage({ ...row, kind: 'text', source_kind: 'document' });
   }
 
-  if (passage) return <div className="bill-search-reader">
-    <button type="button" className="bill-search-action" autoFocus onClick={() => setPassage(null)}>
-      <ArrowLeft size={15} aria-hidden="true" />Back to results
-    </button>
-    <SourceReader citation={passage} />
-  </div>;
-
   return <>
-    {collections.length > 1 && <label className="document-collection-field">
-      Collection
-      <select value={collection.id} onChange={event => {
-        resetResults();
-        setCollectionId(event.target.value);
-      }}>
-        <option value={ALL_COLLECTIONS.id}>{ALL_COLLECTIONS.label}</option>
-        {collections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-      </select>
-    </label>}
-    <form className="catalogue-field" onSubmit={submit}>
-      <Search size={18} aria-hidden="true" />
-      <input type="search" aria-label={collection.inputLabel ?? `Search indexed ${collection.label}`}
-        value={query} maxLength={MAX_QUERY} placeholder="Search by title, phrase, or meaning…" onChange={event => {
+    {passage && <div className="bill-search-reader">
+      <button type="button" className="bill-search-action" autoFocus onClick={() => setPassage(null)}>
+        <ArrowLeft size={15} aria-hidden="true" />Back to results
+      </button>
+      <SourceReader citation={passage} />
+    </div>}
+    <div hidden={Boolean(passage)}>
+      {collections.length > 1 && <label className="document-collection-field">
+        Search in
+        <select value={collection.id} onChange={event => {
           resetResults();
-          onQuery(event.target.value);
-        }} />
-      <button type="submit" disabled={term.length < 2 || term.length > MAX_QUERY || loading}>Search</button>
-    </form>
-    {grouped
-      ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />
-      : <BillSearchResults lexical={lexical[collection.id] ?? EMPTY} semantic={semantic[collection.id] ?? EMPTY}
-          collection={collection} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />}
+          setCollectionId(event.target.value);
+        }}>
+          <option value={ALL_COLLECTIONS.id}>{ALL_COLLECTIONS.label}</option>
+          {collections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>}
+      <form className="catalogue-field" onSubmit={submit}>
+        <Search size={18} aria-hidden="true" />
+        <input type="search" aria-label={collection.inputLabel ?? `Search indexed ${collection.label}`}
+          value={query} maxLength={MAX_QUERY} placeholder="Search by title, phrase, or meaning…" onChange={event => {
+            resetResults();
+            onQuery(event.target.value);
+          }} />
+        <button type="submit" disabled={term.length < 2 || term.length > MAX_QUERY || loading}>Search</button>
+      </form>
+      {grouped
+        ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />
+        : (term || collections.length === 1) && <BillSearchResults lexical={lexical[collection.id] ?? EMPTY} semantic={semantic[collection.id] ?? EMPTY}
+            collection={collection} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />}
+      {!term && <DocumentBrowse collections={collections} onRead={showPassage} />}
+    </div>
   </>;
 }
