@@ -38,7 +38,7 @@
   .catalogue-open kbd{display:none}
   .catalogue-open{width:100%;height:40px}
   .catalogue-open span{font-size:13px}
-  .catalogue-dialog{position:fixed;top:auto;bottom:0;margin:0;max-height:92dvh;width:100vw;max-width:100vw;border-radius:16px 16px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,0.3)}
+  .catalogue-dialog{position:fixed;top:auto;bottom:0;margin:0;max-height:92dvh;width:100vw;max-width:100vw;box-sizing:border-box;border-radius:16px 16px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,0.3)}
   .catalogue-field{padding:12px;gap:8px}
   .catalogue-field input{font-size:16px}
   .catalogue-results{max-height:calc(92dvh - 200px);overflow-y:auto}
@@ -98,11 +98,22 @@
 }
 
 .bill-search-results{list-style:none;margin:0;padding:0 20px 12px}
-.bill-search-results li{border-bottom:1px solid var(--line,#ded9d1);padding:12px 0;overflow-wrap:anywhere}
+.bill-search-results li{border-bottom:1px solid var(--line,#ded9d1);padding:16px 0;overflow-wrap:anywhere}
+.bill-search-results strong{display:block;font-size:15px;line-height:1.4;font-weight:650}
+.bill-search-results p{margin:8px 0 0}
+.bill-search-results mark{background:var(--accent-soft,#e8eef8);color:var(--text,#151515);border-radius:3px;padding-inline:2px;box-decoration-break:clone}
 .bill-search-results small{display:block;margin-top:4px;color:var(--muted,#777)}
 .bill-search-results p,.bill-search-status{font-size:13px;line-height:1.45;color:var(--muted,#777)}
 .bill-search-status:not(:empty),.bill-search-reader{margin:12px 20px 16px}
-.bill-search-reader>button{margin-bottom:16px}
+.bill-search-action{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:36px;box-sizing:border-box;padding:6px 12px;border:1px solid var(--line,#ded9d1);border-radius:8px;background:var(--panel,#fff);color:var(--accent,#0736c7);font:inherit;font-size:13px;font-weight:650;text-decoration:none;cursor:pointer}
+.bill-search-action svg{flex-shrink:0}
+.bill-search-action:hover{background:var(--accent-soft,#e8eef8);border-color:currentColor}
+.catalogue-dialog .bill-search-action:focus-visible{outline:2px solid var(--accent,#0736c7);outline-offset:2px}
+.bill-search-results .bill-search-action{margin-top:12px}
+.bill-search-reader>.bill-search-action{margin-bottom:16px}
+@media(max-width:768px),(pointer:coarse){.bill-search-action{min-height:44px}}
+.bill-search-collection{margin-top:16px;border-top:1px solid var(--line,#ded9d1)}
+.bill-search-collection-title{font-size:15px;margin:16px 20px 0}
 .bill-search-group{font-size:13px;margin:12px 20px 0;color:var(--muted,#777)}
 .document-collection-field{display:flex;align-items:center;gap:10px;padding:10px 20px 0;color:var(--muted,#777);font-size:13px}
 .document-collection-field select{min-width:0;max-width:100%;padding:6px 8px;border:1px solid var(--line,#ded9d1);border-radius:6px;background:var(--panel,#fff);color:var(--text,#151515);font:inherit}
