@@ -12,6 +12,7 @@ import { LIVE_WAIT_TEXT, MODULE_UNAVAILABLE_TEXT, liveHoldState } from '../desks
 import { BarList, Heatmap, Sparkline, VizCard } from './AnalyticsViz.jsx';
 import RecordDetail from './RecordDetail.jsx';
 import { openAiResearch } from '../lib/aiDrop.js';
+import { QUESTION_FEATURE } from '../ai/questionCardResearch.js';
 import { isAlliancesFeature } from '../lib/alliances.js';
 import { isSanctionsFeature } from '../lib/sanctions.js';
 import { isGlobalAidFeature } from '../lib/globalAid.js';
@@ -77,7 +78,9 @@ function RecordPanelWithBrief({ adapter, selected, feed, loading, onSelect }) {
       model={adapter(selected, { rows, feed, packs, today, coverage })}
       brief={brief}
       onClose={() => onSelect?.(null)}
-      onAsk={() => openAiResearch({ row: selected, attachFeed: true })}
+      onAsk={() => openAiResearch(feed?.feature === QUESTION_FEATURE
+        ? { questionCard: { row: selected } }
+        : { row: selected, attachFeed: true })}
       onQuick={(prompt) => openAiResearch({ row: selected, attachFeed: true, prompt })}
       onSelect={onSelect}
     />

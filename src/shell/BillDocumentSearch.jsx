@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BookOpen, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Search, Sparkles } from 'lucide-react';
 import SourceReader, { safeSourceUrl } from '../ai/SourceReader.jsx';
+import { isIndexedQuestionCard } from '../ai/questionCardResearch.js';
 import { lowerAsDatabase, snippetParts } from '../ai/page-viewer/searchModel.js';
 import { supabase } from '../lib/supabaseClient.js';
 import { normalise } from '../lib/textNormalise.js';
@@ -64,7 +65,7 @@ export async function searchRelatedCollections(query, signal, collections, clien
 
 const MATCH_LABELS = { title: 'Title match', alias: 'Title alias', passage: 'Passage match', reference: 'Reference match', semantic: 'Related passage' };
 
-export function BillDocumentResults({ rows, onPassage, openUnlinkedDocuments = false, query = '' }) {
+export function BillDocumentResults({ rows, onPassage, onAskQuestion, openUnlinkedDocuments = false, query = '' }) {
   const needle = lowerAsDatabase(normalise(query));
   return <ul className="bill-search-results">
     {rows.map(row => {
@@ -85,29 +86,34 @@ export function BillDocumentResults({ rows, onPassage, openUnlinkedDocuments = f
           : url && <a className="bill-search-action" href={url} target="_blank" rel="noreferrer">
               Open source file<ArrowUpRight size={15} aria-hidden="true" />
             </a>}
+        {onAskQuestion && isIndexedQuestionCard(row) && <button type="button" className="bill-search-action"
+          aria-label={'Ask AI about ' + row.title} onClick={() => onAskQuestion(row)}>
+          <Sparkles size={15} aria-hidden="true" />Ask AI
+        </button>}
       </li>;
     })}
   </ul>;
 }
 
-export function BillSearchResults({ lexical, semantic, onPassage, collection = DOCUMENT_COLLECTIONS[0], grouped = false, query = '' }) {
+export function BillSearchResults({ lexical, semantic, onPassage, onAskQuestion, collection = DOCUMENT_COLLECTIONS[0], grouped = false, query = '' }) {
   const Heading = grouped ? 'h4' : 'h3';
   const exactIds = new Set(lexical.rows.map(row => row.document_id));
   const related = lexical.phase === 'loading' ? [] : semantic.rows.filter(row => !exactIds.has(row.document_id));
   const empty = lexical.phase === 'ready' && semantic.phase === 'ready' && !lexical.rows.length && !related.length;
+  const ask = collection.id === 'questions' ? onAskQuestion : undefined;
   return <>
     {lexical.phase === 'idle' && <p className="bill-search-status">{collection.label} · Titles, {collection.referenceLabel && `${collection.referenceLabel}, `}phrases and related passages</p>}
     {lexical.phase === 'loading' && <p className="bill-search-status" role="status">Searching {collection.label}…</p>}
     {lexical.phase === 'error' && <p className="bill-search-status" role="status">Title and phrase search is unavailable. Try again.</p>}
     {lexical.rows.length > 0 && <>
       <Heading className="bill-search-group">Title and phrase matches</Heading>
-      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} query={query} openUnlinkedDocuments={collection.openUnlinkedDocuments} />
+      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} onAskQuestion={ask} query={query} openUnlinkedDocuments={collection.openUnlinkedDocuments} />
     </>}
     {semantic.phase === 'loading' && <p className="bill-search-status" role="status">Looking for related passages…</p>}
     {semantic.phase === 'error' && <p className="bill-search-status" role="status">Related passages are temporarily unavailable.</p>}
     {related.length > 0 && <>
       <Heading className="bill-search-group">Related passages</Heading>
-      <BillDocumentResults rows={related} onPassage={onPassage} query={query} />
+      <BillDocumentResults rows={related} onPassage={onPassage} onAskQuestion={ask} query={query} />
     </>}
     {empty && <p className="bill-search-status" role="status">No matches in {collection.label}.</p>}
   </>;
@@ -122,16 +128,16 @@ function settledRows(rows) {
   return rows === null ? UNAVAILABLE : { phase: 'ready', rows };
 }
 
-export function GroupedDocumentResults({ collections, lexical, semantic, onPassage, query }) {
+export function GroupedDocumentResults({ collections, lexical, semantic, onPassage, onAskQuestion, query }) {
   return collections.filter(item => lexical[item.id]).map(item => (
     <section key={item.id} className="bill-search-collection" aria-label={item.label}>
       <h3 className="bill-search-collection-title">{item.label}</h3>
-      <BillSearchResults lexical={lexical[item.id]} semantic={semantic[item.id]} collection={item} onPassage={onPassage} query={query} grouped />
+      <BillSearchResults lexical={lexical[item.id]} semantic={semantic[item.id]} collection={item} onPassage={onPassage} onAskQuestion={onAskQuestion} query={query} grouped />
     </section>
   ));
 }
 
-export default function DocumentCollectionSearch({ query, onQuery, collections = DOCUMENT_COLLECTIONS }) {
+export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion, collections = DOCUMENT_COLLECTIONS }) {
   const request = useRef(null);
   const [lexical, setLexical] = useState({});
   const [semantic, setSemantic] = useState({});
@@ -222,8 +228,8 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
       <button type="submit" disabled={term.length < 2 || term.length > MAX_QUERY || loading}>Search</button>
     </form>
     {grouped
-      ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} query={term} />
+      ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />
       : <BillSearchResults lexical={lexical[collection.id] ?? EMPTY} semantic={semantic[collection.id] ?? EMPTY}
-          collection={collection} onPassage={showPassage} query={term} />}
+          collection={collection} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />}
   </>;
 }
