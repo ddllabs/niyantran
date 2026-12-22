@@ -1,6 +1,6 @@
 # F569 — Documents browsing implementation
 
-> **Status: Living.**
+> **Status: Historical (2026-12-22).**
 
 [Specification](../specs/2026-12-22-documents-collection-browse.md)
 
