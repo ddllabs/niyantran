@@ -1,6 +1,6 @@
 # F568 — Parliamentary Question cards implementation
 
-> **Status: Living.**
+> **Status: Historical (2026-12-22).**
 
 [Specification](../specs/2026-12-22-parliamentary-question-cards-to-ai.md)
 
