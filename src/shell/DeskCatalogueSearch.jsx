@@ -202,7 +202,12 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
         <div onKeyDown={keydown}><CatalogueResults results={results} selected={active} lockedIds={lockedIds} listId={listId} onSelect={choose} onHighlight={setSelected} /></div>
         <div className="catalogue-footer">Every module, one search.<span>↵ Select a result to explore</span></div>
       </> : mode === 'documents' && visibleCollections.length > 0 ? <DocumentCollectionSearch
-        key={visibleCollections.map(c => c.id).join(',')} collections={visibleCollections} query={query} onQuery={setQuery} />
+        key={visibleCollections.map(c => c.id).join(',')} collections={visibleCollections} query={query} onQuery={setQuery}
+        onAskQuestion={({ document_id, title }) => {
+          dialog.current?.close();
+          setOpen(false);
+          openAiResearch({ questionCard: { document_id, title } });
+        }} />
         : <div className="catalogue-records"><p>Search indexed record snapshots across your available desks. Some modules, including Sports and Entertainment, have no indexed records. Use Modules to find every destination.</p><CommandSearch query={query} onQuery={setQuery} scope="records" tabs={recordTabs} identity={identity} lang={lang} searchRecords={searchRecords} onOpen={hit => { setOpen(false); onOpen(hit); }} /></div>}
     </dialog>}
     {coverageView && (coverageTarget ? createPortal(coverageView, coverageTarget) : coverageView)}

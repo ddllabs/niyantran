@@ -68,7 +68,9 @@ export function useSidePanel({ hasRail, selected, featureName, tab, landing = fa
       const row = ctxRef.current.selected;
       const intentional = detail.row || detail.drop || detail.prompt || detail.attachFeed || detail.droppedFiles?.length;
       dispatch({ type: 'ai-open', ctx: ctxRef.current });
-      if (Object.keys(detail).length) {
+      if (detail.questionCard) {
+        setSeed(detail);
+      } else if (Object.keys(detail).length) {
         setSeed({ ...detail, row: detail.row || row || undefined, attachFeed: detail.attachFeed || Boolean(detail.row || row) });
       } else if (intentional && row) {
         setSeed({ row, attachFeed: true });
@@ -143,7 +145,7 @@ export function useSidePanel({ hasRail, selected, featureName, tab, landing = fa
   }, []);
 
   const act = useCallback((action) => dispatch({ ...action, ctx: ctxRef.current }), []);
-  const consumeSeed = useCallback(() => setSeed(null), []);
+  const consumeSeed = useCallback(expected => setSeed(current => !expected || current === expected ? null : current), []);
   return {
     state, act, seed, consumeSeed, aiOpen: aiActive, collapsed: hasRail && state.collapsed, width, setWidth,
     expanded, userExpanded, setUserExpanded, citation, setCitation, citationExpanded,

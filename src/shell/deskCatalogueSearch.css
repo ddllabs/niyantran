@@ -110,6 +110,7 @@
 .bill-search-action:hover{background:var(--accent-soft,#e8eef8);border-color:currentColor}
 .catalogue-dialog .bill-search-action:focus-visible{outline:2px solid var(--accent,#0736c7);outline-offset:2px}
 .bill-search-results .bill-search-action{margin-top:12px}
+.bill-search-results .bill-search-action+.bill-search-action{margin-inline-start:8px}
 .bill-search-reader>.bill-search-action{margin-bottom:16px}
 @media(max-width:768px),(pointer:coarse){.bill-search-action{min-height:44px}}
 .bill-search-collection{margin-top:16px;border-top:1px solid var(--line,#ded9d1)}

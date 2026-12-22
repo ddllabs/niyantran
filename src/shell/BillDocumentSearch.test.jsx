@@ -71,6 +71,20 @@ describe('combined National bill results', () => {
 });
 
 describe('Parliamentary Questions document search', () => {
+  it('offers the source handoff for indexed question cards only', () => {
+    const row = { document_id: '58feec61-3eac-4705-b060-25d477aec089', title: 'Rural water supply', match_kind: 'reference' };
+    const props = {
+      lexical: { phase: 'ready', rows: [row, { ...row, document_id: '', title: 'Missing document' }] },
+      semantic: { phase: 'ready', rows: [] },
+      onAskQuestion: () => {},
+      onPassage: () => {},
+    };
+    const questions = renderToStaticMarkup(<BillSearchResults {...props} collection={DOCUMENT_COLLECTIONS.find(c => c.id === 'questions')} />);
+    expect(questions.match(/aria-label="Ask AI about /g)).toHaveLength(1);
+    expect(questions).toContain('Ask AI about Rural water supply');
+    expect(renderToStaticMarkup(<BillSearchResults {...props} />)).not.toContain('Ask AI about');
+  });
+
   it('requests the selected collection from both retrieval paths', async () => {
     const signal = new AbortController().signal;
     const rpc = vi.fn(() => ({ abortSignal: vi.fn().mockResolvedValue({ data: [], error: null }) }));

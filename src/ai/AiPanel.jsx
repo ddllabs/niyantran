@@ -6,7 +6,7 @@ import { Ellipsis, HardDrive, History, Info, SquarePen, Upload, X } from 'lucide
 import FileManagerPickerModal from './FileManagerPickerModal.jsx';
 import { fetchFileReadiness, indexForAi, normalizeFileManagerError } from '../fileManager/fileManagerService.js';
 import { setChatAttachments } from '../lib/aiThreads.js';
-import { filesFromDrop, handOffAiDrop, materializeAiDrop, readAiDrag } from '../lib/aiDrop.js';
+import { attachmentIdentity, filesFromDrop, handOffAiDrop, materializeAiDrop, readAiDrag } from '../lib/aiDrop.js';
 import { rowPinKey } from '../lib/sourceUrls.js';
 import { documentKey, deskRowKey, recordDocumentKey, recordAttachmentIdentity, attachmentCoverageKey } from '../lib/deskRows.js';
 import { COVERAGE_TTL_MS, observeCoverage, publicCorpusCapability, readyDocumentIds, recheckCoverage, refreshCoverage } from '../lib/corpusCoverage.js';
@@ -36,6 +36,7 @@ import { PORTAL_ATTR } from './outsidePress.js';
 import { isReadableCitation } from './CitationBubble.jsx';
 import { createStickToBottom } from './stickToBottom.js';
 import usePanelPopovers from './usePanelPopovers.js';
+import { questionCardAttachments, selectionForResearch } from './questionCardResearch.js';
 
 /**
  * R6 revision 5, point 1: a click outside the open citation closes the citation and then the chat
@@ -628,7 +629,10 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     return stop ?? undefined;
   }, [attachedKeys, open]);
   // F130: the globe's prediction, from the records the next send will carry (webPredictionRecords).
-  const predictionRecords = useMemo(() => webPredictionRecords(chat?.attachments, selected, tab, featureName), [chat?.attachments, selected, tab, featureName]);
+  const predictionRecords = useMemo(
+    () => webPredictionRecords(chat?.attachments, selectionForResearch(focus, chat?.attachments, selected), tab, featureName),
+    [chat?.attachments, focus, selected, tab, featureName],
+  );
   const deskContext = useMemo(
     () => (featureName || tab ? { tier: tab || '', ...(featureName ? { feature: featureName } : {}) } : null),
     [featureName, tab],
@@ -734,14 +738,21 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   useEffect(() => {
     if (!seed) { seedOwner.current = null; return undefined; }
     if (!research.ready) return undefined;
+    if (seed.questionCard && busy) return undefined;
     if (seedOwner.current?.seed === seed) return undefined;
     seedOwner.current = { seed, version: research.identityVersion };
     const version = research.identityVersion;
+    let questionIdentity = '';
     // F431: "New chat with selected files" starts a fresh chat before attaching them.
     if (seed.newChat) research.actions.newChat();
     if (seed.prompt) research.actions.setDraft(seed.prompt);
     if (seed.promptSeed) research.actions.setDraft(seed.promptSeed);
     void research.actions.attach(async () => {
+      if (seed.questionCard) {
+        const pins = await questionCardAttachments(seed.questionCard);
+        questionIdentity = attachmentIdentity(pins[0]);
+        return pins;
+      }
       const bits = [...(seed.droppedFiles || []), ...seedPrivateFiles(seed)];
       // F431: several files from the file manager; the chat is scoped to them alone, so no desk row joins them.
       if (Array.isArray(seed.files) && seed.files.length) return bits;
@@ -751,15 +762,22 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
       if (payload) bits.push(...await materializeAiDrop(payload, { feed, feature: featureName, tier: tab, selected: seed.row || selected }));
       return bits;
     }).then(applied => {
-      if (!applied || research.actions.getSnapshot().identityVersion !== version) return;
-      if (seed.file || seed.files?.length || seed.row || seed.drop?.kind === 'row' || (!seed.attachFeed && selected)) {
+      const current = research.actions.getSnapshot();
+      if (!applied || current.identityVersion !== version || seedOwner.current?.seed !== seed) return;
+      const questionAttached = questionIdentity && current.chat?.attachments?.some(pin => attachmentIdentity(pin) === questionIdentity);
+      if (questionAttached || (!seed.questionCard && (seed.file || seed.files?.length || seed.row || seed.drop?.kind === 'row' || (!seed.attachFeed && selected)))) {
         setFocus('attached');
         setScopeNotice('');
       }
-      onSeedConsumed?.();
+      if (questionAttached && !current.draft.trim()) {
+        research.actions.setDraft(hi
+          ? 'क्या पूछा गया था और मंत्रालय ने क्या उत्तर दिया? संलग्न स्रोतों का हवाला दें और बताएं कि उत्तर का कोई हिस्सा उपलब्ध नहीं है।'
+          : 'What was asked, and what did the ministry answer? Cite the attached sources and flag any missing answer text.');
+      }
+      onSeedConsumed?.(seed);
     });
     return undefined;
-  }, [seed, feed, featureName, tab, selected, onSeedConsumed, research.ready, research.identityVersion, research.actions]);
+  }, [seed, feed, featureName, tab, selected, onSeedConsumed, research.ready, research.identityVersion, research.actions, busy, hi]);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -831,9 +849,10 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   async function sendResearch(text) {
     const current = chat;
     let pins = [...(current?.attachments || [])];
+    const pageSelection = selectionForResearch(focus, pins, selected);
 
     let selection;
-    try { selection = selected && selected.status !== 'source_status' ? researchSelection(selected) : null; }
+    try { selection = pageSelection && pageSelection.status !== 'source_status' ? researchSelection(pageSelection) : null; }
     catch (error) { research.actions.reportError(error.message); return; }
     // A selection belongs to this turn only: a reload or a click elsewhere
     // drops it. Pinned as a chip, the row stays with the conversation, and its
