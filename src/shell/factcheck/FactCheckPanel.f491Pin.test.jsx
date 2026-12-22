@@ -2,6 +2,7 @@
 // fixtures/f491-panel-before.json was rendered once from the panel at the commit before F491 (d9380dcc), for every
 // view in f491Views.js and every variant (modal, modal muted, side panel). Re-pinned on 2026-12-03 for F549's deliberate
 // change of the claim card's foot and the ended bar (only those parts differed), as F536 re-pinned it before.
+// F560 removes just the one-minute button from the pinned chooser views.
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';

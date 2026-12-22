@@ -80,11 +80,10 @@ describe('entry point', () => {
 });
 
 describe('choosing a block', () => {
-  it('lists 1, 2, 5, 10, 15, 20 and 30 minutes with prices and the balance', () => {
+  it('lists 2, 5, 10, 15, 20 and 30 minutes with prices and the balance', () => {
     const html = render(view({ status: 'choosing' }, { balance: 20000 }));
     const t = text(html);
-    expect(t).toMatch(/1 minute\s*500 credits/);
-    expect(t).not.toContain('1 minutes');
+    expect(html).not.toContain('data-minutes="1"');
     expect(t).toMatch(/2 minutes\s*1,000 credits/);
     expect(t).toMatch(/5 minutes\s*2,500 credits/);
     expect(t).toMatch(/10 minutes\s*5,000 credits/);
@@ -97,25 +96,23 @@ describe('choosing a block', () => {
   it('disables options the balance cannot cover, with the reason', () => {
     const html = render(view({ status: 'choosing' }, { balance: 5000 }));
     const buttons = html.match(/<button[^>]*data-minutes="\d+"[^>]*>/g);
-    expect(buttons).toHaveLength(7);
-    for (const b of buttons.slice(0, 4)) expect(b).not.toMatch(/disabled/);
-    for (const b of buttons.slice(4)) expect(b).toMatch(/disabled/);
+    expect(buttons).toHaveLength(6);
+    for (const b of buttons.slice(0, 3)) expect(b).not.toMatch(/disabled/);
+    for (const b of buttons.slice(3)) expect(b).toMatch(/disabled/);
     expect(text(html)).toMatch(/Needs 7,500 credits; you have 5,000/);
-    expect(buttons[4]).not.toMatch(/style=/);
+    expect(buttons[3]).not.toMatch(/style=/);
     expect(text(html)).toMatch(/Needs 15,000 credits; you have 5,000/);
   });
   it('has Start and Cancel; Start names the selected block, and is disabled when nothing is affordable', () => {
     const html = render(view({ status: 'choosing' }, { balance: 10000 }));
     expect(text(html)).toContain('Start 5 minutes · 2,500 credits');
     expect(html).toMatch(/<button[^>]*data-fc="cancel"/);
-    const poor = render(view({ status: 'choosing' }, { balance: 100 }));
+    const poor = render(view({ status: 'choosing' }, { balance: 600 }));
     expect(poor).toMatch(/<button[^>]*data-fc="confirm"[^>]*disabled/);
   });
   it('starts on 5 minutes by default, or the longest shorter length the balance covers', () => {
     expect(text(render(view({ status: 'choosing' }, { balance: null })))).toContain('Start 5 minutes · 2,500 credits');
     expect(text(render(view({ status: 'choosing' }, { balance: 1200 })))).toContain('Start 2 minutes · 1,000 credits');
-    expect(text(render(view({ status: 'choosing' }, { balance: 600 })))).toContain('Start 1 minute · 500 credits');
-    expect(text(render(view({ status: 'choosing' }, { balance: 600 })))).not.toContain('Start 1 minutes');
   });
   it('says plainly what is held, charged and released, and that closing ends the session', () => {
     const t = text(render(view({ status: 'choosing' })));
@@ -657,7 +654,7 @@ describe('open-ended session (F480)', () => {
     const html = render(view({ status: 'choosing' }, { balance: 20000 }));
     const t = text(html);
     expect(t).toMatch(/30 minutes\s*15,000 credits.*Until I stop/);
-    expect(html.match(/<button[^>]*data-minutes="\d+"[^>]*>/g)).toHaveLength(7);
+    expect(html.match(/<button[^>]*data-minutes="\d+"[^>]*>/g)).toHaveLength(6);
     const btn = html.match(/<button[^>]*data-open-ended="true"[^>]*>/)[0];
     expect(btn).not.toMatch(/disabled/);
     expect(btn).toMatch(/aria-pressed="false"/);

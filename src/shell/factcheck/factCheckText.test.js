@@ -14,14 +14,14 @@ describe('formatClock', () => {
 });
 
 describe('blockOptions', () => {
-  it('prices 1, 2, 5, 10, 15, 20 and 30 minutes and marks what the balance cannot cover', () => {
+  it('prices 2, 5, 10, 15, 20 and 30 minutes and marks what the balance cannot cover', () => {
     const o = blockOptions(500, 5000);
-    expect(o.map((x) => [x.minutes, x.price, x.affordable])).toEqual([[1, 500, true], [2, 1000, true], [5, 2500, true], [10, 5000, true], [15, 7500, false], [20, 10000, false], [30, 15000, false]]);
+    expect(o.map((x) => [x.minutes, x.price, x.affordable])).toEqual([[2, 1000, true], [5, 2500, true], [10, 5000, true], [15, 7500, false], [20, 10000, false], [30, 15000, false]]);
     expect(blockOptions(500, null).every((x) => x.affordable)).toBe(true);
     expect(blockOptions(0.5, 0).every((x) => !x.affordable)).toBe(true);
   });
   it('keeps fractional prices exact enough to display', () => {
-    expect(blockOptions(0.5, 100).map((x) => x.price)).toEqual([0.5, 1, 2.5, 5, 7.5, 10, 15]);
+    expect(blockOptions(0.5, 100).map((x) => x.price)).toEqual([1, 2.5, 5, 7.5, 10, 15]);
   });
 });
 
@@ -44,11 +44,9 @@ describe('defaultBlock', () => {
   it('is the longest affordable length below 5 otherwise', () => {
     expect(pick(2499)).toBe(2);
     expect(pick(1000)).toBe(2);
-    expect(pick(999)).toBe(1);
-    expect(pick(500)).toBe(1);
   });
   it('is nothing when nothing is affordable', () => {
-    expect(pick(499)).toBe(null);
+    expect(pick(999)).toBe(null);
     expect(pick(0)).toBe(null);
   });
 });
@@ -215,7 +213,7 @@ describe('F349: capture error texts', () => {
 
 // F363: the length a re-analysis starts with, and its fixed sentences.
 describe('reanalyzeLength', () => {
-  it.each([[0.5, 1], [1, 1], [1.2, 2], [2, 2], [3, 5], [5, 5], [6, 10], [10, 10], [11, 15], [15, 15], [16, 20], [20, 20], [21, 30], [30, 30]])(
+  it.each([[0.5, 2], [1, 2], [1.2, 2], [2, 2], [3, 5], [5, 5], [6, 10], [10, 10], [11, 15], [15, 15], [16, 20], [20, 20], [21, 30], [30, 30]])(
     'a stretch of %s minutes starts at %s',
     (minutes, out) => { expect(reanalyzeLength(minutes)).toBe(out); },
   );
@@ -294,10 +292,10 @@ describe('openEndedOption', () => {
     }
   });
   it('leaves the fixed options alone and is never the default', () => {
-    expect(blockOptions(500, 5000)).toHaveLength(7);
+    expect(blockOptions(500, 5000)).toHaveLength(6);
     expect(defaultBlock([openEndedOption(500, 99999)])).toBeNull();
     expect(defaultBlock([...blockOptions(500, 99999), openEndedOption(500, 99999)]).minutes).toBe(5);
-    expect(defaultBlock([...blockOptions(500, 600), openEndedOption(500, 600)]).minutes).toBe(1);
+    expect(defaultBlock([...blockOptions(500, 600), openEndedOption(500, 600)])).toBeNull();
   });
   it('has its own words', () => {
     expect(OPEN_ENDED_LABEL).toBe('Until I stop');
