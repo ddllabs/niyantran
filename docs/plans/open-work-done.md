@@ -208,6 +208,8 @@
 
 ## Frontend follow-up (closed items)
 
+- [x] **F565 — All indexed collections search implementation.** Grouped document search, shared query embedding and marked excerpts landed in `ecf6b420`. [Plan and verification](2026-12-22-all-indexed-collections.md).
+
 - [x] **F564 — Regulatory Body Watch search implementation.** Added title, source record ID, body phrase and related passage search for indexed Regulatory documents in `2fde35d1`. [Plan and local verification](2026-12-22-regulatory-document-search.md).
 
 - [x] **F563 — Central search for Parliamentary Questions and Law documents implementation.** Added scoped title, reference, phrase and related results for indexed questions and NCLT/NCLAT orders in `fcd43c86`. [Plan and local evidence](2026-12-22-question-and-law-search.md). Hosted rollout remains tracked separately.

@@ -11,7 +11,12 @@ const COLLECTIONS = {
   law: { tier: 'law', feature: HYBRID_FEATURE },
   regulatory: { tier: 'national', feature: 'Regulatory Body Watch (RBI SEBI TRAI CCI)' },
 };
-type SearchScope = typeof COLLECTIONS[keyof typeof COLLECTIONS];
+type Collection = keyof typeof COLLECTIONS;
+type SearchScope = typeof COLLECTIONS[Collection];
+
+function isCollection(value: unknown): value is Collection {
+  return typeof value === 'string' && Object.hasOwn(COLLECTIONS, value);
+}
 const MAX_QUERY = 160;
 const MAX_DOCUMENTS = 8;
 
@@ -73,32 +78,54 @@ export async function handleBillSearch(req: Request, deps: BillSearchDeps): Prom
   }
 
   const collection = body?.collection === undefined ? 'bills' : body.collection;
-  if (typeof collection !== 'string' || !Object.hasOwn(COLLECTIONS, collection)) {
+  const selected: unknown = collection === 'all' ? body?.collections : [collection];
+  if (
+    !Array.isArray(selected) || selected.length === 0 || selected.length > Object.keys(COLLECTIONS).length ||
+    !selected.every(isCollection) || new Set(selected).size !== selected.length
+  ) {
     return json({ error: 'Unknown document collection.' }, 400, headers);
   }
-  const scope = COLLECTIONS[collection as keyof typeof COLLECTIONS];
 
+  const { userId, token } = caller;
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(6000)]);
   try {
     signal.throwIfAborted();
-    if (!await deps.admit(caller.userId, signal)) {
+    if (!await deps.admit(userId, signal)) {
       return json({ error: 'Too many related searches. Try again shortly.' }, 429, headers);
     }
     signal.throwIfAborted();
-    const lawHybrid = deps.lawHybrid;
-    const chunks = await search({
-      signal,
-      embed: (text) => deps.embed(text, signal),
-      hybrid: collection === 'law' && lawHybrid ? { config: () => lawHybrid(caller.token) } : undefined,
-      rpc: (fn, args, budgetMs) => {
-        signal.throwIfAborted();
-        if (fn === 'match_user_files') throw new Error('unexpected retrieval path');
-        const timeout = budgetMs === undefined ? signal : AbortSignal.any([signal, AbortSignal.timeout(budgetMs)]);
-        return deps.match(caller.token, args, timeout, fn);
-      },
-    }, { query, deskTier: scope.tier, deskFeature: scope.feature, topK: 24, scope: 'shared' });
+    const embedding = await deps.embed(query, signal);
     signal.throwIfAborted();
-    const rows = relatedRows(chunks, scope);
+    const lawHybrid = deps.lawHybrid;
+    const searchCollection = async (id: Collection) => {
+      const scope = COLLECTIONS[id];
+      const chunks = await search({
+        signal,
+        embed: () => Promise.resolve(embedding),
+        hybrid: id === 'law' && lawHybrid ? { config: () => lawHybrid(token) } : undefined,
+        rpc: (fn, args, budgetMs) => {
+          signal.throwIfAborted();
+          if (fn === 'match_user_files') throw new Error('unexpected retrieval path');
+          const timeout = budgetMs === undefined ? signal : AbortSignal.any([signal, AbortSignal.timeout(budgetMs)]);
+          return deps.match(token, args, timeout, fn);
+        },
+      }, { query, deskTier: scope.tier, deskFeature: scope.feature, topK: 24, scope: 'shared' });
+      signal.throwIfAborted();
+      return relatedRows(chunks, scope);
+    };
+
+    if (collection === 'all') {
+      const results = await Promise.allSettled(selected.map(searchCollection));
+      if (results.every(result => result.status === 'rejected')) {
+        return json({ error: 'Related passages are temporarily unavailable.' }, 503, headers);
+      }
+      const groups = Object.fromEntries(results.map((result, i) => [
+        selected[i], result.status === 'fulfilled' ? result.value : null,
+      ]));
+      return json({ collection, groups }, 200, headers);
+    }
+
+    const rows = await searchCollection(selected[0]);
     return json(collection === 'bills' ? rows : { collection, rows }, 200, headers);
   } catch {
     return json({ error: 'Related passages are temporarily unavailable.' }, 503, headers);

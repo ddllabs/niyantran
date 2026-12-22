@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as documentSearch from './BillDocumentSearch.jsx';
 import BillDocumentSearch, { BillDocumentResults, BillSearchResults, DOCUMENT_COLLECTIONS, searchBillDocuments, searchIndexedDocuments, searchRelatedBillDocuments } from './BillDocumentSearch.jsx';
 
 describe('National bill document search', () => {
@@ -115,4 +116,77 @@ it('offers Regulatory under National and opens stored text when a title match ha
   expect(html).toContain('Payment Directions');
   expect(html).toContain('Open document');
   expect(html).not.toContain('Open passage');
+});
+
+describe('All indexed collections', () => {
+  it('offers the grouped search alongside individual collections', () => {
+    const full = renderToStaticMarkup(<BillDocumentSearch query="payments" onQuery={() => {}} />);
+    const single = renderToStaticMarkup(<BillDocumentSearch query="payments" onQuery={() => {}} collections={[DOCUMENT_COLLECTIONS[2]]} />);
+    expect(full).toContain('value="all">All indexed collections');
+    expect(full).toContain('value="bills" selected=""');
+    expect(single).not.toContain('All indexed collections');
+  });
+
+  it('uses one grouped invocation and rejects a response with missing or unexpected collections', async () => {
+    const signal = new AbortController().signal;
+    const ids = ['bills', 'law'];
+    const groups = { bills: [{ document_id: 'bill' }], law: null };
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: { collection: 'all', groups }, error: null })
+      .mockResolvedValueOnce({ data: { collection: 'all', groups: { bills: [], questions: [] } }, error: null })
+      .mockResolvedValueOnce({ data: { collection: 'law', rows: [] }, error: null });
+    const client = { functions: { invoke } };
+    await expect(documentSearch.searchRelatedCollections(' relief ', signal, ids, client)).resolves.toEqual(groups);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('bill-search', { body: { query: 'relief', collection: 'all', collections: ids }, signal });
+    await expect(documentSearch.searchRelatedCollections('relief', signal, ids, client)).rejects.toThrow();
+    await expect(documentSearch.searchRelatedCollections('relief', signal, ids, client)).rejects.toThrow();
+  });
+
+  it('groups results in collection order and keeps exact matches when some related searches fail', () => {
+    const bill = { document_id: 'bill', title: 'Digital Payments Bill', match_kind: 'alias' };
+    const answer = { document_id: 'question', title: 'Lok Sabha Payments Question', match_kind: 'reference' };
+    const order = { document_id: 'order', title: 'Resolution Plan Order', match_kind: 'semantic', chunk_id: 'order-passage' };
+    const notice = { document_id: 'notice', title: 'Regulatory Payment Circular', match_kind: 'title' };
+    const lexical = {
+      bills: { phase: 'ready', rows: [bill] },
+      questions: { phase: 'ready', rows: [answer] },
+      law: { phase: 'ready', rows: [] },
+      regulatory: { phase: 'ready', rows: [notice] },
+    };
+    const semantic = {
+      bills: { phase: 'ready', rows: [{ ...bill, match_kind: 'semantic' }] },
+      questions: { phase: 'ready', rows: [] },
+      law: { phase: 'ready', rows: [order] },
+      regulatory: { phase: 'error', rows: [] },
+    };
+    const html = renderToStaticMarkup(<documentSearch.GroupedDocumentResults
+      collections={DOCUMENT_COLLECTIONS} lexical={lexical} semantic={semantic} onPassage={() => {}}
+    />);
+    expect([...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(match => match[1]))
+      .toEqual(DOCUMENT_COLLECTIONS.map(collection => collection.label));
+    const sections = html.split('</section>');
+    expect(sections[0].split(bill.title)).toHaveLength(2);
+    expect(sections[1]).toContain(answer.title);
+    expect(sections[2]).toContain(order.title);
+    expect(sections[2]).toContain('Open passage');
+    expect(sections[3]).toContain(notice.title);
+    expect(sections[3]).toContain('Open document');
+    expect(sections[3]).toContain('Related passages are temporarily unavailable');
+  });
+});
+
+it('marks literal phrase matches inside excerpts and keeps excerpt content as text', () => {
+  const html = renderToStaticMarkup(<BillSearchResults
+    lexical={{ phase: 'ready', rows: [{ document_id: 'notice', title: 'Broadband tariff', match_kind: 'passage',
+      excerpt: 'The Retail Fiber\n to the Home plan <em>applies</em>.', chunk_id: 'notice-chunk' }] }}
+    semantic={{ phase: 'ready', rows: [{ document_id: 'other', title: 'Another tariff', match_kind: 'semantic',
+      excerpt: 'The tariff applies to an equivalent household connection.' }] }}
+    query=" retail fiber to the home " onPassage={() => {}}
+  />);
+  expect(html).toContain('<mark>Retail Fiber to the Home</mark>');
+  expect(html).toContain('&lt;em&gt;applies&lt;/em&gt;');
+  expect(html.match(/<mark>/g)).toHaveLength(1);
+  expect(html).toContain('class="bill-search-action"');
+  expect(html).toContain('Open passage');
 });

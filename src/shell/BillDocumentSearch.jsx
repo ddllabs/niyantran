@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Search } from 'lucide-react';
 import SourceReader, { safeSourceUrl } from '../ai/SourceReader.jsx';
+import { lowerAsDatabase, snippetParts } from '../ai/page-viewer/searchModel.js';
 import { supabase } from '../lib/supabaseClient.js';
+import { normalise } from '../lib/textNormalise.js';
 import { documentRoleLabel } from '../types/citation.js';
 
 const MAX_QUERY = 160;
@@ -42,28 +44,49 @@ export async function searchRelatedBillDocuments(query, signal, client = supabas
   return rows;
 }
 
+export async function searchRelatedCollections(query, signal, collections, client = supabase) {
+  const { data, error } = await client.functions.invoke('bill-search', {
+    body: { query: query.trim(), collection: 'all', collections }, signal,
+  });
+  if (error) throw error;
+  const groups = data?.groups;
+  if (data?.collection !== 'all' || !groups || Object.keys(groups).length !== collections.length ||
+    !collections.every(id => Object.hasOwn(groups, id) && (groups[id] === null || Array.isArray(groups[id])))) {
+    throw new Error('Related search returned different collections');
+  }
+  return groups;
+}
+
 const MATCH_LABELS = { title: 'Title match', alias: 'Title alias', passage: 'Passage match', reference: 'Reference match', semantic: 'Related passage' };
 
-export function BillDocumentResults({ rows, onPassage, openUnlinkedDocuments = false }) {
+export function BillDocumentResults({ rows, onPassage, openUnlinkedDocuments = false, query = '' }) {
+  const needle = lowerAsDatabase(normalise(query));
   return <ul className="bill-search-results">
     {rows.map(row => {
       const url = safeSourceUrl(row.file_url);
       const label = MATCH_LABELS[row.match_kind];
       const openInReader = row.chunk_id || (openUnlinkedDocuments && !url);
       const version = documentRoleLabel(row.document_role);
+      const action = row.chunk_id ? 'Open passage' : 'Open document';
       return <li key={row.document_id}>
         <strong>{row.title}</strong>
         <small>{[version, row.source_reference, label].filter(Boolean).join(' · ')}</small>
-        {row.excerpt && <p>{row.excerpt}</p>}
+        {row.excerpt && <p>{snippetParts(normalise(row.excerpt), needle, { cutStart: false, cutEnd: false })
+          .map((part, index) => part.match ? <mark key={index}>{part.text}</mark> : part.text)}</p>}
         {openInReader
-          ? <button type="button" onClick={() => onPassage(row)}>{row.chunk_id ? 'Open passage' : 'Open document'}</button>
-          : url && <a href={url} target="_blank" rel="noreferrer">Open source file</a>}
+          ? <button type="button" className="bill-search-action" onClick={() => onPassage(row)}>
+              <BookOpen size={15} aria-hidden="true" />{action}
+            </button>
+          : url && <a className="bill-search-action" href={url} target="_blank" rel="noreferrer">
+              Open source file<ArrowUpRight size={15} aria-hidden="true" />
+            </a>}
       </li>;
     })}
   </ul>;
 }
 
-export function BillSearchResults({ lexical, semantic, onPassage, collection = DOCUMENT_COLLECTIONS[0] }) {
+export function BillSearchResults({ lexical, semantic, onPassage, collection = DOCUMENT_COLLECTIONS[0], grouped = false, query = '' }) {
+  const Heading = grouped ? 'h4' : 'h3';
   const exactIds = new Set(lexical.rows.map(row => row.document_id));
   const related = lexical.phase === 'loading' ? [] : semantic.rows.filter(row => !exactIds.has(row.document_id));
   const empty = lexical.phase === 'ready' && semantic.phase === 'ready' && !lexical.rows.length && !related.length;
@@ -72,14 +95,14 @@ export function BillSearchResults({ lexical, semantic, onPassage, collection = D
     {lexical.phase === 'loading' && <p className="bill-search-status" role="status">Searching {collection.label}…</p>}
     {lexical.phase === 'error' && <p className="bill-search-status" role="status">Title and phrase search is unavailable. Try again.</p>}
     {lexical.rows.length > 0 && <>
-      <h3 className="bill-search-group">Title and phrase matches</h3>
-      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} openUnlinkedDocuments={collection.id === 'regulatory'} />
+      <Heading className="bill-search-group">Title and phrase matches</Heading>
+      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} query={query} openUnlinkedDocuments={collection.id === 'regulatory'} />
     </>}
     {semantic.phase === 'loading' && <p className="bill-search-status" role="status">Looking for related passages…</p>}
     {semantic.phase === 'error' && <p className="bill-search-status" role="status">Related passages are temporarily unavailable.</p>}
     {related.length > 0 && <>
-      <h3 className="bill-search-group">Related passages</h3>
-      <BillDocumentResults rows={related} onPassage={onPassage} />
+      <Heading className="bill-search-group">Related passages</Heading>
+      <BillDocumentResults rows={related} onPassage={onPassage} query={query} />
     </>}
     {empty && <p className="bill-search-status" role="status">No matches in {collection.label}.</p>}
   </>;
@@ -87,16 +110,33 @@ export function BillSearchResults({ lexical, semantic, onPassage, collection = D
 
 const EMPTY = { phase: 'idle', rows: [] };
 const LOADING = { phase: 'loading', rows: [] };
+const UNAVAILABLE = { phase: 'error', rows: [] };
+const ALL_COLLECTIONS = { id: 'all', label: 'All indexed collections', inputLabel: 'Search all available indexed collections' };
+
+function settledRows(rows) {
+  return rows === null ? UNAVAILABLE : { phase: 'ready', rows };
+}
+
+export function GroupedDocumentResults({ collections, lexical, semantic, onPassage, query }) {
+  return collections.filter(item => lexical[item.id]).map(item => (
+    <section key={item.id} className="bill-search-collection" aria-label={item.label}>
+      <h3 className="bill-search-collection-title">{item.label}</h3>
+      <BillSearchResults lexical={lexical[item.id]} semantic={semantic[item.id]} collection={item} onPassage={onPassage} query={query} grouped />
+    </section>
+  ));
+}
 
 export default function DocumentCollectionSearch({ query, onQuery, collections = DOCUMENT_COLLECTIONS }) {
   const request = useRef(null);
-  const [lexical, setLexical] = useState(EMPTY);
-  const [semantic, setSemantic] = useState(EMPTY);
+  const [lexical, setLexical] = useState({});
+  const [semantic, setSemantic] = useState({});
   const [passage, setPassage] = useState(null);
   const [collectionId, setCollectionId] = useState(collections[0].id);
-  const collection = collections.find(item => item.id === collectionId) ?? collections[0];
+  const grouped = collectionId === ALL_COLLECTIONS.id && collections.length > 1;
+  const collection = grouped ? ALL_COLLECTIONS : collections.find(item => item.id === collectionId) ?? collections[0];
+  const targets = grouped ? collections : [collection];
   const term = query.trim();
-  const loading = lexical.phase === 'loading' || semantic.phase === 'loading';
+  const loading = targets.some(({ id }) => lexical[id]?.phase === 'loading' || semantic[id]?.phase === 'loading');
 
   function cancel() {
     request.current?.abort();
@@ -111,25 +151,29 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
     cancel();
     const controller = new AbortController();
     request.current = controller;
-    setLexical(LOADING);
-    setSemantic(LOADING);
+    const ids = targets.map(item => item.id);
+    const scopedState = entry => Object.fromEntries(ids.map(id => [id, entry(id)]));
+    const pending = scopedState(() => LOADING);
+    setLexical(pending);
+    setSemantic(pending);
+    const { signal } = controller;
     const timeout = setTimeout(() => controller.abort(), 8000);
 
-    async function run(pending, update) {
-      let result;
-      try {
-        result = { phase: 'ready', rows: await pending };
-      } catch {
-        result = { phase: 'error', rows: [] };
-      }
-      if (request.current === controller) update(result);
+    async function loadLexical(id) {
+      const rows = await searchIndexedDocuments(term, signal, id).catch(() => null);
+      if (request.current === controller) setLexical(previous => ({ ...previous, [id]: settledRows(rows) }));
+    }
+
+    async function loadSemantic() {
+      const response = grouped
+        ? searchRelatedCollections(term, signal, ids)
+        : searchRelatedBillDocuments(term, signal, supabase, collection.id).then(rows => ({ [collection.id]: rows }));
+      const groups = await response.catch(() => null);
+      if (request.current === controller) setSemantic(scopedState(id => settledRows(groups?.[id] ?? null)));
     }
 
     try {
-      await Promise.all([
-        run(searchIndexedDocuments(term, controller.signal, collection.id), setLexical),
-        run(searchRelatedBillDocuments(term, controller.signal, supabase, collection.id), setSemantic),
-      ]);
+      await Promise.all([...ids.map(loadLexical), loadSemantic()]);
     } finally {
       clearTimeout(timeout);
     }
@@ -137,8 +181,8 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
 
   function resetResults() {
     cancel();
-    setLexical(EMPTY);
-    setSemantic(EMPTY);
+    setLexical({});
+    setSemantic({});
   }
 
   function showPassage(row) {
@@ -146,7 +190,9 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
   }
 
   if (passage) return <div className="bill-search-reader">
-    <button type="button" autoFocus onClick={() => setPassage(null)}>Back to results</button>
+    <button type="button" className="bill-search-action" autoFocus onClick={() => setPassage(null)}>
+      <ArrowLeft size={15} aria-hidden="true" />Back to results
+    </button>
     <SourceReader citation={passage} />
   </div>;
 
@@ -157,6 +203,7 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
         resetResults();
         setCollectionId(event.target.value);
       }}>
+        <option value={ALL_COLLECTIONS.id}>{ALL_COLLECTIONS.label}</option>
         {collections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
     </label>}
@@ -169,6 +216,9 @@ export default function DocumentCollectionSearch({ query, onQuery, collections =
         }} />
       <button type="submit" disabled={term.length < 2 || term.length > MAX_QUERY || loading}>Search</button>
     </form>
-    <BillSearchResults lexical={lexical} semantic={semantic} collection={collection} onPassage={showPassage} />
+    {grouped
+      ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} query={term} />
+      : <BillSearchResults lexical={lexical[collection.id] ?? EMPTY} semantic={semantic[collection.id] ?? EMPTY}
+          collection={collection} onPassage={showPassage} query={term} />}
   </>;
 }

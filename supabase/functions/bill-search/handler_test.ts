@@ -238,3 +238,73 @@ Deno.test('Regulatory semantic search reuses vector retrieval within the indexed
   assertEquals(payload.collection, 'regulatory');
   assertEquals(payload.rows.map((row: { document_id: string }) => row.document_id), ['notice']);
 });
+
+Deno.test('all indexed collections share one admission and embedding and use caller-scoped retrieval', async () => {
+  const scopes = [
+    ['bills', 'national', BILL_FEATURE],
+    ['questions', 'national', 'Parliamentary Question Database'],
+    ['law', 'law', 'NCLT / NCLAT (Insolvency)'],
+    ['regulatory', 'national', 'Regulatory Body Watch (RBI SEBI TRAI CCI)'],
+  ];
+  const chunks = scopes.map(([id, tier, feature]) => ({
+    ...hit,
+    id: 'chunk-' + id,
+    document_id: id,
+    desk_tier: tier,
+    desk_feature: feature,
+  }));
+  const rpcCalls: unknown[] = [];
+  const { deps, calls } = harness({
+    lawHybrid: () => Promise.resolve({ enabled: true, hybridMs: 500, fallbackMs: 1000 }),
+    match: (token, args, _signal, fn) => {
+      rpcCalls.push([fn, token, args.p_desk_tier, args.p_desk_feature]);
+      return Promise.resolve({ data: chunks, error: null });
+    },
+  });
+  const response = await handleBillSearch(new Request(request(), {
+    body: JSON.stringify({ query: q, collection: 'all', collections: scopes.map(scope => scope[0]) }),
+  }), deps);
+  assertEquals(response.status, 200);
+  assertEquals(calls, [['admit', 'user-one'], ['embed', q]]);
+  assertEquals(rpcCalls.sort(), scopes.map(([id, tier, feature]) => [
+    id === 'law' ? 'match_documents_hybrid' : 'match_documents', 'test-token', tier, feature,
+  ]).sort());
+  const payload = await response.json();
+  assertEquals(payload.collection, 'all');
+  assertEquals(Object.entries(payload.groups).map(([id, rows]) => [
+    id, (rows as { document_id: string }[]).map(row => row.document_id),
+  ]), scopes.map(([id]) => [id, [id]]));
+});
+
+Deno.test('grouped retrieval distinguishes a failed scope from an empty scope and queries only the requested keys', async () => {
+  const features: unknown[] = [];
+  const { deps } = harness({
+    match: (_token, args) => {
+      features.push(args.p_desk_feature);
+      return Promise.resolve(args.p_desk_feature === BILL_FEATURE
+        ? { data: [], error: null }
+        : { data: null, error: { message: 'scope unavailable' } });
+    },
+  });
+  const response = await handleBillSearch(new Request(request(), {
+    body: JSON.stringify({ query: q, collection: 'all', collections: ['bills', 'law'] }),
+  }), deps);
+  assertEquals(response.status, 200);
+  assertEquals(await response.json(), { collection: 'all', groups: { bills: [], law: null } });
+  assertEquals(features, [BILL_FEATURE, 'NCLT / NCLAT (Insolvency)']);
+  const failed = await handleBillSearch(new Request(request(), {
+    body: JSON.stringify({ query: q, collection: 'all', collections: ['law'] }),
+  }), deps);
+  assertEquals(failed.status, 503);
+});
+
+Deno.test('malformed grouped requests spend no admission or embedding', async () => {
+  const { deps, calls } = harness();
+  for (const collections of [undefined, [], 'law', ['bills', 'bills'], ['law', '__proto__'], ['bills', 7], ['all']]) {
+    const response = await handleBillSearch(new Request(request(), {
+      body: JSON.stringify({ query: q, collection: 'all', collections }),
+    }), deps);
+    assertEquals(response.status, 400);
+  }
+  assertEquals(calls, []);
+});
