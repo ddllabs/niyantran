@@ -5,6 +5,7 @@
 // a browser (the plan's result section).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PHONE_QUERY } from '../ai/usePhoneLayout.js';
 
 const page = readFileSync(new URL('./liveTv.css', import.meta.url), 'utf8');
 const nav = readFileSync(new URL('./mobileNav.css', import.meta.url), 'utf8');
@@ -83,7 +84,7 @@ describe('the phone page is bounded and pins the video (F500 T1)', () => {
 });
 
 describe('the shell exposes its phone bar heights (F500 T1)', () => {
-  const phone = media(nav, '(max-width: 768px)');
+  const phone = media(nav, PHONE_QUERY);
   it('names the top and bottom bar heights on the root and sizes the bars from them', () => {
     const root = rule(phone, ':root');
     expect(root).toMatch(/--nter-mob-header-h:\s*calc\(52px \+ var\(--sat, 0px\)\)/);

@@ -6,6 +6,8 @@ const coverage = vi.hoisted(() => ({
 }));
 vi.mock('../lib/corpusCoverage.js', () => coverage);
 
+import { billCardAttachments } from './billCardResearch.js';
+import { sha256Hex } from '../lib/textNormalise.js';
 import { QUESTION_FEATURE, questionCardAttachments, selectionForResearch } from './questionCardResearch.js';
 
 const id = '58feec61-3eac-4705-b060-25d477aec089';
@@ -53,5 +55,37 @@ describe('Parliamentary Question card handoff', () => {
     expect(selectionForResearch('attached', [{ kind: 'row', feature: QUESTION_FEATURE }], unrelated)).toBeNull();
     expect(selectionForResearch('selection', [doc], unrelated)).toBe(unrelated);
     expect(selectionForResearch('attached', [{ ...doc, feature: 'Bills' }], unrelated)).toBe(unrelated);
+  });
+});
+
+describe('mobile National bill research', () => {
+  const bill = { id: 'bill-7', bill_number: '7', bill_name: 'Water Bill, 2026', source_url: row.source_url };
+  const card = { document_id: id, title: bill.bill_name, document_role: 'as_introduced', excerpt: 'unverified excerpt' };
+  const feature = 'Bill Passage Probability Index';
+
+  it('resolves the whole register identity and keeps only the record when the resolver is offline', async () => {
+    coverage.readyDocumentIds.mockReturnValue([id, id, 'unverified']);
+    const pins = await billCardAttachments({ row: bill });
+    expect(coverage.indexedDocumentKeys).toHaveBeenCalledWith(['desk-record:["national","Bill Passage Probability Index","bill-7"]']);
+    expect(pins).toEqual([
+      expect.objectContaining({ kind: 'row', feature, row_key: bill.id, title: bill.bill_name, urls: [bill.source_url] }),
+      expect.objectContaining({ kind: 'document', feature, document_id: id }),
+    ]);
+    coverage.indexedDocumentKeys.mockRejectedValue(new Error('offline'));
+    await expect(billCardAttachments({ row: bill })).resolves.toEqual([pins[0]]);
+  });
+
+  it('attaches a versioned document and the verified reader span, never the excerpt or changed text', async () => {
+    const content = 'The authority shall publish its report.';
+    const search = { ...card, chunk_id: 'chunk', char_from: 0, char_to: content.length, text_hash: await sha256Hex(content) };
+    const doc = { id, ocr_text: 'Prefix ' + content + ' Suffix' };
+    const client = { from: table => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === 'documents' ? doc : { content } }) }) }) }) };
+    const [source, passage] = await billCardAttachments(search, client);
+    expect(source).toEqual({ kind: 'document', feature, document_id: id, title: 'Water Bill, 2026 · As introduced' });
+    expect(passage).toMatchObject({ kind: 'file', text: content, title: 'Passage · ' + source.title });
+    doc.ocr_text = 'Changed text';
+    await expect(billCardAttachments(search, client)).resolves.toEqual([source]);
+    await expect(billCardAttachments(card, client)).resolves.toEqual([source]);
+    await expect(billCardAttachments({ ...card, document_id: 'unknown' }, client)).resolves.toEqual([]);
   });
 });

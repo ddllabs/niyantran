@@ -1,5 +1,5 @@
-/* ── Mobile Bottom Navigation Bar (<768px) ── */
-/* F519: the phone z-index stack (up to 768px). Keep new overlays in this order and update the list.
+/* ── Compact bottom navigation ── */
+/* F519: the compact z-index stack. Keep new overlays in this order and update the list.
      5-6    Live TV pinned stage and channel bar (liveTv.css)
      500    phone header (.nter-mobile-header, below)
      600    fact-check choose sheet, between the header and the nav (factcheck/factCheck.css)
@@ -14,7 +14,7 @@
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* F500: the phone bars' heights, for pages that fill the space between them (Live TV reads them in liveTv.css). */
   :root {
     --nter-mob-header-h: calc(52px + var(--sat, 0px));
@@ -31,6 +31,7 @@
     right: 0;
     height: var(--nter-mob-nav-h);
     padding-bottom: var(--sab, 0px);
+    padding-inline: var(--sal, 0px) var(--sar, 0px);
     background: color-mix(in srgb, var(--panel, #ffffff) 92%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
@@ -119,13 +120,13 @@
   }
 }
 
-/* ── Mobile-First Shared Header (< 768px) ── */
+/* ── Compact shared header ── */
 .nter-mobile-header {
   display: none;
 }
 
-@media (max-width: 768px) {
-  /* On mobile (< 768px), MobileHeader replaces desktop topbar */
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
+  /* The compact header replaces the desktop top bar. */
   .topbar {
     display: none !important;
   }
@@ -302,6 +303,10 @@
     height: 100% !important;
     border: none !important;
   }
+
+  .terminal:is(.ai-open, .mobile-ai-view) .workspace.ai-open > .side-panel > .cov:not(.is-opening, .is-open, .is-closing) {
+    flex: 1;
+  }
 }
 
 
@@ -309,9 +314,10 @@
    the page behind it inert). Stacked under the desk it opened about 5,700 px down an 88-row table. The workspace is its
    own stacking context (index.css, z-index: 0), which would keep the sheet under the header and the bottom nav, so it
    gives that up while the sheet is open. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .workspace:has(> .side-panel.is-sheet) {
     z-index: auto;
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .side-panel.is-sheet {
@@ -352,7 +358,7 @@
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* DSN-13 (F533): one grid with the desks. The dot sits in the desks' 44 px icon tile (DeskRail.jsx) and the row has
      no padding of its own, so the tile and the name start where a desk's do; the line above it runs straight. */
   .desk-rail .desk-rail-livetv {
@@ -379,7 +385,7 @@
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* Above the page and the bottom nav's top edge; the nav itself (900) stays tappable. */
   .mob-account-scrim {
     display: block;
@@ -456,12 +462,12 @@
   }
 }
 
-/* F511 (SHELL-1): the account sheet's tools (Search, Refresh, Language, Theme), two to a row. */
+/* F511 (SHELL-1): the account sheet tools, two to a row. */
 .mob-account-tools {
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .mob-account-tools {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -486,8 +492,8 @@
     outline-offset: 2px;
   }
 
-  /* F511 (SHELL-1): the sheet's Search opens the top bar's catalogue search. The top bar is hidden on phones, and a
-     modal dialog inside a display:none box is not drawn, so while the dialog is open the bar is laid out again,
+  /* The compact Search button opens the top bar's catalogue search. A modal dialog inside a display:none box
+     is not drawn, so while the dialog is open the bar is laid out again,
      with no size and invisible: only the dialog (in the top layer) is seen. */
   .terminal .topbar:has(.catalogue-dialog[open]) {
     display: block !important;
@@ -509,7 +515,7 @@
 
 /* F511 (BP-2): a workspace hidden by the shell (Live TV, the credits page) stays hidden with the chat open; the
    full-screen chat rule above must not draw it over the page. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .terminal.ai-open > .workspace.ai-open[hidden],
   .terminal.mobile-ai-view > .workspace.ai-open[hidden] {
     display: none !important;
@@ -520,7 +526,7 @@
    it, and end at the bottom nav (900) plus the safe area, so the last entry is not under that. The nav stays
    tappable (Desks closes the drawer), as with the account sheet. With the chat open the nav is hidden, and the
    drawer runs to the bottom. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .terminal > .desk-rail.open {
     z-index: 940;
     bottom: calc(56px + var(--sab, 0px));
@@ -544,12 +550,13 @@
 
 /* ==== F533: begin ==== */
 /* Shell phone rules (docs/plans/2026-12-02-mobile-closeout.md). */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* F525 (2): the shell marks the workspace while the record sheet is open (SidePanel reports it), so the sheet leaves
      the workspace's stacking context without :has() (Chrome before 105, Safari before 15.4). The :has() rule above
      stays; it does the same where it is supported. */
   .workspace.has-record-sheet {
     z-index: auto;
+    grid-template-rows: minmax(0, 1fr);
   }
 
   /* F527 (3): the collapsed record panel's tab bar sat behind the bottom nav because the terminal's bottom padding
@@ -570,18 +577,49 @@
     display: none;
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* Close-out CSS review: the module-tab row was 36 px with overflow hidden, so the 44 px tabs and toggle were clipped
      and the active tab's underline vanished. The row is as tall as the buttons; the doubled class outranks the desk
      rail layout's own rows (deskRail.css), whichever stylesheet loads last. */
-  .terminal,
   .terminal.terminal.with-module-navigation.with-desk-rail {
     grid-template-rows: auto var(--btn-height) minmax(0, 1fr);
   }
 
-  /* Integration: the desk rail toggle stayed 36 px beside the 44 px module tabs (F535's report). */
+  .terminal > .nter-mobile-header {
+    grid-area: top;
+  }
+
+  /* The bottom Desks button opens the same drawer. */
   .with-desk-rail > .desktabs > .desk-rail-toggle {
-    height: var(--btn-height);
+    display: none;
+  }
+
+  .terminal.with-module-navigation.with-desk-rail:is(.ai-open, .mobile-ai-view) {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "top" "work";
+  }
+
+  .terminal:is(.ai-open, .mobile-ai-view) > .desktabs {
+    display: none;
+  }
+
+  .terminal .main-col .feed-head {
+    align-items: center;
+    gap: 4px 8px;
+    padding-block: 4px 2px;
+  }
+
+  .terminal .feed-head > h1 {
+    flex: 1 1 12em;
+    min-width: 0;
+    font-size: 18px;
+    line-height: 1.25;
+  }
+
+  .terminal .feed-head > .muted {
+    flex-basis: 100%;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-caption);
   }
 
   /* Integration: the first-run tour's Skip, Back and Next were 33 px over Files and Live TV (F536's report). */
@@ -590,3 +628,27 @@
   }
 }
 /* ==== F533: end ==== */
+
+
+@media (max-width: 960px) and (max-height: 500px) {
+  .terminal .feed-head > .muted {
+    flex-basis: auto;
+  }
+
+  /* Let the workspace scroll the full list instead of squeezing it between two fixed bars. */
+  .workspace-results > .desk:has(> .feed-col > .table-wrap) {
+    height: auto;
+    min-height: 100%;
+  }
+}
+
+@media (max-width: 1100px) {
+  .terminal .header-private-files {
+    display: none;
+  }
+
+  .terminal .tbl-filter-btn {
+    width: var(--btn-height);
+    height: var(--btn-height);
+  }
+}

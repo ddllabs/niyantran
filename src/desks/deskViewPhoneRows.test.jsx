@@ -14,10 +14,10 @@ import DeskView from './DeskView.jsx';
 const nodes = (tree) => { if (!tree || typeof tree !== 'object') return []; if (Array.isArray(tree)) return tree.flatMap(nodes); return [tree, ...nodes(tree.props?.children)]; };
 const row = { title: 'Alpha bill on coastal regulation', source_url: 'https://example.org/articles/alpha', value: '', a: 'Alpha', b: 'Bravo', c: 'Charlie', d: 'Delta' };
 const columns = ['title', 'value', 'a', 'b', 'c', 'd'].map((key) => ({ key, label: key === 'title' ? 'Title' : key.toUpperCase() }));
-const render = () => {
+const render = (props = {}) => {
   hooks.index = 0;
   hooks.overrides = { 1: { key: '', dir: 'asc' }, 2: { ok: true, rows: [row, { ...row, title: 'Second', value: '7', source_url: '' }], columns, meta: {} }, 4: false };
-  return nodes(DeskView({ featureName: 'Test feed', tier: 'test', selected: null, onSelect: vi.fn() }));
+  return nodes(DeskView({ featureName: 'Test feed', tier: 'test', selected: null, onSelect: vi.fn(), ...props }));
 };
 beforeEach(() => { hooks.phone = false; });
 
@@ -48,4 +48,24 @@ describe('the title of a row that opens the record (DSN-6)', () => {
     expect(links[0].props.href).toBe(row.source_url);
     expect(links[0].props.target).toBe('_blank');
   });
+});
+
+it('hands the tapped bill to research without also selecting the row', () => {
+  const onSelect = vi.fn();
+  const props = { featureName: 'Bill Passage Probability Index', tier: 'national', onSelect };
+  const action = node => node.props?.['aria-label'] === 'Ask AI about ' + row.title;
+  expect(render(props).find(action)).toBeUndefined();
+  const button = render({ ...props, billActions: true }).find(action);
+  expect(button).toBeDefined();
+  const opened = vi.fn();
+  const win = new EventTarget();
+  win.addEventListener('niy-ai-open', opened);
+  vi.stubGlobal('window', win);
+  try {
+    const stopPropagation = vi.fn();
+    button.props.onClick({ stopPropagation, currentTarget: { focus: vi.fn() } });
+    expect(stopPropagation).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(opened.mock.calls[0][0].detail).toEqual({ billCard: { row } });
+  } finally { vi.unstubAllGlobals(); }
 });

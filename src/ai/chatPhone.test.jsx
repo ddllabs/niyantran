@@ -21,6 +21,7 @@ import ModelPicker from './ModelPicker.jsx';
 import { composerEnterSends } from './composerKeys.js';
 import { isInsidePortal, isOutsidePress } from './outsidePress.js';
 import { PHONE_QUERY } from './usePhoneLayout.js';
+import { phoneNow } from '../shell/backStack.js';
 import { wireOutsidePress, wirePopoverEscape } from './usePanelPopovers.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -118,7 +119,14 @@ describe('CHAT-1: a press inside the portalled phone sheet is never outside', ()
 });
 
 describe('BP-1 and CHAT-7: exactly one model control at every width', () => {
-  // PHONE_QUERY is `(max-width: Npx)`; evaluate it the way a browser does, then render what the panel would.
+  it('uses the same compact layout for chat and the Back stack in short landscape', () => {
+    const query = '(max-width: 768px), (max-width: 960px) and (max-height: 500px)';
+    vi.stubGlobal('window', { matchMedia: media => ({ matches: media === query }) });
+    expect(PHONE_QUERY).toBe(query);
+    expect(phoneNow()).toBe(true);
+  });
+
+  // At ordinary heights, only the first width clause applies.
   const matches = (width) => width <= Number(/max-width:\s*([\d.]+)px/.exec(PHONE_QUERY)[1]);
   it.each([767, 767.5, 768, 768.5, 769])('at %s px the picker renders the sheet or the dropdown, never both and never neither', (width) => {
     const html = picker({ phone: matches(width) });
@@ -227,13 +235,20 @@ describe('CHAT-2 and CHAT-8: the model button shrinks, and the touch targets are
     const hide = rules.find((r) => r.media === '(max-width: 399px)' && /ai-v2-model-cost/.test(r.selector) && /ai-v2-model-eff/.test(r.selector));
     expect(hide.decls.display).toBe('none');
   });
+  it('keeps tablet Back and short landscape Send reachable even with a long draft', () => {
+    expect(find('.side-panel-actions .is-bill-back', '(max-width: 1100px)')[0]?.decls).toMatchObject({ width: '44px', height: '44px' });
+    const landscape = '(max-width: 960px) and (max-height: 500px)';
+    const input = find('.ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-composer textarea', landscape)[0]?.decls;
+    expect(input).toMatchObject({ 'overflow-y': 'auto', 'max-height': expect.stringContaining('100dvh') });
+  });
   it('gives the controls a 44 px box on phones, at the phone layout\'s own width', () => {
-    const phoneMedia = `(max-width: ${/max-width:\s*(\d+)px/.exec(PHONE_QUERY)[1]}px)`;
+    const phoneMedia = PHONE_QUERY;
     const inPhone = rules.filter((r) => r.media === phoneMedia);
     const get = (re) => inPhone.find((r) => re.test(r.selector))?.decls;
     expect(get(/\.ai-v2-comp-clip$/)).toMatchObject({ width: '44px', height: '44px' });
     expect(get(/\.dictation-button$/)).toMatchObject({ width: '44px', height: '44px' });
-    expect(get(/\.ai-v2-send::after$/)).toMatchObject({ inset: '-4px' });
+    const send = find('.ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-send', '(max-width: 1100px)');
+    expect(send[0]?.decls).toMatchObject({ width: '44px', height: '44px' });
     expect(get(/ai-v2-model-btn\)$/)).toMatchObject({ 'min-height': '44px' });
     expect(get(/^\.ai-work-bar > \.ai-work-close$/)).toMatchObject({ width: '44px', height: '44px' });
     expect(get(/^\.ai-work-bar > \.ai-work-back$/)).toMatchObject({ 'min-width': '44px', 'min-height': '44px' });

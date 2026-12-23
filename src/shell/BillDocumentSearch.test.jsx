@@ -268,3 +268,21 @@ it('marks literal phrase matches inside excerpts and keeps excerpt content as te
   expect(html).toContain('class="bill-search-action"');
   expect(html).toContain('Open passage');
 });
+
+describe('bill document handoff', () => {
+  it('offers Ask AI on indexed bill matches in the bill and grouped views without enabling unrelated collections', () => {
+    const row = { document_id: '58feec61-3eac-4705-b060-25d477aec089', title: 'Water Bill', match_kind: 'passage', chunk_id: 'chunk' };
+    const props = {
+      lexical: { phase: 'ready', rows: [row, { ...row, document_id: '', title: 'Invalid' }] },
+      semantic: { phase: 'ready', rows: [] },
+      onAskBill: () => {}, onPassage: () => {},
+    };
+    const markup = renderToStaticMarkup(<BillSearchResults {...props} />);
+    expect(markup.match(/aria-label="Ask AI about /g)).toHaveLength(1);
+    expect(markup).toContain('Ask AI about Water Bill');
+    const ids = ['bills', 'questions', 'law'];
+    const grouped = renderToStaticMarkup(<documentSearch.GroupedDocumentResults {...props} collections={DOCUMENT_COLLECTIONS.slice(0, 3)}
+      lexical={Object.fromEntries(ids.map(id => [id, props.lexical]))} semantic={Object.fromEntries(ids.map(id => [id, props.semantic]))} />);
+    expect(grouped.match(/aria-label="Ask AI about /g)).toHaveLength(1);
+  });
+});

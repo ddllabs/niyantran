@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { harness } from './hookHarness.js';
+import { PHONE_QUERY } from '../ai/usePhoneLayout.js';
 
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
 const { default: DeskRail } = await import('./DeskRail.jsx');
@@ -58,7 +59,7 @@ describe('SHELL-5: the drawer and its scrim are not "outside" the chat', () => {
   const scrim = node(['desk-rail-scrim'], {}, body);
   const desk = node(['main-col'], {}, body);
   const docAt = (phone) => ({
-    defaultView: { matchMedia: (q) => ({ matches: phone && q === '(max-width: 768px)' }) },
+    defaultView: { matchMedia: (q) => ({ matches: phone && q === PHONE_QUERY }) },
     querySelector: (s) => ({ '.desk-rail.open': rail, '.desk-rail': rail, '.desk-rail-scrim': scrim })[s] || null,
   });
   const doc = docAt(true);
@@ -80,7 +81,7 @@ describe('review fixes 2 and 3: portalled history, and the rail on a desktop', (
   const historyRow = node([], {}, portal);
   const historyScrim = node(['ai-v2-history-scrim'], { 'data-panel-portal': '' }, body);
   const docAt = (phone) => ({
-    defaultView: { matchMedia: (q) => ({ matches: phone && q === '(max-width: 768px)' }) },
+    defaultView: { matchMedia: (q) => ({ matches: phone && q === PHONE_QUERY }) },
     querySelector: (s) => ({ '.desk-rail.open': rail, '.desk-rail': rail })[s] || null,
   });
 
@@ -121,7 +122,7 @@ describe('SHELL-7: a tap on the source sheet\'s dim closes the source, as its Ba
 
 // The rendered effect of these rules was measured in Chrome (harness outside the repo); these keep them in place.
 const css = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-const phoneBlocks = (text) => [...text.matchAll(/@media \(max-width: 768px\) \{([^]*?)\n\}/g)].map((m) => m[1]).join('\n');
+const phoneBlocks = (text) => [...text.matchAll(/@media \(max-width: 768px\)(?:\s*,[^{}]+)? \{([^]*?)\n\}/g)].map((m) => m[1]).join('\n');
 
 describe('the phone stylesheet', () => {
   const nav = css('./mobileNav.css');

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import MobileBottomNav from './MobileBottomNav.jsx';
 
-const LABELS = ['Home', 'Browse desks', 'Files', 'Account'];
+const LABELS = ['Home', 'Browse desks', 'Search', 'Account'];
 // The labels of the items drawn active (class and aria-current agree), and the Ask AI button's pressed state.
 const state = (props) => {
   const html = renderToStaticMarkup(<MobileBottomNav {...props} />);
@@ -35,8 +35,8 @@ describe('MobileBottomNav active item', () => {
     expect(state({ activeTab: 'national', filesOpen: true, desksOpen: true }).active).toEqual(['Browse desks']);
   });
 
-  it('marks Files on the files page and Account while its sheet or page is open', () => {
-    expect(state({ activeTab: 'national', filesOpen: true }).active).toEqual(['Files']);
+  it('marks Account while Files, the account sheet, or the account page is open', () => {
+    expect(state({ activeTab: 'national', filesOpen: true }).active).toEqual(['Account']);
     expect(state({ activeTab: 'national', accountOpen: true }).active).toEqual(['Account']);
     expect(state({ activeTab: 'home', filesOpen: true, accountOpen: true }).active).toEqual(['Account']);
   });

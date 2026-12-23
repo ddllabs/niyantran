@@ -32,6 +32,15 @@ export const harness = {
       useId: () => slot(() => ':h1:'),
       useCallback(fn, deps) { const s = slot(() => ({})); if (changed(s.deps, deps)) { s.fn = fn; s.deps = deps; } return s.fn; },
       useMemo(make, deps) { const s = slot(() => ({})); if (changed(s.deps, deps)) { s.value = make(); s.deps = deps; } return s.value; },
+      useSyncExternalStore(subscribe, getSnapshot) {
+        const current = getSnapshot();
+        const snapshot = slot(() => ({ value: current }));
+        snapshot.value = current;
+        effect(() => subscribe(() => {
+          if (!Object.is(snapshot.value, getSnapshot())) h.dirty = true;
+        }), [subscribe]);
+        return current;
+      },
       useEffect: effect,
       useLayoutEffect: effect,
     };

@@ -442,11 +442,11 @@ export function createResearchThread(overrides = {}) {
      * Never while an answer runs or a requested conversation is on its way, and never over an unsent
      * new chat or typed text. Nothing is saved until its first turn. True when it started one.
      */
-    freshIfStale() {
+    freshIfStale({ preservePins = false } = {}) {
       if (!stale || !data.ready || view.locked || wanted) return false;
       stale = false;
       // Never throw away the reader's work: an unsent new chat (whatever it holds) or typed text.
-      if (view.chat?.draft || String(data.draft || '').trim()) return false;
+      if (view.chat?.draft || String(data.draft || '').trim() || (preservePins && view.chat?.attachments?.length)) return false;
       emit({ store: deps.createAiChat(), draft: '', viewer: null, error: '', cancelRequested: false, cancelError: '', attachNotice: '' });
       return true;
     },

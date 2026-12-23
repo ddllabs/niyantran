@@ -36,6 +36,7 @@ import { PORTAL_ATTR } from './outsidePress.js';
 import { isReadableCitation } from './CitationBubble.jsx';
 import { createStickToBottom } from './stickToBottom.js';
 import usePanelPopovers from './usePanelPopovers.js';
+import { billCardAttachments } from './billCardResearch.js';
 import { questionCardAttachments, selectionForResearch } from './questionCardResearch.js';
 
 /**
@@ -461,7 +462,7 @@ export function PortalLayer({ innerRef, children }) {
   );
 }
 
-export default function AiPanel({ feed, selected, tab, featureName, lang, seed, onSeedConsumed, compact, onClose, open = true, embedded = false, onCitation, viewerSlot, actionsSlot, phoneBarSlot }) {
+export default function AiPanel({ feed, selected, tab, featureName, lang, seed, billResearch, onSeedConsumed, compact, onClose, open = true, embedded = false, onCitation, viewerSlot, actionsSlot, phoneBarSlot }) {
   const hi = lang === 'hi';
   const research = useResearchThread(true);
   const state = research.store;
@@ -592,7 +593,20 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     () => state.chats.find((c) => c.id === state.activeId) || state.chats[0] || null,
     [state],
   );
-  const attachments = chat?.attachments || [];
+  const [billContext, setBillContext] = useState(null);
+  const billPinId = billContext?.pinId;
+  const attachments = useMemo(() => {
+    const pins = chat?.attachments || [];
+    const lead = billPinId && pins.find(pin => pin.id === billPinId);
+    return lead ? [lead, ...pins.filter(pin => pin !== lead)] : pins;
+  }, [chat?.attachments, billPinId]);
+  const billAttached = billPinId && attachments[0]?.id === billPinId;
+  // A full tray can accept the operation without admitting the requested source.
+  const billMissing = billResearch && !seed?.billCard && !billAttached && (!billContext || billContext.chatId === chat?.id);
+  const billBlocked = Boolean(seed?.billCard || billMissing);
+  const contextualBill = billBlocked || billAttached;
+  const passageAttached = billAttached && billContext.passageId && attachments.some(pin => pin.id === billContext.passageId);
+  const pageSelection = focus === 'attached' && billAttached ? null : selectionForResearch(focus, attachments, selected);
   // F431: the AI reads a private file only once it is indexed. Each attached one's state is read, so an unindexed file
   // says so in the tray (with Index for AI) and the chat says it cannot read it.
   const privateKey = attachments.filter((a) => a.kind === 'private_file' && a.file_id).map((a) => a.file_id).join(',');
@@ -630,8 +644,8 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   }, [attachedKeys, open]);
   // F130: the globe's prediction, from the records the next send will carry (webPredictionRecords).
   const predictionRecords = useMemo(
-    () => webPredictionRecords(chat?.attachments, selectionForResearch(focus, chat?.attachments, selected), tab, featureName),
-    [chat?.attachments, focus, selected, tab, featureName],
+    () => webPredictionRecords(attachments, pageSelection, tab, featureName),
+    [attachments, pageSelection, tab, featureName],
   );
   const deskContext = useMemo(
     () => (featureName || tab ? { tier: tab || '', ...(featureName ? { feature: featureName } : {}) } : null),
@@ -732,25 +746,28 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
     return undefined;
   }, [contextKey, research.actions]);
   useEffect(() => {
-    if (open && research.ready) research.actions.freshIfStale();
-  }, [open, research.ready, research.actions]);
+    if (open && research.ready) research.actions.freshIfStale({ preservePins: Boolean(seed?.billCard) });
+  }, [open, research.ready, research.actions, seed?.billCard]);
 
   useEffect(() => {
     if (!seed) { seedOwner.current = null; return undefined; }
     if (!research.ready) return undefined;
-    if (seed.questionCard && busy) return undefined;
+    if ((seed.questionCard || seed.billCard) && busy) return undefined;
     if (seedOwner.current?.seed === seed) return undefined;
     seedOwner.current = { seed, version: research.identityVersion };
     const version = research.identityVersion;
-    let questionIdentity = '';
+    setBillContext(null);
+    if (seed.billCard) setScopeNotice('');
+    let cardIdentity = '', passageIdentity = '';
     // F431: "New chat with selected files" starts a fresh chat before attaching them.
     if (seed.newChat) research.actions.newChat();
     if (seed.prompt) research.actions.setDraft(seed.prompt);
     if (seed.promptSeed) research.actions.setDraft(seed.promptSeed);
     void research.actions.attach(async () => {
-      if (seed.questionCard) {
-        const pins = await questionCardAttachments(seed.questionCard);
-        questionIdentity = attachmentIdentity(pins[0]);
+      if (seed.questionCard || seed.billCard) {
+        const pins = seed.billCard ? await billCardAttachments(seed.billCard) : await questionCardAttachments(seed.questionCard);
+        cardIdentity = attachmentIdentity(pins[0]);
+        passageIdentity = attachmentIdentity(pins.find(pin => pin.kind === 'file'));
         return pins;
       }
       const bits = [...(seed.droppedFiles || []), ...seedPrivateFiles(seed)];
@@ -763,13 +780,27 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
       return bits;
     }).then(applied => {
       const current = research.actions.getSnapshot();
-      if (!applied || current.identityVersion !== version || seedOwner.current?.seed !== seed) return;
-      const questionAttached = questionIdentity && current.chat?.attachments?.some(pin => attachmentIdentity(pin) === questionIdentity);
-      if (questionAttached || (!seed.questionCard && (seed.file || seed.files?.length || seed.row || seed.drop?.kind === 'row' || (!seed.attachFeed && selected)))) {
+      if (current.identityVersion !== version || seedOwner.current?.seed !== seed) return;
+      if (!applied && !seed.billCard) return;
+      const card = applied && cardIdentity && current.chat?.attachments?.find(pin => attachmentIdentity(pin) === cardIdentity);
+      if (card || (!seed.questionCard && !seed.billCard && (seed.file || seed.files?.length || seed.row || seed.drop?.kind === 'row' || (!seed.attachFeed && selected)))) {
         setFocus('attached');
         setScopeNotice('');
       }
-      if (questionAttached && !current.draft.trim()) {
+      if (!card && seed.billCard) setBillContext({ chatId: current.chat?.id });
+      if (card && seed.billCard) {
+        const passage = passageIdentity && current.chat.attachments.find(pin => pin.text && attachmentIdentity(pin) === passageIdentity);
+        setBillContext({ chatId: current.chat.id, pinId: card.id, passageId: passage?.id });
+        if (seed.billCard.chunk_id) setScopeNotice(passage
+          ? (hi ? 'चयनित अंश संलग्न है।' : 'Highlighted passage attached.')
+          : passageIdentity
+            ? (hi ? 'केवल दस्तावेज़ संलग्न है। अंश जोड़ने के लिए जगह बनाएँ और फिर से पूछें।' : 'Document attached. Free a slot and tap Ask AI again to include the passage.')
+            : (hi ? 'अंश उपलब्ध नहीं है। दस्तावेज़ संलग्न है।' : 'Passage unavailable. Document attached.'));
+        if (!current.draft.trim()) research.actions.setDraft(passage
+          ? (hi ? 'इस अंश का अर्थ समझाएँ और विधेयक का संदर्भ दें।' : 'What does this passage mean? Cite the bill.')
+          : (hi ? 'इस विधेयक के मुख्य प्रावधान क्या हैं? संलग्न स्रोतों का हवाला दें।' : 'What are the main provisions of this bill? Cite the attached sources.'));
+      }
+      if (card && seed.questionCard && !current.draft.trim()) {
         research.actions.setDraft(hi
           ? 'क्या पूछा गया था और मंत्रालय ने क्या उत्तर दिया? संलग्न स्रोतों का हवाला दें और बताएं कि उत्तर का कोई हिस्सा उपलब्ध नहीं है।'
           : 'What was asked, and what did the ministry answer? Cite the attached sources and flag any missing answer text.');
@@ -834,6 +865,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
 
   function removePin(id) {
     if (!chat || busy) return;
+    if (id === billPinId || id === billContext?.passageId) setScopeNotice('');
     setChatAttachments(
       chat.id,
       (chat.attachments || []).filter((a) => a.id !== id),
@@ -849,7 +881,6 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   async function sendResearch(text) {
     const current = chat;
     let pins = [...(current?.attachments || [])];
-    const pageSelection = selectionForResearch(focus, pins, selected);
 
     let selection;
     try { selection = pageSelection && pageSelection.status !== 'source_status' ? researchSelection(pageSelection) : null; }
@@ -905,15 +936,20 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
   async function send(e) {
     e?.preventDefault();
     const text = draft.trim();
-    if (!text || busy || streaming || dictationActive) return;
+    if (!text || busy || streaming || dictationActive || billBlocked) return;
     setScopeNotice('');
     await sendResearch(text);
   }
 
-  const suggestions = useMemo(
-    () => contextualPrompts({ attachments: chat?.attachments, selected, featureName }),
-    [chat?.attachments, selected, featureName],
-  );
+  const suggestions = useMemo(() => {
+    if (passageAttached) return hi
+      ? ['इस अंश का अर्थ क्या है?', 'यह किस पर लागू होता है?', 'क्या अपवाद हैं?']
+      : ['Explain this passage.', 'Who does it apply to?', 'Are there exceptions?'];
+    if (billAttached) return hi
+      ? ['विधेयक से क्या बदलेगा?', 'कौन प्रभावित होगा?', 'विधेयक किस चरण में है?']
+      : ['What would change?', 'Who is affected?', 'What stage is the bill at?'];
+    return contextualPrompts({ attachments, selected: pageSelection, featureName });
+  }, [attachments, pageSelection, featureName, billAttached, passageAttached, hi]);
 
   const docs = [
     ...(hi ? DOCS_HI : DOCS_EN),
@@ -1353,7 +1389,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
       </div>
 
       <div ref={scroller} className="ai-v2-body" inert={historyOpen || undefined} onScroll={() => { stick.onScroll(); setAwayFromBottom(!stick.isFollowing()); }}>
-        {emptyThread || dragOver ? <div className={`ai-v2-drop${dragOver ? ' on' : ''}${attachments.length ? ' has-files' : ''}`}>
+        {(emptyThread && !contextualBill) || dragOver ? <div className={`ai-v2-drop${dragOver ? ' on' : ''}${attachments.length ? ' has-files' : ''}`}>
           <Ico name="doc-plus" size={28} />
           <p>{hi ? 'तालिका से पंक्ति खींचें — या फ़ाइलें यहाँ छोड़ें' : 'Drag a row from the table — or drop files here'}</p>
         </div> : null}
@@ -1403,13 +1439,15 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
             </p>
           ) : null}
 
-          {emptyThread && !busy && research.ready ? (
+          {emptyThread && !busy && research.ready && !billBlocked ? (
             <div className="ai-v2-empty-chat">
               <span className="ai-v2-empty-logo" aria-hidden="true" />
               <p className="ai-v2-empty muted">
-                {hi
-                  ? 'चैट खाली है। पंक्ति या फ़ाइल जोड़ें, फिर Send दबाएँ।'
-                  : 'Chat is empty. Attach a row or file, then press Send.'}
+                {attachments.length ? (draft.trim()
+                  ? (hi ? 'सवाल बदलें या भेजें दबाएँ।' : 'Edit your question or tap Send.')
+                  : (hi ? 'संलग्न सामग्री के बारे में पूछें।' : 'Ask a question about the attached material.'))
+                  : hi ? 'चैट खाली है। पंक्ति या फ़ाइल जोड़ें, फिर Send दबाएँ।'
+                    : 'Chat is empty. Attach a row or file, then press Send.'}
               </p>
             </div>
           ) : null}
@@ -1441,6 +1479,9 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
             }}
           />
         ) : null}
+        {billMissing ? <p className="ai-foot warn" role="alert">
+          {hi ? 'विधेयक संलग्न नहीं है। ज़रूरत हो तो जगह बनाएँ और फिर से पूछें।' : 'Bill missing. Free a slot if needed, then tap Ask AI again.'}
+        </p> : null}
         {scopeNotice ? <p className="ai-foot" role="status">{scopeNotice}</p> : null}
         {/* chat-attach-fixes: the row shows only when it has something to say. Reload fetches the saved
             messages, which matters only when a result is unknown, still running, being stopped or
@@ -1486,13 +1527,14 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
             disabled={busy}
             aria-label={hi ? 'आपका प्रश्न' : 'Your question'}
             onChange={(e) => setDraft(e.target.value)}
-            enterKeyHint={coarse ? 'enter' : undefined}
+            enterKeyHint={coarse || contextualBill ? 'enter' : undefined}
             onKeyDown={(e) => {
               // isComposing: Enter while an IME candidate window is open commits
               // the candidate, it does not end the sentence. Sending there would
               // post half a word in Hindi, Japanese or Chinese. On a touch screen
               // Enter is a new line, and Ctrl or Cmd+Enter sends (F510, CHAT-5); see composerEnterSends.
-              if (composerEnterSends(e, { coarse })) {
+              // Mobile bill research always waits for the explicit Send action, even on a hardware keyboard.
+              if (!contextualBill && composerEnterSends(e, { coarse })) {
                 e.preventDefault();
                 send();
               }
@@ -1610,7 +1652,7 @@ export default function AiPanel({ feed, selected, tab, featureName, lang, seed, 
                 onTranscript={text => { setDraft(`${draft.trim()} ${text}`.trim()); box.current?.focus(); }} />
               <ChatSubmit canStop={research.canStop} stopping={stopping}
                 cancelPending={research.cancelPending || stream?.cancelPending}
-                disabled={busy || streaming || dictationActive || !draft.trim()} onStop={() => research.actions.stop()} lang={lang} />
+                disabled={busy || streaming || dictationActive || billBlocked || !draft.trim()} onStop={() => research.actions.stop()} lang={lang} />
             </div>
           </div>
         </form>

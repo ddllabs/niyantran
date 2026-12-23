@@ -1,4 +1,4 @@
-import { Folder, Home, LayoutGrid, Sparkles, User } from 'lucide-react';
+import { Home, LayoutGrid, Search, Sparkles, User } from 'lucide-react';
 
 export default function MobileBottomNav({
   activeTab = 'home',
@@ -8,10 +8,11 @@ export default function MobileBottomNav({
   liveTvOpen = false, // F484: Live TV leaves the desk underneath on 'home'
   desksOpen = false, // F511: the desk drawer is open (Desks toggles it)
   accountRef, // F511: the Account button, where focus returns when the account sheet closes
+  searchRef,
   onDesk,
   onOpenDesks,
   onOpenAi,
-  onOpenFiles,
+  onOpenSearch,
   onOpenAccount,
   lang = 'en',
 }) {
@@ -22,7 +23,7 @@ export default function MobileBottomNav({
   if (aiOpen) current = 'ai';
   else if (accountOpen) current = 'account';
   else if (desksOpen) current = 'desks';
-  else if (filesOpen) current = 'files';
+  else if (filesOpen) current = 'account';
   else if (liveTvOpen) current = null;
   else current = activeTab === 'home' ? 'home' : 'desks';
   const item = (id) => ({
@@ -68,13 +69,15 @@ export default function MobileBottomNav({
       </div>
 
       <button
+        ref={searchRef}
         type="button"
-        {...item('files')}
-        onClick={() => onOpenFiles?.()}
-        aria-label={hi ? 'निजी फ़ाइलें' : 'Files'}
+        className="mob-nav-item"
+        onClick={onOpenSearch}
+        aria-haspopup="dialog"
+        aria-label={hi ? 'खोजें' : 'Search'}
       >
-        <Folder size={20} aria-hidden="true" />
-        <span>{hi ? 'फ़ाइलें' : 'Files'}</span>
+        <Search size={20} aria-hidden="true" />
+        <span>{hi ? 'खोजें' : 'Search'}</span>
       </button>
 
       <button

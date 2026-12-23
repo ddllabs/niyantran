@@ -19,7 +19,7 @@ import { isGlobalAidFeature } from '../lib/globalAid.js';
 import { isNuclearWatchFeature } from '../lib/strategicAssets.js';
 import { isGlobalResourcesTable } from '../lib/globalResources.js';
 import { isGeonomicsTable } from '../lib/geonomics.js';
-import { isNationalTable } from '../lib/national.js';
+import { isBillPassageFeature, isNationalTable } from '../lib/national.js';
 import NationalRecord from '../desks/NationalRecord.jsx';
 import RecordPanel from './record/RecordPanel.jsx';
 import { adapterFor } from './record/registry.js';
@@ -57,7 +57,7 @@ export function useRelatedRows(feed, selected) {
  * drafts its request in AI Research, with the record attached; nothing runs until the reader sends
  * it. `today` lets an adapter mark a stated deadline as passed.
  */
-function RecordPanelWithBrief({ adapter, selected, feed, loading, onSelect }) {
+function RecordPanelWithBrief({ adapter, selected, feed, loading, onSelect, billAsk }) {
   const brief = useRecordBrief({ feed, selected, loading });
   const packs = useRecordPacks(feed?.feature);
   const rows = useRelatedRows(feed, selected);
@@ -78,9 +78,9 @@ function RecordPanelWithBrief({ adapter, selected, feed, loading, onSelect }) {
       model={adapter(selected, { rows, feed, packs, today, coverage })}
       brief={brief}
       onClose={() => onSelect?.(null)}
-      onAsk={() => openAiResearch(feed?.feature === QUESTION_FEATURE
+      onAsk={billAsk || (() => openAiResearch(feed?.feature === QUESTION_FEATURE
         ? { questionCard: { row: selected } }
-        : { row: selected, attachFeed: true })}
+        : { row: selected, attachFeed: true }))}
       onQuick={(prompt) => openAiResearch({ row: selected, attachFeed: true, prompt })}
       onSelect={onSelect}
     />
@@ -149,9 +149,10 @@ export function railClasses(feed) {
  * The side panel's Desk and Record tabs (docs/specs/2026-10-03-side-panel.md). `view` 'desk' shows
  * the module's snapshot; 'record' shows the selected row. Both carry the module's banners.
  */
-export default function RailContent({ view, feed, selected: selectedRow, onSelect, loading, vizFilter }) {
+export default function RailContent({ view, billActions, feed, selected: selectedRow, onSelect, loading, vizFilter }) {
   const selected = view === 'record' ? selectedRow : null;
   const bodyRef = useRef(null);
+  const billAsk = billActions && isBillPassageFeature(feed?.feature) ? () => openAiResearch({ billCard: { row: selected } }) : null;
   const localDesk = isLocalDesk(feed);
   const carbonDesk = isCarbonDesk(feed);
   const dataState = resolveDataState(feed, { loading });
@@ -212,7 +213,11 @@ export default function RailContent({ view, feed, selected: selectedRow, onSelec
             </p>
           )}
 
-          {selected && selected.status !== 'source_status' ? <div className="record-capability"><CorpusCapability row={selected} feed={feed} /></div> : null}
+          {selected && selected.status !== 'source_status' ? <div className={billAsk ? 'record-capability bill-actions' : 'record-capability'}>
+            <CorpusCapability row={selected} feed={feed} />
+            {billAsk && <button type="button" className="rp-ask bill-ask" onClick={billAsk}
+              aria-label={'Ask AI about ' + (selected.bill_name || selected.title || 'this bill')}>✦ Ask AI</button>}
+          </div> : null}
           {terminal && !selected ? (
             <div className="rail-empty">
               <p className="muted">Analytics stay empty until live or stored rows exist for this destination.</p>
@@ -220,7 +225,7 @@ export default function RailContent({ view, feed, selected: selectedRow, onSelec
           ) : selected && panelAdapter ? (
             // F121/F124: modules with a record-panel adapter; National modules without one keep
             // NationalRecord and every other module keeps RecordDetail.
-            <RecordPanelWithBrief adapter={panelAdapter} selected={selected} feed={feed} loading={loading} onSelect={onSelect} />
+            <RecordPanelWithBrief adapter={panelAdapter} billAsk={billAsk} selected={selected} feed={feed} loading={loading} onSelect={onSelect} />
           ) : selected && isNationalTable(feed?.feature) ? (
             <NationalRecord
               row={selected}

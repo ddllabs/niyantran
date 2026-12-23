@@ -135,16 +135,21 @@ describe('the account sheet', () => {
 
 describe('the catalogue search', () => {
   const element = () => ({ dispose() {}, showModal() {}, close() {}, focus() {}, querySelector: () => null, classList: { contains: () => false, add() {}, remove() {} } });
+  // Only the trigger, dialog and search input are DOM refs. The drag and bill-return refs start empty.
+  const catalogueRefs = () => {
+    const refs = [element(), element(), element()];
+    return () => refs.shift() ?? null;
+  };
   const mount = () => harness.render(DeskCatalogueSearch, { tabs: [], identity: 'u', lang: 'en', onOpen() {} });
   const isOpen = (out) => Boolean(all(out).find((e) => e.type === 'dialog'));
   it('Back closes it on a phone; nothing is pushed on a desktop', async () => {
-    harness.refFactory = element;
+    harness.refFactory = catalogueRefs();
     all(mount()).find((e) => e.type === 'button' && e.props.className === 'catalogue-open').props.onClick();
     expect(isOpen(mount())).toBe(true);
     expect(win.entries).toHaveLength(2);
     await back();
     expect(isOpen(mount())).toBe(false);
-    harness.unmount(); harness.reset(); harness.refFactory = element;
+    harness.unmount(); harness.reset(); harness.refFactory = catalogueRefs();
     win.phone = false;
     all(mount()).find((e) => e.type === 'button' && e.props.className === 'catalogue-open').props.onClick();
     expect(isOpen(mount())).toBe(true);

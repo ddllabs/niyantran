@@ -1,6 +1,6 @@
 // F511: the shell on phones, with REAL effects and state (hookHarness.js) over a fake browser.
 // BP-2: the chat counts as open only while it can be seen (Live TV and the credits page hide the workspace).
-// SHELL-1: the account sheet carries the top bar's Search, Refresh, Language and Theme, with the same state.
+// SHELL-1: the phone controls share the top bar's Search, Refresh, Language and Theme, with the same state.
 // SHELL-7: the header's menu button closes the drawer it opened.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from './fakeBrowser.js';
@@ -29,12 +29,13 @@ const { default: MobileAccountSheet } = await import('./MobileAccountSheet.jsx')
 const { default: DeskRail } = await import('./DeskRail.jsx');
 const { default: ProfileCredits } = await import('./credits/BalancePill.jsx');
 const { resetPageBackStackForTests } = await import('./backStack.js');
+const { PHONE_QUERY } = await import('../ai/usePhoneLayout.js');
 
 let b;
 let doc;
 function install(hash, { phone = true } = {}) {
   b = fakeBrowser(hash);
-  b.matchMedia = (query) => ({ matches: phone && query === '(max-width: 768px)', addEventListener() {}, removeEventListener() {} });
+  b.matchMedia = (query) => ({ matches: phone && query === PHONE_QUERY, addEventListener() {}, removeEventListener() {} });
   doc = fakeBrowser();
   doc.documentElement = { lang: 'en', setAttribute() {}, removeAttribute() {}, getAttribute: () => null };
   doc.querySelector = () => null;
@@ -142,7 +143,9 @@ describe('SHELL-1: the account sheet carries the phone tools, with the desktop c
     try {
       const click = vi.fn();
       doc.querySelector = (selector) => (selector === '.topbar .catalogue-open' ? { click } : null);
-      openSheet().onSearch();
+      openSheet();
+      find(shell(), MobileBottomNav).onOpenSearch();
+      expect(find(shell(), MobileAccountSheet)).toBeUndefined();
       expect(click).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
       expect(click).toHaveBeenCalledOnce();

@@ -46,6 +46,12 @@ describe('NAV-2: the record panel on a phone', () => {
     expect(sheetShown({ phone: false, hasRail: true, open: true, collapsed: false, active: 'record' })).toBe(false);
   });
 
+  it('gives the docked contextual chat the same return action as the phone header', () => {
+    const html = render({ active: 'ai', mounted: ['ai'], billReturn: 'search' }, { researchBackLabel: 'Back to search' });
+    expect(html).toMatch(/class="side-panel-collapse is-bill-back"[^>]*aria-label="Back to search"/);
+    expect(html).not.toContain('Collapse the panel');
+  });
+
   it('the sheet takes Escape itself: being a dialog does not make it a popup that owns the key', () => {
     const sheet = { contains: (el) => el === sheet };
     const doc = { querySelectorAll: () => [sheet] };

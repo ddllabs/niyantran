@@ -138,3 +138,7 @@
 .rp-record-loading nter-record-loader { zoom: 1; }
 .rp-record-loading .rp-brief-writing { padding: 40px 12px 12px; }
 .rp-record-loading .rp-brief-skel { margin: 12px; }
+
+.bill-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.rp-ask.bill-ask { margin-inline-start: auto; align-self: center; height: 44px; white-space: nowrap; }
+.feed-bills .rp-ask.bill-ask { width: var(--btn-height); padding-inline: 0; font-size: var(--fs-meta); background: var(--accent-soft); color: var(--accent); }

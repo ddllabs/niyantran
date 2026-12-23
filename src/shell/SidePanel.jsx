@@ -9,7 +9,7 @@ import {
 import { writeStored } from './resizeModel.js';
 import { attachOutsideClose } from '../ai/citationOverlayModel.js';
 import { handOffAiDrop, isAiDrag } from '../lib/aiDrop.js';
-import usePhoneLayout from '../ai/usePhoneLayout.js';
+import usePhoneLayout, { PHONE_QUERY } from '../ai/usePhoneLayout.js';
 import { useBackClose } from './backStack.js';
 
 /**
@@ -60,6 +60,7 @@ export function useSidePanel({ hasRail, selected, featureName, tab, landing = fa
   // Every "Ask AI" entry point fires niy-ai-open (lib/aiDrop.js). It selects the AI tab and hands
   // the chat its seed: the row, attachments, a prompt or dropped files.
   const [seed, setSeed] = useState(null);
+  const listTrigger = useRef(null);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
   useEffect(() => {
@@ -67,8 +68,9 @@ export function useSidePanel({ hasRail, selected, featureName, tab, landing = fa
       const detail = e.detail && typeof e.detail === 'object' ? e.detail : {};
       const row = ctxRef.current.selected;
       const intentional = detail.row || detail.drop || detail.prompt || detail.attachFeed || detail.droppedFiles?.length;
-      dispatch({ type: 'ai-open', ctx: ctxRef.current });
-      if (detail.questionCard) {
+      listTrigger.current = detail.billCard?.row ? document.activeElement : null;
+      dispatch({ type: 'ai-open', billCard: detail.billCard, ctx: ctxRef.current });
+      if (detail.questionCard || detail.billCard) {
         setSeed(detail);
       } else if (Object.keys(detail).length) {
         setSeed({ ...detail, row: detail.row || row || undefined, attachFeed: detail.attachFeed || Boolean(detail.row || row) });
@@ -81,6 +83,11 @@ export function useSidePanel({ hasRail, selected, featureName, tab, landing = fa
   }, []);
 
   const aiActive = state.open && state.active === 'ai';
+  useLayoutEffect(() => {
+    if (aiActive || !listTrigger.current) return;
+    if (!state.open && listTrigger.current.isConnected) listTrigger.current.focus({ preventScroll: true });
+    listTrigger.current = null;
+  }, [aiActive, state.open]);
 
   // F114: the panel rests collapsed on module pages, so a record picked up anywhere opens AI at once
   // (the first dragenter, on the source itself) rather than waiting for the slim bar to be found.
@@ -230,7 +237,6 @@ export function panelDragProps({ onAi, act, handOff = handOffAiDrop }) {
 }
 
 /** The shell's phone layout (mobileNav.css, src/ai/usePhoneLayout.js); false with no window. */
-const PHONE_QUERY = '(max-width: 768px)';
 const isPhone = (doc) => Boolean((doc?.defaultView || (typeof window !== 'undefined' ? window : null))?.matchMedia?.(PHONE_QUERY)?.matches);
 
 /**
@@ -289,7 +295,7 @@ export function holdSheet(sheet) {
   };
 }
 
-export default function SidePanel({ panel, hasRail, feed, selected, onSelect, lang, loading, vizFilter, tab, featureName, phoneBarSlot, covered = false, onSheetChange }) {
+export default function SidePanel({ panel, hasRail, billActions, researchBackLabel, feed, selected, onSelect, lang, loading, vizFilter, tab, featureName, phoneBarSlot, covered = false, onSheetChange }) {
   const { state, act, seed, consumeSeed, width, setWidth, expanded, userExpanded, setUserExpanded, setCitation, citation, citationExpanded } = panel;
   const [viewerSlot, setViewerSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
@@ -478,7 +484,12 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
                 <span aria-hidden="true">{expanded ? '⇲' : '⇱'}</span>
               </button>
             )}
-            {hasRail ? (
+            {researchBackLabel ? (
+              <button type="button" className="side-panel-collapse is-bill-back" onClick={() => act({ type: 'dismiss-ai' })}
+                aria-label={researchBackLabel} title={researchBackLabel}>
+                <span aria-hidden="true">←</span>
+              </button>
+            ) : hasRail ? (
               sheet ? (
                 <button type="button" className="side-panel-collapse" onClick={() => act({ type: 'collapse' })} aria-label={hi ? 'बंद करें' : 'Close'} title={hi ? 'बंद करें' : 'Close'}>
                   <span aria-hidden="true">×</span>
@@ -506,7 +517,7 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
             className={railClasses(feed)}
             hidden={!shown(t) || !tabs.includes(t)}
           >
-            <RailContent view={t} feed={feed} selected={selected} onSelect={onSelect} loading={loading} vizFilter={vizFilter} />
+            <RailContent view={t} billActions={billActions} feed={feed} selected={selected} onSelect={onSelect} loading={loading} vizFilter={vizFilter} />
           </div>
         ))}
         {state.mounted.includes('ai') ? (
@@ -519,6 +530,7 @@ export default function SidePanel({ panel, hasRail, feed, selected, onSelect, la
               featureName={featureName}
               lang={lang}
               seed={seed}
+              billResearch={Boolean(state.billReturn)}
               open={shown('ai')}
               onSeedConsumed={consumeSeed}
               onClose={closeAi}

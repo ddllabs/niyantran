@@ -111,7 +111,12 @@
 .catalogue-dialog .bill-search-action:focus-visible{outline:2px solid var(--accent,#0736c7);outline-offset:2px}
 .bill-search-results .bill-search-action{margin-top:12px}
 .bill-search-results .bill-search-action+.bill-search-action{margin-inline-start:8px}
-.bill-search-reader>.bill-search-action{margin-bottom:16px}
+.bill-reader-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+@media(max-width:1100px){
+  .bill-reader-actions{position:sticky;top:0;z-index:1;background:var(--panel,#fff);padding:6px 0;border-bottom:1px solid var(--line,#ded9d1)}
+  .bill-search-action,.document-collection-field select,.catalogue-field button[type=submit]{min-height:44px}
+  .bill-search-reader .ai-reader-mark{scroll-margin-top:64px}
+}
 @media(max-width:768px),(pointer:coarse){.bill-search-action{min-height:44px}}
 .bill-search-collection{margin-top:16px;border-top:1px solid var(--line,#ded9d1)}
 .bill-search-collection-title{font-size:15px;margin:16px 20px 0}

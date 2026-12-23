@@ -24,14 +24,16 @@ vi.mock('../lib/siteHead.js', () => ({ setPageTitle: vi.fn() }));
 const { default: TerminalShell } = await import('./TerminalShell.jsx');
 const { default: MobileHeader } = await import('./MobileHeader.jsx');
 const { default: MobileBottomNav } = await import('./MobileBottomNav.jsx');
+const { default: MobileAccountSheet } = await import('./MobileAccountSheet.jsx');
 const { default: DeskRail } = await import('./DeskRail.jsx');
 const { OPEN_BILLING_EVENT } = await import('../ai/CreditBalance.jsx');
 const { resetPageBackStackForTests } = await import('./backStack.js');
+const { PHONE_QUERY } = await import('../ai/usePhoneLayout.js');
 
 let b;
 function install(hash, { phone = true } = {}) {
   b = fakeBrowser(hash);
-  b.matchMedia = (query) => ({ matches: phone && query === '(max-width: 768px)', addEventListener() {}, removeEventListener() {} });
+  b.matchMedia = (query) => ({ matches: phone && query === PHONE_QUERY, addEventListener() {}, removeEventListener() {} });
   const doc = fakeBrowser();
   doc.documentElement = { lang: 'en', setAttribute() {}, removeAttribute() {}, getAttribute: () => null };
   doc.querySelector = () => null;
@@ -74,12 +76,23 @@ function drawerLiveTv(tree) {
   expect(b.location.hash).toBe('#/livetv');
   return tree;
 }
-const bottomFiles = (tree) => { find(tree, MobileBottomNav).onOpenFiles(); return shell(); };
+const accountFiles = (tree) => {
+  if (!window.matchMedia(PHONE_QUERY).matches) {
+    const filesButton = [...elements(tree)].find(element => element.props['aria-label'] === 'Private Files');
+    filesButton.props.onClick();
+    return shell();
+  }
+  find(tree, MobileBottomNav).onOpenAccount();
+  const sheet = find(shell(), MobileAccountSheet);
+  sheet.onClose();
+  sheet.onFiles();
+  return shell();
+};
 
 describe('F526: on a phone, leaving the chat for another page closes it', () => {
   it('Home > Ask AI > drawer Live TV > Files: the file manager is shown, the chat is closed, the bottom nav is back', () => {
     let tree = drawerLiveTv(openChatOnHome());
-    tree = bottomFiles(tree);
+    tree = accountFiles(tree);
     expect(b.location.hash).toBe('#/files');
     expect(panel.aiOpen).toBe(false);
     expect(chatShown(tree)).toBe(false);
@@ -92,7 +105,7 @@ describe('F526: on a phone, leaving the chat for another page closes it', () => 
     b.dispatchEvent({ type: OPEN_BILLING_EVENT, detail: {} });
     tree = shell();
     expect(b.location.hash).toMatch(/^#\/account\/billing/);
-    tree = bottomFiles(tree);
+    tree = accountFiles(tree);
     expect(panel.aiOpen).toBe(false);
     expect(chatShown(tree)).toBe(false);
   });
@@ -102,13 +115,13 @@ describe('F526: on a phone, leaving the chat for another page closes it', () => 
     find(tree, MobileHeader).onOpenNav();
     tree = shell();
     find(tree, DeskRail).onDesk('national');
-    tree = bottomFiles(shell());
+    tree = accountFiles(shell());
     expect(panel.aiOpen).toBe(false);
     expect(chatShown(tree)).toBe(false);
   });
 
   it('Ask AI opens the chat again afterwards', () => {
-    let tree = bottomFiles(drawerLiveTv(openChatOnHome()));
+    let tree = accountFiles(drawerLiveTv(openChatOnHome()));
     find(tree, MobileBottomNav).onOpenAi();
     tree = shell();
     expect(panel.aiOpen).toBe(true);
@@ -128,7 +141,7 @@ describe('F529: a change from one covering page to another closes the chat too',
   /** Files (bottom nav) > Ask AI: the chat opens over the file manager, which stays at #/files. */
   function askAiOverFiles(options) {
     install('#/', options);
-    let tree = bottomFiles(shell());
+    let tree = accountFiles(shell());
     expect(b.location.hash).toBe('#/files');
     find(tree, MobileBottomNav).onOpenAi();
     tree = shell();
@@ -140,7 +153,7 @@ describe('F529: a change from one covering page to another closes the chat too',
   it('Files > Ask AI > drawer Live TV > Files: the chat is closed and the bottom nav is back', () => {
     let tree = drawerLiveTv(askAiOverFiles());
     expect(panel.aiOpen).toBe(false);
-    tree = bottomFiles(tree);
+    tree = accountFiles(tree);
     expect(b.location.hash).toBe('#/files');
     expect(panel.aiOpen).toBe(false);
     expect(chatShown(tree)).toBe(false);
@@ -154,12 +167,12 @@ describe('F529: a change from one covering page to another closes the chat too',
     tree = shell();
     expect(b.location.hash).toMatch(/^#\/account\/billing/);
     expect(panel.aiOpen).toBe(false);
-    tree = bottomFiles(tree);
+    tree = accountFiles(tree);
     expect(chatShown(tree)).toBe(false);
   });
 
   it('Ask AI from a covering page still opens the chat (Files, and Files again after Live TV)', () => {
-    let tree = bottomFiles(drawerLiveTv(askAiOverFiles()));
+    let tree = accountFiles(drawerLiveTv(askAiOverFiles()));
     find(tree, MobileBottomNav).onOpenAi();
     tree = shell();
     expect(panel.aiOpen).toBe(true);
@@ -168,7 +181,7 @@ describe('F529: a change from one covering page to another closes the chat too',
 
   it('on a desktop the side panel stays open across the same pages', () => {
     const tree = drawerLiveTv(askAiOverFiles({ phone: false }));
-    bottomFiles(tree);
+    accountFiles(tree);
     expect(panel.aiOpen).toBe(true);
     expect(panel.act).not.toHaveBeenCalledWith({ type: 'dismiss-ai' });
   });
@@ -178,7 +191,7 @@ describe('F526: on a desktop the chat is a side panel and stays open across page
   it('Home > Ask AI > Live TV > Files keeps the panel open', () => {
     const tree = drawerLiveTv(openChatOnHome({ phone: false }));
     expect(panel.aiOpen).toBe(true);
-    expect(find(bottomFiles(tree), MobileBottomNav).filesOpen).toBe(true);
+    expect(find(accountFiles(tree), MobileBottomNav).filesOpen).toBe(true);
     expect(panel.aiOpen).toBe(true);
     expect(panel.act).not.toHaveBeenCalledWith({ type: 'dismiss-ai' });
   });

@@ -72,3 +72,31 @@ it('F297 a private file chip counts as an attachment, so Attached stays Attached
  expect(sent).toHaveLength(1);
  expect(emptyAttachedFocus('attached', { attachments: sent.length, selection: false })).toBe('attached');
 });
+
+it('a contextual bill draft needs the Send button even with a hardware keyboard', async () => {
+ const tree = AiPanel({ ...props, seed: { billCard: { document_id: 'bill' } } });
+ expect(nodes(tree).some(node => node.props?.className?.startsWith('ai-v2-drop'))).toBe(false);
+ const textarea = nodes(tree).find(node => node.type === 'textarea');
+ const preventDefault = vi.fn();
+ for (const extra of [{}, { ctrlKey: true }, { metaKey: true }]) {
+  textarea.props.onKeyDown({ key: 'Enter', preventDefault, ...extra });
+ }
+ expect(preventDefault).not.toHaveBeenCalled();
+ expect(textarea.props.enterKeyHint).toBe('enter');
+ expect(h.research.actions.send).not.toHaveBeenCalled();
+ await nodes(tree).find(node => node.type === 'form').props.onSubmit({ preventDefault });
+ expect(h.research.actions.send).not.toHaveBeenCalled();
+});
+
+it('a full tray leaves the old draft editable and blocks Send until the requested bill is attached', async () => {
+ h.research.attachNotice = 'Attachment limit (12): not added: Water Bill';
+ h.research.store.chats[0].attachments = [{ id: 'older', kind: 'document', title: 'Unrelated document' }];
+ const tree = AiPanel({ ...props, billResearch: true });
+ const submit = nodes(tree).find(node => node.props && 'canStop' in node.props);
+ expect(submit.props.disabled).toBe(true);
+ expect(nodes(tree).find(node => node.type === 'textarea').props.disabled).toBe(false);
+ expect(label(tree)).toContain('Attachment limit');
+ expect(label(tree)).toContain('Ask AI again');
+ await nodes(tree).find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+ expect(h.research.actions.send).not.toHaveBeenCalled();
+});

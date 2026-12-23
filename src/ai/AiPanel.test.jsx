@@ -620,10 +620,10 @@ describe('a fresh chat on opening',()=>{
  it('marks a change of desk, module or record, and starts fresh when AI opens',()=>{
   expect(src).toContain("const contextKey = useMemo(() => `${tab || ''}|${featureName || ''}|${selected ? deskRowKey(selected) : ''}`, [tab, featureName, selected]);");
   expect(src).toMatch(/if \(seenContext\.current === contextKey\) return undefined;\s*seenContext\.current = contextKey;\s*research\.actions\.contextChanged\(\);/);
-  expect(src).toMatch(/if \(open && research\.ready\) research\.actions\.freshIfStale\(\);/);
+  expect(src).toMatch(/if \(open && research\.ready\) research\.actions\.freshIfStale\(\{ preservePins: Boolean\(seed\?\.billCard\) \}\);/);
  });
  it('does so before the seed effect attaches anything',()=>{
-  const fresh=src.indexOf('research.actions.freshIfStale()');
+  const fresh=src.indexOf('research.actions.freshIfStale(');
   expect(fresh).toBeGreaterThan(0);
   expect(fresh).toBeLessThan(src.indexOf('if (seedOwner.current?.seed === seed) return undefined;'));
  });
@@ -696,4 +696,12 @@ it('F430: an empty chat shows the site logo and the empty line, and none of the 
  expect(html).toContain('Work mode — open the evidence behind the answer');
  for (const gone of ['SAMPLE WORKSPACE','PERSONALISED','Ask the live record','Order archives','FOCUS THIS CHAT',
    'FIND AUTHORITY','TRACK MATTER','nter-artistic-pi','document drafting','ai-v2-drafting-wrap']) expect(html).not.toContain(gone);
+});
+
+it('shows the next step for a draft with evidence instead of asking for another attachment', () => {
+ const chat = { id: 'c', attachments: [{ id: 'a', kind: 'document', title: 'Water Bill', document_id: '58feec61-3eac-4705-b060-25d477aec089' }] };
+ fake.research = { ...fake.research, ready: true, loading: false, locked: false, draft: 'Explain this passage.', store: { chats: [chat], activeId: 'c' } };
+ const html = renderToStaticMarkup(<AiPanel lang="en" />);
+ expect(html).toContain('Edit your question or tap Send.');
+ expect(html).not.toContain('Attach a row or file');
 });
