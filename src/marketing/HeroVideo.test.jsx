@@ -48,14 +48,16 @@ describe('the hero video', () => {
     expect(video.muted).toBe(true);
   });
 
-  it('loads and plays, muted, when it scrolls into view, and pauses when it leaves', () => {
+  it('attaches the source before starting muted playback and pauses offscreen', () => {
     render();
     show(true);
+    expect(video.play).not.toHaveBeenCalled();
     const tree = render();
     expect(videoEl(tree).props.src).toBe('/assets/hero-video.mp4');
     expect(video.muted).toBe(true);
     expect(video.play).toHaveBeenCalled();
     show(false);
+    expect(videoEl(render()).props.src).toBe('/assets/hero-video.mp4');
     expect(video.pause).toHaveBeenCalled();
   });
 

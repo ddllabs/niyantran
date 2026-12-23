@@ -156,7 +156,9 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
         <span className="sh red" />
       </div>
       {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe. */}
-      <div className="mkt-login-video"><HeroVideo /></div>
+      <div className="mkt-login-video">
+        <div className="mkt-login-phone"><HeroVideo /></div>
+      </div>
       <main className="mkt-login-card">
         <p className="live">
           <i /> SYS/READY

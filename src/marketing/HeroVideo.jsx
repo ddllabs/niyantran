@@ -17,7 +17,7 @@ export default function HeroVideo({ className = '', label = 'NTER Live TV fact-c
   const box = useRef(null);
   const media = useRef(null);
   const [muted, setMuted] = useState(true);
-  const [inView, setInView] = useState(false);
+  const [visibility, setVisibility] = useState('waiting');
   const player = useMemo(() => ({ mediaRef: media }), []);
 
   // React does not reliably reflect `muted` onto the element, and a browser only autoplays a muted video, so the
@@ -32,27 +32,32 @@ export default function HeroVideo({ className = '', label = 'NTER Live TV fact-c
 
   useEffect(() => {
     const el = box.current;
-    if (!el || typeof IntersectionObserver === 'undefined') { setInView(true); return undefined; }
+    if (!el || typeof IntersectionObserver === 'undefined') { setVisibility('visible'); return undefined; }
     const io = new IntersectionObserver((entries) => {
       const visible = entries.some((e) => e.isIntersecting && e.intersectionRatio > 0);
-      setInView((was) => was || visible);
-      const video = media.current;
-      if (!video) return;
-      if (visible) {
-        if (!autoplayAllowed()) return;
-        Promise.resolve(video.play?.()).catch(() => {});
-      } else if (!video.paused) video.pause?.();
+      setVisibility((previous) => visible ? 'visible' : previous === 'visible' ? 'offscreen' : previous);
     }, { threshold: [0, 0.25] });
     io.observe(el);
     return () => io.disconnect();
   }, []);
+
+  // play() must run after React attaches the source, or the source change can abort playback.
+  useEffect(() => {
+    const video = media.current;
+    if (!video) return;
+    if (visibility === 'visible' && autoplayAllowed()) {
+      Promise.resolve(video.play?.()).catch(() => {});
+    } else if (visibility === 'offscreen' && !video.paused) {
+      video.pause?.();
+    }
+  }, [visibility]);
 
   return (
     <div ref={box} className={`mkt-hero-video ${className}`.trim()}>
       <video
         ref={media}
         className="mkt-hero-video-el"
-        src={inView ? heroVideo : undefined}
+        src={visibility === 'waiting' ? undefined : heroVideo}
         poster={heroPoster}
         muted
         loop
