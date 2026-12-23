@@ -7,6 +7,8 @@
 
 ## Top of the list (closed items)
 
+- [x] **F570 — Block 6 mobile navigation and contextual research.** Implementation `61e3d887`. Compact navigation puts Search in the bottom bar and Files in Account. Phone landscape has full-width record and research views. Phone and tablet bill rows and passages open research in one tap with a source and editable draft. Send requires an explicit action, and Back restores the source. [Spec](../specs/2026-12-23-mobile-research.md) and [verification plan](2026-12-23-mobile-research.md).
+
 - [x] **F561 — Frame the sign-in video and fix muted autoplay.** Block 4 implementation `a25ae8a4`. The portrait video fills the iPhone 17 frame with the Dynamic Island above it. The frame shifts left on desktop and is centered below the form on phones. Chrome and WebKit verified muted autoplay without a click in local desktop and phone viewports. [Spec and verification](../specs/2026-12-03-hero-video.md#block-4--sign-in-video-frame-f561).
 
 - [x] **F560 — Remove the one-minute Live TV fact-check preset.** *Block 2 implementation `08926336`.* Offer 2, 5, 10, 15, 20 and 30 minutes, plus Until I stop where supported. Keep five minutes as the default when affordable, with the recorded-video and re-analysis suggestions using only offered lengths. Keep manual Start and Stop, the server's existing billing and session support, and the guest preview outside this change. Local Chrome at 1,440 px and 390 px verified the six choices, fixed and open-ended Start and Stop, and Start disabled below the two-minute hold. The 11 affected checks failed before the change. Lint, the flag-off build, 12,772 Vitest tests and the 15 paid-start Edge tests passed.
