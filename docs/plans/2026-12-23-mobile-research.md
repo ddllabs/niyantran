@@ -18,3 +18,9 @@ The supervisor owns shell integration, scope review, lint, application tests, bu
 - Opening research and pressing Enter left the request count unchanged. Tapping Send issued one request scoped to the attached document and its verified passage. The primary source must attach before Send is available. The full-tray check preserved the prior draft and pins and let the reader free space and retry.
 - All 12,820 application tests and 2,223 Edge Function tests passed.
 - Lint and the production build passed. The standalone bundle check remains above its 182,508-byte gzip budget on both the base commit (190,106 bytes) and the task build (190,257 bytes).
+
+## Production follow-up
+
+The signed-in check on `ca754b38` confirmed inline bill research on a 390 × 844 phone viewport and a cited answer from a highlighted passage on an 820 × 1180 tablet viewport. Each Enter test kept the draft and made no research request. Each Send submitted one request carrying its sources.
+
+Production also exposed a return-path gap. A focus-triggered entitlement refresh remounted search while Ask AI was open, losing the passage. Keep search mounted through refreshes for the same account and persona. Reset it when the account, persona, or active status changes. Verify the original passage, position, and action focus after Back.

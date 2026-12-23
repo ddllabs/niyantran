@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from './fakeBrowser.js';
 import { elements, harness } from './hookHarness.js';
 
+const session = vi.hoisted(() => ({ userId: 'u1', entitlementChanged: null }));
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal()), ...harness.patch() }));
-vi.mock('../lib/userStore.js', () => ({ sessionUser: () => ({ id: 'u1', type: 'policy', active: true }), userTypeOf: () => ({ id: 'policy', startTab: 'national' }), clearSessionUser: vi.fn() }));
+vi.mock('../lib/userStore.js', () => ({ sessionUser: () => ({ id: session.userId, type: 'policy', active: true }), userTypeOf: () => ({ id: 'policy', startTab: 'national' }), clearSessionUser: vi.fn() }));
 const panel = vi.hoisted(() => ({ aiOpen: false, act: null }));
 vi.mock('./SidePanel.jsx', () => ({ default: () => null, useSidePanel: () => ({ collapsed: false, aiOpen: panel.aiOpen, act: panel.act }) }));
 vi.mock('../desks/DeskView.jsx', () => ({ default: () => null }));
@@ -18,7 +19,14 @@ vi.mock('./CommandSearch.jsx', () => ({ default: () => null }));
 vi.mock('./LiveTvPage.jsx', () => ({ default: () => null }));
 vi.mock('../lib/liveTvClient.js', () => ({ prefetchLiveTvChannels: vi.fn() }));
 vi.mock('../lib/userPrefsSync.js', () => ({ startUserPrefsSync: vi.fn(), hydrateUserPrefs: vi.fn(async () => {}) }));
-vi.mock('../lib/entitlementStore.js', async (importOriginal) => ({ ...(await importOriginal()), refreshEntitlement: vi.fn(), watchEntitlementTransitions: vi.fn(() => () => {}) }));
+vi.mock('../lib/entitlementStore.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshEntitlement: vi.fn(),
+  watchEntitlementTransitions: vi.fn(onChange => {
+    session.entitlementChanged = onChange;
+    return () => { session.entitlementChanged = null; };
+  }),
+}));
 vi.mock('../lib/homeCache.js', () => ({ kickHomeRefreshIfDue: vi.fn() }));
 vi.mock('../lib/siteHead.js', () => ({ setPageTitle: vi.fn() }));
 
@@ -50,9 +58,25 @@ const find = (tree, type) => [...elements(tree)].find((e) => e.type === type)?.p
 const root = (tree) => tree.props.className;
 const pageOpen = (tree) => [...elements(tree)].find((e) => e.props && 'onNavigateDesk' in e.props)?.props.open;
 
-beforeEach(() => { harness.reset(); panel.aiOpen = false; panel.act = vi.fn(); });
+beforeEach(() => { harness.reset(); session.userId = 'u1'; panel.aiOpen = false; panel.act = vi.fn(); });
 // The shell's overlays use the page's Back stack (made on the stub window): dispose it, so no timer or listener outlives the test.
 afterEach(() => { harness.unmount(); resetPageBackStackForTests(); vi.unstubAllGlobals(); });
+
+it('keeps the source search mounted when access is refreshed for the same signed-in account', () => {
+  install('#/national/Bill%20Passage%20Probability%20Index', { phone: false });
+  panel.aiOpen = true;
+  const search = () => [...elements(shell())].find(element => 'phoneSearchRef' in element.props);
+  const before = search();
+  session.entitlementChanged();
+  const refreshed = search();
+  expect(refreshed.key).toBe(before.key);
+  expect(refreshed.props.identity).toBe(before.props.identity);
+  session.userId = 'u2';
+  session.entitlementChanged();
+  const switched = search();
+  expect(switched.key).not.toBe(before.key);
+  expect(switched.props.identity).not.toBe(before.props.identity);
+});
 
 describe('BP-2: the chat is open only where it can be seen', () => {
   it('on a desk, an open chat marks the shell and the phone bars', () => {

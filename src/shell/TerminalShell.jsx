@@ -376,6 +376,8 @@ export default function TerminalShell({ onLogout }) {
   }, [typeId]);
 
   const searchTabs = deskTabs;
+  // A focus-triggered entitlement refresh must leave the passage reader available for Back.
+  const searchIdentity = `${user?.id || user?.email || ''}:${typeId}:${user?.active !== false}`;
 
   function onDesk(id) {
     setAccount(null);
@@ -514,8 +516,8 @@ export default function TerminalShell({ onLogout }) {
         {moduleNavigation && !account ? null : <DeskLandingTabs tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} onDesk={onDesk}/>}
         <div className="shell-header-utilities">
         <DeskDirectory tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}/>
-        <LazyView><DeskCatalogueSearch key={`${user?.id || user?.email || ""}:${userTick}`} tabs={deskTabs} recordTabs={searchTabs} lockedIds={[...lockedIds]}
-          identity={`${user?.id || user?.email || ''}:${userTick}`} lang={lang}
+        <LazyView><DeskCatalogueSearch key={searchIdentity} tabs={deskTabs} recordTabs={searchTabs} lockedIds={[...lockedIds]}
+          identity={searchIdentity} lang={lang}
           aiOpen={chatShown} canAsk={billActions && !restricted && !pageOverWorkspace} phoneSearchRef={searchButtonRef}
           onOpen={hit => {
             onOpen({ tab: hit.tab, feature: hit.feature });
