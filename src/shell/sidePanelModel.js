@@ -57,6 +57,9 @@ export function initialPanel({ hasRail, selected }) {
  * scroll.
  */
 export function panelReducer(state, action, ctx) {
+  if (state.billReturn && ['context', 'landing', 'clear', 'select', 'collapse', 'tab'].includes(action.type)) {
+    state = { ...state, billReturn: null };
+  }
   const tabs = availableTabs(ctx);
   switch (action.type) {
     case 'select': {
@@ -67,15 +70,19 @@ export function panelReducer(state, action, ctx) {
     }
     case 'clear':
       return state.active === 'record' ? resting(state, null) : state;
-    case 'ai-open':
-      return { ...state, active: 'ai', open: true, collapsed: false, mounted: mount(state.mounted, 'ai') };
+    case 'ai-open': {
+      const billReturn = !action.billCard ? null : !action.billCard.row ? 'search'
+        : state.open && state.active === 'record' ? 'record' : 'list';
+      return { ...state, active: 'ai', open: true, collapsed: false, mounted: mount(state.mounted, 'ai'), billReturn };
+    }
     case 'tab':
       if (!tabs.includes(action.tab) || state.active === action.tab) return state;
       return { ...state, active: action.tab, mounted: mount(state.mounted, action.tab) };
     case 'collapse':
       return { ...state, open: false, collapsed: true };
     case 'dismiss-ai':
-      return { ...state, open: false, collapsed: Boolean(ctx.hasRail) };
+      if (state.billReturn === 'record' && ctx.hasRail && ctx.selected) return resting({ ...state, billReturn: null }, ctx.selected);
+      return { ...state, open: false, collapsed: Boolean(ctx.hasRail), billReturn: null };
     case 'landing':
       return { ...state, active: null, open: false, collapsed: false };
     case 'reopen': {
@@ -84,6 +91,7 @@ export function panelReducer(state, action, ctx) {
     }
     case 'close-ai': {
       if (!state.open) return state;
+      if (state.billReturn) return panelReducer(state, { type: 'dismiss-ai' }, ctx);
       if (!ctx.hasRail) return { ...state, open: false };
       return resting(state, ctx.selected);
     }

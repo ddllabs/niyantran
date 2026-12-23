@@ -67,7 +67,7 @@ function pageStorage() {
 // in the catalogue when it arrives gives way to DD News, else the first (useChannelCatalogue).
 function startChannel() {
   const fromUrl = channelFromHash(typeof window !== 'undefined' ? window.location?.hash : '');
-  const last = phoneNow() ? readLast(pageStorage()) : null;
+  const last = phoneNow(PHONE_QUERY) ? readLast(pageStorage()) : null;
   if (fromUrl) return { channelId: fromUrl, list: last?.list || '', restored: true };
   if (last) return { channelId: last.channelId, list: last.list, restored: true };
   return { channelId: 'dd-news', list: '', restored: false };
@@ -813,7 +813,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const stopGuard = useStopFactCheckGuard({
     // While a session is being started (sharing, starting) or runs: leaving the page would end it (the controller's
     // close stops it), and the Stop handler handles all three. 'ending' is already stopping, so Back just leaves.
-    armed: open && factCheck.view?.flag?.available === true && GUARDED_STATUS.has(factCheck.view?.session?.status) && phoneNow(),
+    armed: open && factCheck.view?.flag?.available === true && GUARDED_STATUS.has(factCheck.view?.session?.status) && phoneNow(PHONE_QUERY),
     onStop: factCheck.actions.stop,
   });
 

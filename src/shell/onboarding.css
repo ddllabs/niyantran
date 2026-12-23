@@ -12,7 +12,7 @@
   background: var(--bg);
   color: var(--fg);
 }
-/* F519 (NAV-1): Close is shown on phones only, and only rendered when the chooser can be cancelled. The chooser
+/* F519 (NAV-1): Close is shown in the compact layout and only rendered when the chooser can be cancelled. The chooser
    itself takes focus when it opens; its controls keep their focus ring. */
 .persona-close {
   display: none;
@@ -20,7 +20,7 @@
 .persona-chooser:focus {
   outline: none;
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* Above the phone header (500), the bottom nav (900) and the drawer (940): see the stack in mobileNav.css. The
      height counts its padding, and the end clears the home indicator, so the last buttons are not under anything. */
   .persona-chooser {

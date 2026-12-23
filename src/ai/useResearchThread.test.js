@@ -785,6 +785,14 @@ describe('a fresh chat by default',()=>{
   expect(f.controller.freshIfStale()).toBe(false);
   f.controller.contextChanged();expect(f.controller.freshIfStale()).toBe(true);expect(f.deps.createAiChat).toHaveBeenCalledTimes(2);
  });
+ it('keeps pins in a saved chat when opening a contextual bill, even without typed text',async()=>{
+  const f=await ready();attachable(f);
+  await f.controller.attach(async()=>[{kind:'file',title:'Notes'}]);
+  f.controller.contextChanged();
+  expect(f.controller.freshIfStale({preservePins:true})).toBe(false);
+  expect(f.controller.getSnapshot().chat.attachments).toHaveLength(1);
+  expect(f.sent).toEqual([]);
+ });
  it('keeps an untouched new chat rather than making another',async()=>{
   const f=await ready();f.controller.freshIfStale();f.controller.contextChanged();
   expect(f.controller.freshIfStale()).toBe(false);expect(f.deps.createAiChat).toHaveBeenCalledOnce();

@@ -76,7 +76,7 @@ function DocumentBrowsePage({ collection, onRead }) {
   }
 
   return <div className="document-browse-page" aria-busy={loading}>
-    {page.rows.length > 0 && <DocumentBrowseRows rows={page.rows} onRead={onRead} />}
+    {page.rows.length > 0 && <DocumentBrowseRows rows={page.rows} onRead={(row, trigger) => onRead(row, trigger, collection.id)} />}
     {loading && <p className="bill-search-status" role="status">Loading documents…</p>}
     {page.phase === 'ready' && !page.rows.length && <p className="bill-search-status" role="status">No indexed documents on this page.</p>}
     {page.phase === 'error' && <div className="document-browse-retry">

@@ -19,9 +19,20 @@ describe('MobileBottomNav component', () => {
     expect(html).toContain('aria-label="Home"');
     expect(html).toContain('aria-label="Browse desks"');
     expect(html).toContain('aria-label="Ask AI"');
-    expect(html).toContain('aria-label="Files"');
+    expect(html).toContain('aria-label="Search"');
+    expect(html).not.toContain('aria-label="Files"');
     expect(html).toContain('aria-label="Account"');
     expect(html).toContain('mob-nav-fab');
+  });
+
+  it('opens the existing search dialog directly from the bottom bar', () => {
+    const onOpenSearch = vi.fn();
+    const tree = MobileBottomNav({ onOpenSearch });
+    const search = tree.props.children.find((child) => child.props['aria-label'] === 'Search');
+    const click = { currentTarget: {} };
+    expect(search?.props['aria-haspopup']).toBe('dialog');
+    search.props.onClick(click);
+    expect(onOpenSearch).toHaveBeenCalledExactlyOnceWith(click);
   });
 
   it('renders Hindi labels when lang is hi', () => {
@@ -39,7 +50,7 @@ describe('MobileBottomNav component', () => {
     expect(html).toContain('aria-label="मुख्य पृष्ठ"');
     expect(html).toContain('aria-label="डेस्क नेविगेशन"');
     expect(html).toContain('aria-label="एआई शोध"');
-    expect(html).toContain('aria-label="निजी फ़ाइलें"');
+    expect(html).toContain('aria-label="खोजें"');
     expect(html).toContain('aria-label="खाता एवं क्रेडिट"');
   });
 
@@ -62,8 +73,7 @@ describe('MobileBottomNav component', () => {
         accountOpen={false}
       />
     );
-    expect(htmlFiles).toContain('mob-nav-item active');
-    expect(htmlFiles).toContain('Files');
+    expect(htmlFiles).toMatch(/mob-nav-item active"[^>]*aria-label="Account"/);
 
     const htmlAccount = renderToStaticMarkup(
       <MobileBottomNav

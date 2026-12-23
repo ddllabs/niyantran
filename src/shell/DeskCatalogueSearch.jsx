@@ -105,11 +105,12 @@ export function coverageHost(trigger, doc = typeof document !== 'undefined' ? do
   return trigger?.closest?.('.terminal') || doc?.body || null;
 }
 
-export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedIds = EMPTY, identity, lang = 'en', onOpen, searchRecords }) {
+export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedIds = EMPTY, identity, lang = 'en', onOpen, searchRecords, canAsk, aiOpen, phoneSearchRef }) {
   const [open, setOpen] = useState(false), [mode, setMode] = useState('catalogue');
   const [query, setQuery] = useState(''), [selected, setSelected] = useState(0);
   const [detail, setDetail] = useState(null), [coverage, setCoverage] = useState(null), [attempt, setAttempt] = useState(0);
   const trigger = useRef(null), dialog = useRef(null), input = useRef(null), drag = useRef(null);
+  const billOrigin = useRef(null);
   if (!drag.current) drag.current = createSearchDrag({ getDialog: () => dialog.current, onEnd: () => setOpen(false) });
   const id = useId(), listId = `${id}-results`, titleId = `${id}-title`;
   const results = useMemo(() => searchDeskCatalogue(query), [query]);
@@ -140,10 +141,25 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
   }, []);
   useEffect(() => {
     if (!open) return undefined;
-    const current = dialog.current, returnFocus = trigger.current;
+    const current = dialog.current, returnFocus = phoneNow() && phoneSearchRef?.current || trigger.current;
     current.showModal(); input.current?.focus();
-    return () => { current.close(); returnFocus?.focus(); };
-  }, [open]);
+    return () => { current.close(); returnFocus?.focus(); billOrigin.current = null; };
+  }, [open, phoneSearchRef]);
+  // Keep the dialog tree mounted during research so the reader retains its highlight and expanded text.
+  function askBill({ document_id, title, document_role, chunk_id, char_from, char_to, text_hash }, button) {
+    billOrigin.current = { button, scrollTop: dialog.current.scrollTop, route: window.location.hash };
+    dialog.current.close();
+    openAiResearch({ billCard: { document_id, title, document_role, chunk_id, char_from, char_to, text_hash } });
+  }
+  useEffect(() => {
+    if (aiOpen || !open || !billOrigin.current) return;
+    const { route, button, scrollTop } = billOrigin.current;
+    billOrigin.current = null;
+    if (route !== window.location.hash) { setOpen(false); return; }
+    dialog.current.showModal();
+    button.focus({ preventScroll: true });
+    dialog.current.scrollTop = scrollTop;
+  }, [open, aiOpen]);
   useEffect(() => () => drag.current.dispose(), []);
   useEffect(() => {
     if (open) dialog.current?.querySelector('input')?.focus();
@@ -203,6 +219,7 @@ export default function DeskCatalogueSearch({ tabs, recordTabs = EMPTY, lockedId
         <div className="catalogue-footer">Every module, one search.<span>↵ Select a result to explore</span></div>
       </> : mode === 'documents' && visibleCollections.length > 0 ? <DocumentCollectionSearch
         key={visibleCollections.map(c => c.id).join(',')} collections={visibleCollections} query={query} onQuery={setQuery}
+        onAskBill={canAsk ? askBill : undefined}
         onAskQuestion={({ document_id, title }) => {
           dialog.current?.close();
           setOpen(false);

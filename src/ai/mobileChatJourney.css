@@ -12,7 +12,7 @@
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .ai-v2-mob-back {
     display: inline-flex;
     align-items: center;
@@ -774,11 +774,23 @@
 /* --------------------------------------------------------------------------
    F510 (CHAT-8): tap areas of at least 44 by 44 px on phones, the same width as the phone layout
    (PHONE_QUERY, usePhoneLayout.js). The composer's attach, Focus, web search, dictation and model
-   controls get the full box; Send keeps its 36 px circle and gains the rest as a hit area; the evidence
+   controls and Send get the full box. The evidence
    viewer's Back and Close get a 44 px box (the Close's box has no border until hovered, so nothing
    visible grows).
    -------------------------------------------------------------------------- */
-@media (max-width: 768px) {
+@media (max-width: 1100px) {
+  .side-panel-actions .is-bill-back {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-send {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-comp-clip {
     width: 44px;
     height: 44px;
@@ -792,12 +804,6 @@
     width: 44px;
     height: 44px;
     flex-basis: 44px;
-  }
-
-  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-send::after {
-    content: "";
-    position: absolute;
-    inset: -4px;
   }
 
   .ai-work-bar > .ai-work-close {
@@ -817,7 +823,7 @@
    row cut at the screen edge; they wrap now, each a chip of the shared button set (36 px, a 44 px hit area), their text
    wrapping inside. The message box is 44 px. Delete's x was #9ca3af (2.54:1); it is the app's muted text colour.
    -------------------------------------------------------------------------- */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   /* F551 (the developer's review, 2026-12-03): wrapped, three long follow-ups stacked into a column that took a third of
      the screen. They are one row again, swiped sideways: each chip at most 80% of the row so the next one shows at the
      edge, its text on up to two lines (the rest ellipsised), snapping to a chip's start. The row's 4px padding keeps
@@ -872,4 +878,21 @@
 
 .ai-v2-history-portal .ai-v2-history-del:not(:hover) {
   color: var(--muted);
+}
+
+/* Leave room for Send below long drafts, even on short landscape screens. */
+@media (max-width: 960px) and (max-height: 500px) {
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-empty-logo { display: none; }
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-empty-chat { padding-block: 0; }
+  .ai-shell.ai-shell-research.ai-shell-v2 :is(.ai-v2-body, .ai-v2-foot) { padding-block: 4px; }
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-foot { gap: 2px; }
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-foot > .ai-foot { padding-block: 0; }
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-v2-composer textarea {
+    max-height: clamp(44px, 100dvh - 320px, 120px);
+    overflow-y: auto;
+  }
+  .ai-shell.ai-shell-research.ai-shell-v2 .ai-attachment-tray {
+    max-height: 22dvh;
+    overflow-y: auto;
+  }
 }

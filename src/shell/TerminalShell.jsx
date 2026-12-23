@@ -42,6 +42,7 @@ import LazyView from './LazyView.jsx';
 import ProfileCredits from './credits/BalancePill.jsx';
 import { ACCOUNT_SECTIONS, deskRouteFor, goAccount, parseAccountHash } from './credits/accountRoute.js';
 import { OPEN_BILLING_EVENT } from '../ai/CreditBalance.jsx';
+import usePhoneLayout, { useBillActions } from '../ai/usePhoneLayout.js';
 // Live TV's code is asked for as early as it can be known to be wanted (see warmLiveTv below), not at first render.
 const loadLiveTv = () => import('./LiveTvPage.jsx');
 const LiveTvPage = lazy(loadLiveTv);
@@ -67,13 +68,9 @@ import './mobileNav.css';
 const warmLiveTv = () => { void loadLiveTv(); void prefetchLiveTvChannels(); };
 if (parseLiveTvHash()) warmLiveTv();
 
-/** The shell's phone layout (mobileNav.css): the phone bars and the account sheet. */
-const PHONE_QUERY = '(max-width: 768px)';
-
 /**
- * F511 (SHELL-1): the account sheet's Search opens the top bar's catalogue search. The click waits for the next
- * tick, after the sheet has closed and the page behind it is no longer inert; if the search (a lazy chunk) is not
- * there yet it tries again a few times.
+ * The compact Search button opens the same catalogue as the desktop trigger. Give any closing
+ * overlay time to release focus and retry if the lazy trigger has not loaded.
  */
 export function openCatalogueSearchSoon(doc, { schedule = (fn, ms) => setTimeout(fn, ms), tries = 10 } = {}) {
   const attempt = (left) => {
@@ -117,12 +114,14 @@ export default function TerminalShell({ onLogout }) {
   const [aiBarSlot, setAiBarSlot] = useState(null);
   // F511: the bottom nav's Account button, where focus returns when the account sheet closes.
   const accountButtonRef = useRef(null);
+  const searchButtonRef = useRef(null);
   // F525 (2): the record panel's phone sheet is open (SidePanel reports it). The workspace gets a class for it, so the
   // sheet's layer rule does not depend on :has(), which Chrome before 105 and Safari before 15.4 lack.
   const [recordSheet, setRecordSheet] = useState(false);
   // Review fix 1: the sheet is the phone's (it holds focus and makes the page inert); on a desktop the avatar's
   // popover is the account menu, so the sheet is not rendered there at all.
-  const phoneLayout = typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY)?.matches);
+  const phoneLayout = usePhoneLayout();
+  const billActions = useBillActions();
   const [userTick, setUserTick] = useState(0);
   const typeId = userTypeOf(user?.type).id;
   const typeMeta = userTypeOf(typeId);
@@ -454,6 +453,11 @@ export default function TerminalShell({ onLogout }) {
   // only while it can be seen: the phone bars (and the CSS that lays the chat over the work area) follow this.
   const pageOverWorkspace = Boolean(account || liveTvOpen);
   const chatShown = Boolean(panel.aiOpen) && !pageOverWorkspace;
+  const researchBackLabel = {
+    list: hi ? 'बिल सूची पर वापस जाएँ' : 'Back to bills',
+    record: hi ? 'रिकॉर्ड पर वापस जाएँ' : 'Back to record',
+    search: hi ? 'खोज पर वापस जाएँ' : 'Back to search',
+  }[panel.state?.billReturn];
   // F511 (SHELL-1): the phone tools (account sheet) use the top bar's own controls and state.
   const refreshLabel = v6Landing ? 'Refresh desk summaries' : 'Refresh feed';
   const openCatalogueSearch = () => { if (typeof document !== 'undefined') openCatalogueSearchSoon(document); };
@@ -492,6 +496,8 @@ export default function TerminalShell({ onLogout }) {
       <MobileHeader
         aiOpen={chatShown}
         aiSlotRef={setAiBarSlot}
+        aiBackLabel={researchBackLabel}
+        onAiBack={() => panel.act({ type: 'dismiss-ai' })}
         navOpen={railOpen}
         onOpenNav={() => setRailOpen((open) => !open)}
         onLiveTv={() => { setProfileOpen(false); goLiveTv(); }}
@@ -510,6 +516,7 @@ export default function TerminalShell({ onLogout }) {
         <DeskDirectory tab={liveTvOpen || filesOpen ? null : tab} lang={lang} tabs={deskTabs} lockedIds={lockedIds} onDesk={onDesk}/>
         <LazyView><DeskCatalogueSearch key={`${user?.id || user?.email || ""}:${userTick}`} tabs={deskTabs} recordTabs={searchTabs} lockedIds={[...lockedIds]}
           identity={`${user?.id || user?.email || ''}:${userTick}`} lang={lang}
+          aiOpen={chatShown} canAsk={billActions && !restricted && !pageOverWorkspace} phoneSearchRef={searchButtonRef}
           onOpen={hit => {
             onOpen({ tab: hit.tab, feature: hit.feature });
             if (hit.kind === 'record') {
@@ -566,7 +573,7 @@ export default function TerminalShell({ onLogout }) {
           </button>
           <button
             type="button"
-            className={`icon-btn${filesOpen ? ' on' : ''}`}
+            className={`icon-btn header-private-files${filesOpen ? ' on' : ''}`}
             onClick={() => {
               setFilesOpen((f) => {
                 const next = !f;
@@ -739,6 +746,7 @@ export default function TerminalShell({ onLogout }) {
               onClearViz={onClearViz}
               onReveal={onReveal}
               workspaceScope={workspace}
+              billActions={billActions}
             /></LazyView></div></>
           )}
         </main>
@@ -754,6 +762,8 @@ export default function TerminalShell({ onLogout }) {
           tab={tab}
           featureName={featureName}
           phoneBarSlot={aiBarSlot}
+          researchBackLabel={researchBackLabel}
+          billActions={billActions}
           // F525 (1): Live TV and the credits page hide the workspace; the record sheet under them is not shown, so
           // it does not keep the page inert and unscrollable.
           covered={pageOverWorkspace}
@@ -780,7 +790,6 @@ export default function TerminalShell({ onLogout }) {
           refreshLabel={refreshLabel}
           returnFocusRef={accountButtonRef}
           onClose={() => setProfileOpen(false)}
-          onSearch={openCatalogueSearch}
           onRefresh={() => setReload((n) => n + 1)}
           onToggleLang={() => setLang(hi ? 'en' : 'hi')}
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
@@ -803,6 +812,7 @@ export default function TerminalShell({ onLogout }) {
         liveTvOpen={Boolean(liveTvOpen)}
         desksOpen={railOpen}
         accountRef={accountButtonRef}
+        searchRef={searchButtonRef}
         // F479: Home leaves the file manager and the account sheet; a desk change alone left them on screen.
         onDesk={(id) => { setFilesOpen(false); setProfileOpen(false); onDesk(id); }}
         onOpenDesks={() => { setProfileOpen(false); setRailOpen((o) => !o); }}
@@ -820,10 +830,10 @@ export default function TerminalShell({ onLogout }) {
           }
           panel.act({ type: 'ai-open' });
         }}
-        onOpenFiles={() => {
+        onOpenSearch={() => {
           setProfileOpen(false);
-          setFilesOpen(true);
-          if (typeof location !== 'undefined') location.hash = '#/files';
+          setRailOpen(false);
+          openCatalogueSearch();
         }}
         onOpenAccount={() => {
           setProfileOpen((o) => !o);

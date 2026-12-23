@@ -28,6 +28,7 @@ import { isGlobalResourcesTable, isHeadsOfStateFeature, isGlobalCommoditiesFeatu
 import { isEnergyFeature, isGeonomicsTable } from '../lib/geonomics.js';
 import {
   featureMenuLabel,
+  isBillPassageFeature,
   isBudgetFeature,
   isDelimitationFeature,
   isIndustryFeature,
@@ -125,10 +126,12 @@ export default function DeskView({
   vizFilter: savedVizFilter,
   onClearViz,
   onReveal,
+  billActions,
   workspaceScope = '',
 }) {
-  // F535 (DSN-6): on a phone a row's title is not a link to the source; a tap anywhere on the row opens the record.
+  // F535 (DSN-6): on a phone the title opens the record. The bill action owns its tap.
   const phone = phoneNow();
+  const showBillAsk = billActions && isBillPassageFeature(featureName);
   const [q, setQ] = useWorkspaceState('table.q', '', workspaceScope);
   const deferredQ = useDeferredValue(q);
   const [savedSort, setSort] = useWorkspaceState('table.sort', { key: '', dir: 'asc' }, workspaceScope);
@@ -953,6 +956,7 @@ export default function DeskView({
                         Boolean(selected && deskRowKey(selected) === deskRowKey(row));
                       const close = /central tender/i.test(featureName) ? tenderCloseBand(row) : null;
                       const rowClass = [on ? 'on' : '', close?.tone ? `close-${close.tone}` : ''].filter(Boolean).join(' ');
+                      const canAskAboutBill = showBillAsk && row.status !== 'source_status';
                       let detailCount = 0;
                       return (
                         <tr
@@ -995,7 +999,7 @@ export default function DeskView({
                                 }
                               >
                                 {ci === 0 ? (
-                                  <span className="name-cell">
+                                  <span className={canAskAboutBill ? 'name-cell has-bill-action' : 'name-cell'}>
                                     <i className="status-dot" />
                                     {href && !phone ? (
                                       <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
@@ -1004,6 +1008,13 @@ export default function DeskView({
                                     ) : (
                                       <span className="name-link">{display}</span>
                                     )}
+                                    {canAskAboutBill && <button type="button" className="rp-ask bill-ask"
+                                      aria-label={'Ask AI about ' + (row.bill_name || row.title || display)}
+                                      onClick={event => {
+                                        event.stopPropagation();
+                                        event.currentTarget.focus({ preventScroll: true });
+                                        openAiResearch({ billCard: { row } });
+                                      }}>Ask AI</button>}
                                     <CorpusCapability row={row} feed={feed} />
                                   </span>
                                 ) : c.pill && text !== '-' ? (

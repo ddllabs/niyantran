@@ -43,11 +43,8 @@ export function holdSheetFocus(sheet, { returnTo } = {}) {
 /**
  * F479: the Account sheet on phones. The desktop profile popover lives in the top bar, which phones hide, so
  * Account (bottom nav) opens this instead: who is signed in, the plan, and the popover's actions. Each action
- * closes the sheet first, as the popover's do. CSS shows it under 768 px only (mobileNav.css).
- *
- * F511 (SHELL-1): the top bar's other tools are here too, with the desktop controls' state: Search (the catalogue
- * search), Refresh, Language and Theme. Search and Refresh close the sheet first; Language and Theme switch in
- * place, so the sheet shows the change.
+ * closes the sheet first, as the popover's do. The bottom bar opens Search directly. Language and Theme switch
+ * in place so the sheet shows the change.
  */
 export default function MobileAccountSheet({
   user,
@@ -57,7 +54,6 @@ export default function MobileAccountSheet({
   refreshLabel = 'Refresh feed',
   returnFocusRef,
   onClose,
-  onSearch,
   onRefresh,
   onToggleLang,
   onToggleTheme,
@@ -100,10 +96,6 @@ export default function MobileAccountSheet({
           {planLabel ? <span>{hi ? 'प्लान' : 'Plan'}: {planLabel}</span> : null}
         </div>
         <div className="mob-account-tools" role="group" aria-label={hi ? 'टूल' : 'Tools'}>
-          <button type="button" className="mob-account-action" data-action="search" onClick={run(onSearch)}
-            aria-label={hi ? 'डेस्क, मॉड्यूल और रिकॉर्ड खोजें' : 'Search desks, modules and records'}>
-            {hi ? 'खोजें' : 'Search'}
-          </button>
           <button type="button" className="mob-account-action" data-action="refresh" onClick={run(onRefresh)} aria-label={refreshLabel}>
             {hi ? 'रीफ़्रेश' : 'Refresh'}
           </button>

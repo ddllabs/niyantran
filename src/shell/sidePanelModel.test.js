@@ -66,6 +66,23 @@ describe('the active tab', () => {
       .toMatchObject({ active: 'ai', open: true, mounted: ['ai'] });
   });
 
+  it.each(['dismiss-ai', 'close-ai'])('%s returns to the original bill view and ignores an old selection under search', type => {
+    const selected = { hasRail: true, selected: row };
+    const open = (state, billCard) => panelReducer(state, { type: 'ai-open', billCard }, selected);
+    const record = initialPanel(selected);
+    const ai = open(record, { row });
+    expect(ai.billReturn).toBe('record');
+    expect(panelReducer(ai, { type }, selected)).toMatchObject({ active: 'record', open: true, mounted: ['record', 'ai'] });
+    const list = panelReducer(record, { type: 'collapse' }, selected);
+    const fromList = open(list, { row });
+    expect(fromList.billReturn).toBe('list');
+    expect(panelReducer(fromList, { type }, selected)).toMatchObject({ open: false, collapsed: true });
+    const search = open(list, { document_id: 'bill' });
+    expect(search.billReturn).toBe('search');
+    expect(panelReducer(search, { type }, selected)).toMatchObject({ open: false, collapsed: true });
+    expect(panelReducer(ai, { type: 'context' }, rail).billReturn).toBeFalsy();
+  });
+
   it('selecting a row while on AI keeps AI (the chat is not interrupted); Record becomes available', () => {
     const ai = panelReducer(initialPanel(rail), { type: 'ai-open' }, rail);
     expect(panelReducer(ai, { type: 'select', row }, { hasRail: true, selected: row }).active).toBe('ai');

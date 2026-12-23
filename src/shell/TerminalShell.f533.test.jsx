@@ -27,11 +27,12 @@ const { writeWorkspace, workspaceScopeKey, clearWorkspace } = await import('./wo
 const { deskRowKey } = await import('../lib/deskRows.js');
 const { parseDeskHash } = await import('../lib/deskRoute.js');
 const { resetPageBackStackForTests } = await import('./backStack.js');
+const { PHONE_QUERY } = await import('../ai/usePhoneLayout.js');
 
 let b;
 function install(hash, { phone = true } = {}) {
   b = fakeBrowser(hash);
-  b.matchMedia = (query) => ({ matches: phone && query === '(max-width: 768px)', addEventListener() {}, removeEventListener() {} });
+  b.matchMedia = (query) => ({ matches: phone && query === PHONE_QUERY, addEventListener() {}, removeEventListener() {} });
   const doc = fakeBrowser();
   doc.documentElement = { lang: 'en', setAttribute() {}, removeAttribute() {}, getAttribute: () => null };
   doc.querySelector = () => null;

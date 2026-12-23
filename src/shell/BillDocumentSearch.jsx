@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, BookOpen, Search, Sparkles } from 'lucide-react';
 import SourceReader, { safeSourceUrl } from '../ai/SourceReader.jsx';
-import { isIndexedQuestionCard } from '../ai/questionCardResearch.js';
+import { isIndexedCard } from '../ai/questionCardResearch.js';
 import { lowerAsDatabase, snippetParts } from '../ai/page-viewer/searchModel.js';
 import { supabase } from '../lib/supabaseClient.js';
 import { normalise } from '../lib/textNormalise.js';
@@ -66,7 +66,7 @@ export async function searchRelatedCollections(query, signal, collections, clien
 
 const MATCH_LABELS = { title: 'Title match', alias: 'Title alias', passage: 'Passage match', reference: 'Reference match', semantic: 'Related passage' };
 
-export function BillDocumentResults({ rows, onPassage, onAskQuestion, openUnlinkedDocuments = false, query = '' }) {
+export function BillDocumentResults({ rows, onPassage, onAsk, openUnlinkedDocuments = false, query = '' }) {
   const needle = lowerAsDatabase(normalise(query));
   return <ul className="bill-search-results">
     {rows.map(row => {
@@ -81,14 +81,14 @@ export function BillDocumentResults({ rows, onPassage, onAskQuestion, openUnlink
         {row.excerpt && <p>{snippetParts(normalise(row.excerpt), needle, { cutStart: false, cutEnd: false })
           .map((part, index) => part.match ? <mark key={index}>{part.text}</mark> : part.text)}</p>}
         {openInReader
-          ? <button type="button" className="bill-search-action" onClick={() => onPassage(row)}>
+          ? <button type="button" className="bill-search-action" onClick={event => onPassage(row, event.currentTarget)}>
               <BookOpen size={15} aria-hidden="true" />{action}
             </button>
           : url && <a className="bill-search-action" href={url} target="_blank" rel="noreferrer">
               Open source file<ArrowUpRight size={15} aria-hidden="true" />
             </a>}
-        {onAskQuestion && isIndexedQuestionCard(row) && <button type="button" className="bill-search-action"
-          aria-label={'Ask AI about ' + row.title} onClick={() => onAskQuestion(row)}>
+        {onAsk && isIndexedCard(row) && <button type="button" className="bill-search-action"
+          aria-label={'Ask AI about ' + row.title} onClick={event => onAsk(row, event.currentTarget)}>
           <Sparkles size={15} aria-hidden="true" />Ask AI
         </button>}
       </li>;
@@ -96,25 +96,26 @@ export function BillDocumentResults({ rows, onPassage, onAskQuestion, openUnlink
   </ul>;
 }
 
-export function BillSearchResults({ lexical, semantic, onPassage, onAskQuestion, collection = DOCUMENT_COLLECTIONS[0], grouped = false, query = '' }) {
+export function BillSearchResults({ lexical, semantic, onPassage, onAskQuestion, onAskBill, collection = DOCUMENT_COLLECTIONS[0], grouped = false, query = '' }) {
   const Heading = grouped ? 'h4' : 'h3';
   const exactIds = new Set(lexical.rows.map(row => row.document_id));
   const related = lexical.phase === 'loading' ? [] : semantic.rows.filter(row => !exactIds.has(row.document_id));
   const empty = lexical.phase === 'ready' && semantic.phase === 'ready' && !lexical.rows.length && !related.length;
-  const ask = collection.id === 'questions' ? onAskQuestion : undefined;
+  const ask = collection.id === 'questions' ? onAskQuestion : collection.id === 'bills' ? onAskBill : undefined;
+  const read = (row, trigger) => onPassage(row, trigger, collection.id);
   return <>
     {lexical.phase === 'idle' && <p className="bill-search-status">{collection.label} · Titles, {collection.referenceLabel && `${collection.referenceLabel}, `}phrases and related passages</p>}
     {lexical.phase === 'loading' && <p className="bill-search-status" role="status">Searching {collection.label}…</p>}
     {lexical.phase === 'error' && <p className="bill-search-status" role="status">Title and phrase search is unavailable. Try again.</p>}
     {lexical.rows.length > 0 && <>
       <Heading className="bill-search-group">Title and phrase matches</Heading>
-      <BillDocumentResults rows={lexical.rows} onPassage={onPassage} onAskQuestion={ask} query={query} openUnlinkedDocuments={collection.openUnlinkedDocuments} />
+      <BillDocumentResults rows={lexical.rows} onPassage={read} onAsk={ask} query={query} openUnlinkedDocuments={collection.openUnlinkedDocuments} />
     </>}
     {semantic.phase === 'loading' && <p className="bill-search-status" role="status">Looking for related passages…</p>}
     {semantic.phase === 'error' && <p className="bill-search-status" role="status">Related passages are temporarily unavailable.</p>}
     {related.length > 0 && <>
       <Heading className="bill-search-group">Related passages</Heading>
-      <BillDocumentResults rows={related} onPassage={onPassage} onAskQuestion={ask} query={query} />
+      <BillDocumentResults rows={related} onPassage={read} onAsk={ask} query={query} />
     </>}
     {empty && <p className="bill-search-status" role="status">No matches in {collection.label}.</p>}
   </>;
@@ -129,16 +130,16 @@ function settledRows(rows) {
   return rows === null ? UNAVAILABLE : { phase: 'ready', rows };
 }
 
-export function GroupedDocumentResults({ collections, lexical, semantic, onPassage, onAskQuestion, query }) {
+export function GroupedDocumentResults({ collections, lexical, semantic, onPassage, onAskQuestion, onAskBill, query }) {
   return collections.filter(item => lexical[item.id]).map(item => (
     <section key={item.id} className="bill-search-collection" aria-label={item.label}>
       <h3 className="bill-search-collection-title">{item.label}</h3>
-      <BillSearchResults lexical={lexical[item.id]} semantic={semantic[item.id]} collection={item} onPassage={onPassage} onAskQuestion={onAskQuestion} query={query} grouped />
+      <BillSearchResults lexical={lexical[item.id]} semantic={semantic[item.id]} collection={item} onPassage={onPassage} onAskQuestion={onAskQuestion} onAskBill={onAskBill} query={query} grouped />
     </section>
   ));
 }
 
-export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion, collections = DOCUMENT_COLLECTIONS }) {
+export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion, onAskBill, collections = DOCUMENT_COLLECTIONS }) {
   const request = useRef(null);
   const returnToSource = useRef(null);
   const [lexical, setLexical] = useState({});
@@ -160,7 +161,9 @@ export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion
 
   useEffect(() => {
     if (!passage && returnToSource.current) {
-      returnToSource.current.focus();
+      const { trigger, dialog, scrollTop } = returnToSource.current;
+      trigger?.focus({ preventScroll: true });
+      if (dialog) dialog.scrollTop = scrollTop;
       returnToSource.current = null;
     }
   }, [passage]);
@@ -205,16 +208,24 @@ export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion
     setSemantic({});
   }
 
-  function showPassage(row, trigger) {
-    returnToSource.current = trigger ?? null;
-    setPassage({ ...row, kind: 'text', source_kind: 'document' });
+  function showPassage(row, trigger, sourceCollection) {
+    const dialog = trigger?.closest('dialog');
+    returnToSource.current = { trigger, dialog, scrollTop: dialog?.scrollTop };
+    setPassage({ ...row, sourceCollection, kind: 'text', source_kind: 'document' });
   }
 
   return <>
     {passage && <div className="bill-search-reader">
-      <button type="button" className="bill-search-action" autoFocus onClick={() => setPassage(null)}>
-        <ArrowLeft size={15} aria-hidden="true" />Back to results
-      </button>
+      <div className="bill-reader-actions">
+        <button type="button" className="bill-search-action" autoFocus onClick={() => setPassage(null)}>
+          <ArrowLeft size={15} aria-hidden="true" />Back to results
+        </button>
+        {onAskBill && passage.sourceCollection === 'bills' && isIndexedCard(passage) &&
+          <button type="button" className="bill-search-action" aria-label={'Ask AI about ' + passage.title}
+            onClick={event => onAskBill(passage, event.currentTarget)}>
+            <Sparkles size={15} aria-hidden="true" />Ask AI
+          </button>}
+      </div>
       <SourceReader citation={passage} />
     </div>}
     <div hidden={Boolean(passage)}>
@@ -238,9 +249,9 @@ export default function DocumentCollectionSearch({ query, onQuery, onAskQuestion
         <button type="submit" disabled={term.length < 2 || term.length > MAX_QUERY || loading}>Search</button>
       </form>
       {grouped
-        ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />
+        ? <GroupedDocumentResults collections={targets} lexical={lexical} semantic={semantic} onPassage={showPassage} onAskQuestion={onAskQuestion} onAskBill={onAskBill} query={term} />
         : (term || collections.length === 1) && <BillSearchResults lexical={lexical[collection.id] ?? EMPTY} semantic={semantic[collection.id] ?? EMPTY}
-            collection={collection} onPassage={showPassage} onAskQuestion={onAskQuestion} query={term} />}
+            collection={collection} onPassage={showPassage} onAskQuestion={onAskQuestion} onAskBill={onAskBill} query={term} />}
       {!term && <DocumentBrowse collections={collections} onRead={showPassage} />}
     </div>
   </>;

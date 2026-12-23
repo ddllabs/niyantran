@@ -34,7 +34,7 @@ describe('MobileAccountSheet', () => {
   it('has the phone tools and the five actions, Log out last and distinct', () => {
     const tree = MobileAccountSheet({ user, lang: 'en', ...handlers() });
     const labels = find(tree, (n) => n.type === 'button' && n.props['data-action']).map((n) => n.props['data-action']);
-    expect(labels).toEqual(['search', 'refresh', 'lang', 'theme', 'credits', 'files', 'plan', 'persona', 'logout']);
+    expect(labels).toEqual(['refresh', 'lang', 'theme', 'credits', 'files', 'plan', 'persona', 'logout']);
     expect(renderToStaticMarkup(tree)).toMatch(/class="[^"]*mob-account-logout[^"]*"[^>]*data-action="logout"/);
   });
 
@@ -80,31 +80,30 @@ describe('MobileAccountSheet', () => {
   });
 });
 
-// F511 (SHELL-1): Search, Refresh, Language and Theme, each a named control.
+// Refresh, Language and Theme remain available from Account.
 describe('the phone tools in the sheet', () => {
   const press = (tree, action) => find(tree, (n) => n.props?.['data-action'] === action)[0].props.onClick();
   it('names each control', () => {
     const out = renderToStaticMarkup(<MobileAccountSheet user={user} lang="en" theme="light" refreshLabel="Refresh feed" {...handlers()} />);
-    expect(out).toMatch(/data-action="search"[^>]*aria-label="Search desks, modules and records"|aria-label="Search desks, modules and records"[^>]*data-action="search"/);
+    expect(out).not.toContain('data-action="search"');
     expect(out).toMatch(/aria-label="Refresh feed"/);
     expect(out).toContain('Switch to हिन्दी');
     expect(out).toMatch(/data-action="theme" aria-pressed="false"/);
     expect(renderToStaticMarkup(<MobileAccountSheet user={user} lang="en" theme="dark" {...handlers()} />)).toMatch(/data-action="theme" aria-pressed="true"/);
     expect(renderToStaticMarkup(<MobileAccountSheet user={user} lang="hi" {...handlers()} />)).toContain('English में बदलें');
   });
-  it('Search and Refresh close the sheet first; Language and Theme switch in place', () => {
-    const h = { ...handlers(), onSearch: vi.fn(), onRefresh: vi.fn(), onToggleLang: vi.fn(), onToggleTheme: vi.fn() };
+  it('Refresh closes the sheet first; Language and Theme switch in place', () => {
+    const h = { ...handlers(), onRefresh: vi.fn(), onToggleLang: vi.fn(), onToggleTheme: vi.fn() };
     const order = [];
     h.onClose.mockImplementation(() => order.push('close'));
-    h.onSearch.mockImplementation(() => order.push('search'));
     h.onRefresh.mockImplementation(() => order.push('refresh'));
     const tree = MobileAccountSheet({ user, lang: 'en', ...h });
-    press(tree, 'search'); press(tree, 'refresh');
-    expect(order).toEqual(['close', 'search', 'close', 'refresh']);
+    press(tree, 'refresh');
+    expect(order).toEqual(['close', 'refresh']);
     press(tree, 'lang'); press(tree, 'theme');
     expect(h.onToggleLang).toHaveBeenCalledOnce();
     expect(h.onToggleTheme).toHaveBeenCalledOnce();
-    expect(h.onClose).toHaveBeenCalledTimes(2);
+    expect(h.onClose).toHaveBeenCalledOnce();
   });
 });
 

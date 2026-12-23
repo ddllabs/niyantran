@@ -13,6 +13,7 @@
  * new page steps over it. Forward onto an entry never reopens anything.
  */
 import { useEffect, useRef } from 'react';
+import { PHONE_QUERY as COMPACT_QUERY } from '../ai/usePhoneLayout.js';
 
 const KEY = 'nterBack';
 // Our own Back (history.go) normally arrives at once; this only unblocks opens if it never does.
@@ -201,10 +202,10 @@ export function resetPageBackStackForTests() {
   made.clear();
 }
 
-/** The shell's phone width (mobileNav.css, TerminalShell, usePhoneLayout). */
+/** Live TV and fact-check have their own width-only phone layout. */
 export const PHONE_QUERY = '(max-width: 768px)';
 /** Whether the window matches a phone query now; false without a window, so desktop behaviour is the default. */
-export function phoneNow(query = PHONE_QUERY) {
+export function phoneNow(query = COMPACT_QUERY) {
   try { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches === true; } catch { return false; }
 }
 

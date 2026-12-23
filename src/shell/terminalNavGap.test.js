@@ -6,15 +6,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('./mobileNav.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const phoneBlocks = () => {
+const phoneBlocks = (condition = "") => {
   const out = [];
-  const re = /@media\s*\(max-width:\s*768px\)\s*\{/g;
+  const re = /@media\s*\(max-width:\s*768px\)(?:\s*,[^{}]+)?\s*\{/g;
   let m;
   while ((m = re.exec(css))) {
     let depth = 0;
     for (let i = m.index + m[0].length - 1; i < css.length; i += 1) {
       if (css[i] === '{') depth += 1;
-      if (css[i] === '}' && (depth -= 1) === 0) { out.push(css.slice(m.index, i + 1)); re.lastIndex = i; break; }
+      if (css[i] === '}' && (depth -= 1) === 0) {
+        if (m[0].includes(condition)) out.push(css.slice(m.index, i + 1));
+        re.lastIndex = i;
+        break;
+      }
     }
   }
   return out.join('\n');
@@ -31,4 +35,11 @@ describe('the phone terminal ends at the bottom nav', () => {
   it('does not pad the collapsed record panel a second time', () => {
     expect(rules(css, '.workspace.panel-collapsed')).not.toMatch(/padding-bottom/);
   });
+});
+
+it('shows the compact navigation and a single record surface on short landscape phones', () => {
+  const landscape = phoneBlocks('(max-width: 960px) and (max-height: 500px)');
+  expect(rules(landscape, '.mobile-bottom-nav')).toMatch(/display:\s*flex/);
+  expect(rules(landscape, '.side-panel.is-sheet')).toMatch(/position:\s*fixed/);
+  expect(rules(landscape, '.workspace.has-record-sheet')).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\)/);
 });
