@@ -24,14 +24,52 @@
 
 /* Sign-in, wide screens: beside the card, centred in the free space to its right, as tall as the screen allows. */
 .mkt-login-video {
-  --hero-video-w: min(360px, calc((100vw - 420px) / 2 - 48px), calc((100dvh - 72px - 64px) * 9 / 16));
+  --phone-aspect: 71.5 / 149.6;
+  --hero-video-w: min(360px, calc((100vw - 420px) / 2 - 48px), calc((100dvh - 72px - 64px) * var(--phone-aspect)));
   position: absolute;
   top: 50%;
-  right: calc(((100vw - 420px) / 2 - var(--hero-video-w)) / 2);
+  right: calc(((100vw - 420px) / 2 - var(--hero-video-w)) / 2 + clamp(20px, 2.7vw, 40px));
   transform: translateY(-50%);
   z-index: 2;
 }
-.mkt-login-video > .mkt-hero-video { margin: 0; }
+/* iPhone 17 body at its published 71.5 × 149.6 mm proportions. */
+.mkt-login-phone {
+  --iphone-frame: url('./media/iphone-17-frame.png');
+  position: relative;
+  width: var(--hero-video-w);
+  max-width: 100%;
+  aspect-ratio: var(--phone-aspect);
+  margin-inline: auto;
+  background: var(--iphone-frame) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 18px 28px rgba(16, 24, 39, 0.22));
+}
+.mkt-login-phone > .mkt-hero-video {
+  position: absolute;
+  inset: 1.65% 4%;
+  width: auto;
+  aspect-ratio: auto;
+  margin: 0;
+  border-radius: 15% / 7%;
+  box-shadow: none;
+}
+/* Overlay just the Dynamic Island from the same frame, above moving video. */
+.mkt-login-phone::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: var(--iphone-frame) center / 100% 100% no-repeat;
+  clip-path: inset(3.2% 35.6% 92.75% round 999px);
+  pointer-events: none;
+}
+.mkt-login-phone > .mkt-hero-video:fullscreen {
+  border-radius: 0;
+  background: #000;
+}
+.mkt-login-phone > .mkt-hero-video:fullscreen > .mkt-hero-video-el {
+  object-fit: contain;
+  background: inherit;
+}
 
 /* Sign-up, wide screens: in the context column above the headline; tall screens give it more room. */
 .mkt-signup-video { --hero-video-w: min(300px, 100%, calc((100dvh - 72px - 280px) * 9 / 16)); margin: 0 auto 24px; }
@@ -47,10 +85,9 @@
     transform: none;
     order: 2;
     width: 100%;
-    --hero-video-w: min(320px, calc(100vw - 32px));
+    --hero-video-w: min(320px, calc(100vw - 48px), calc((100svh - 40px) * var(--phone-aspect)));
     margin: 20px auto 0;
   }
-  .mkt-login-video > .mkt-hero-video { margin: 0 auto; }
 }
 
 @media (max-width: 850px) {
