@@ -43,10 +43,10 @@ simulator evidence and physical iPhone verification still outstanding.
   pipeline with a separate company-funded trial allowance.
 - Allow one trial per browser for the pilot. The server owns admission and
   expiry. Reloading, retrying a start, or opening a second tab must leave the
-  original deadline intact. Require a server-verified bot check, a soft rate
-  limit, and a hard daily spend ceiling. Reserve enough budget at admission
-  to cover the allowed work and settle it when the session stops. Use a feature
-  flag to stop new trials independently of signed-in sessions.
+  original deadline intact. Require a server-verified bot check and a
+  per-network start limit. The funded rollout uses no daily spend cap or
+  per-preview reservation. Record actual provider costs for the guest session.
+  Use a feature flag to stop new trials independently of signed-in sessions.
 - Defer channel switching, pasted links, microphone-only capture, and guest
   history transfer to later work. The other Excel blocks, corpus ingestion,
   and changes to account credits are outside F556.
@@ -57,17 +57,17 @@ simulator evidence and physical iPhone verification still outstanding.
 | --- | --- | --- |
 | 1. Confirm the pilot | This spec and the F556 tracker entry. Test the existing signed-in channel on a physical desktop, Android phone, and iPhone. | Record browser and device class, the selected channel, advancing playback, clear speech, capture route, a transcript, a claim supported by the broadcast and evidence, and a clean stop. Distinguish playback-only results, simulations, and unavailable devices. |
 | 2. Public entry | After pilot verification, update marketing navigation and the app route, and add the guest player page behind the F556 flag. | The homepage CTA and direct link resolve to the right page for both guest and signed-in states. A page visit does not consume a trial. |
-| 3. Bounded guest checking | After the entry flow, add guest session admission, expiry, and budget accounting in the server and database, plus the preview's fact-check controls. | A guest sees claims from their own session. Reloads and concurrent starts preserve the deadline. Expired, disabled, or over-budget sessions cannot start new provider work. Existing paid sessions still pass. |
+| 3. Time-limited guest checking | After the entry flow, add guest session admission and expiry in the server and database, plus the preview's fact-check controls. | A guest sees claims from their own session. Reloads and concurrent starts preserve the deadline. Expired, stopped, or disabled sessions cannot start new provider work. Existing paid sessions still pass. |
 | 4. Sign-in handoff | After guest expiry works, connect the preview's end state to the marketing auth and terminal Live TV routes. | Email and Google auth return to the same channel. The handoff neither starts a new fact-check nor places a credit hold by itself. |
-| 5. Pilot rollout | Verify conversion and spend reporting, and obtain approval for the daily limit, selected source, and production enablement. | Disposable SQL, focused Vitest and Deno tests, lint, build, and router import pass. Real desktop and phone checks pass end to end. The daily ceiling and kill switch are proven before the homepage CTA is enabled. |
+| 5. Pilot rollout | Verify conversion and provider spend on an isolated target with Sansad TV 1. Enable production after physical-device acceptance. | Disposable SQL, focused Vitest and Deno tests, lint, build, and router import pass. Desktop and phone checks cover playback, transcript, a source-backed verdict, and expiry. The kill switch is proven before the homepage CTA is enabled. |
 
 The first checkpoint is a verified channel on real devices. Record cost per
-minute from a representative session before choosing the daily spend limit.
+minute from a representative session and report calls without cost data.
 The [December 4 discussion](https://github.com/ddllabs/niyantran/blob/cfefde3f6524ea6f1dd9ee9b2b840fa276133b3f/docs/specs/2026-12-04-free-live-tv.md#L49-L59)
 recorded about ₹2.15 in provider cost per billed minute, with some unreported
-calls. Use fresh pilot measurements for the budget decision.
+calls. Use fresh pilot measurements to report actual provider spend.
 
-## Implementation plan for Slices 3 and 4
+## Original implementation plan for Slices 3 and 4
 
 | Part | Write scope and dependency | Acceptance check |
 | --- | --- | --- |
@@ -76,11 +76,38 @@ calls. Use fresh pilot measurements for the budget decision.
 | 4. Same-channel handoff | Guest end screen, marketing auth navigation and existing terminal Live TV deep link. Start after verifying guest expiry. | Email and OAuth return to Sansad TV 1 after verified sign-in. The handoff starts no session and places no credit hold. |
 
 The browser uses an HttpOnly same-site identifier. The database serializes
-admission against the preview policy and holds the full trial reservation
-for the days the trial overlaps. Costs are in paise. The deployment policy
-defaults to disabled, with cap and reservation values unset. Guest work uses
-a separate store. Test with disposable PostgreSQL, a local browser and fixture
-provider responses. Production values, source clearance and rollout are Slice 5.
+admission against the preview policy. The deployment policy defaults to
+disabled. Guest work uses a separate store. Test with disposable PostgreSQL,
+a local browser, and fixture provider responses. Production configuration,
+source clearance, and rollout are Slice 5.
+
+## Funded rollout change
+
+The owner selected Sansad TV 1 with no daily spend cap or per-preview
+reservation. An enabled policy with a network start limit and both monetary
+limits unset admits a funded trial. Each provider operation still checks the
+owning browser, session, deadline, and kill switch. Model-call logs record
+provider cost. An already configured capped policy retains its existing
+semantics.
+
+1. Update only the guest database policy and its two RPCs in a forward
+   migration. Preserve RPC grants and paid fact-check behavior.
+2. Prove funded admission, provider authorization, rate limiting, fixed
+   expiry, and the kill switch with a disposable SQL fixture. Run the capped
+   admission and work assertions on the upgraded schema as regression checks.
+3. Rehearse privately. Run a live five-minute session on physical desktop,
+   iPhone, and Android, record a source-backed verdict and provider spend,
+   and confirm that expiry stops further provider work. Keep production
+   disabled during private acceptance.
+
+The three guest SQL fixtures passed in disposable PostgreSQL 17 containers,
+including concurrent admission in the original capped policy. The funded
+fixture failed when its migration was omitted. In a loopback Mac browser
+rehearsal, a funded trial had no reservation, preserved the same five-minute
+deadline and saved fixture verdict after reload, and removed playback at
+expiry. The audio, challenge, and provider responses were fixtures. There is
+no isolated hosted environment, and physical phones are unavailable for
+live acceptance.
 
 ## Slice 3 and 4 local evidence
 
@@ -103,10 +130,9 @@ provider responses. Production values, source clearance and rollout are Slice 5.
   build measured 190,080 bytes with the interactive player lazy-loaded.
 
 A signed HttpOnly cookie carries the guest browser identity for 30 days.
-The preview's server policy starts disabled. Before rollout, verify the
-per-attempt cost bounds and approved daily cap, configure the production
-challenge and guest provider key, confirm source clearance, and run the full
-flow on physical devices.
+The preview's server policy starts disabled. Before rollout, configure the
+production challenge and guest provider key, confirm source clearance, and
+run the full flow on physical devices.
 
 ## Pilot evidence
 
