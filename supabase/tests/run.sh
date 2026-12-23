@@ -92,6 +92,9 @@ chain() {
     guest_live_tv_work)
       chain guest_live_tv_admission
       FILES+=("$(as_non_superuser 20261222110000_guest_live_tv_work.sql)") ;;
+    guest_live_tv_funded_pilot)
+      chain guest_live_tv_work
+      FILES+=("$(as_non_superuser 20261223172541_guest_live_tv_funded_pilot.sql)") ;;
     # F341/F418: the contributor's private-file-manager fixtures, re-pointed at main's file-manager chain
     # F411's chain (file_manager_schema) is what each fixture proves, so the vacuity check drops 20261126150000 and the
     # tables go missing. The same fixture must also pass on main's final state (grants F412 and credit fixes F413
