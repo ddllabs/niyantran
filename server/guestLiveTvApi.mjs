@@ -88,14 +88,14 @@ async function readBytes(req, max, allowObject = false) {
   return Buffer.concat(chunks);
 }
 
-async function readChallenge(req) {
+async function readStart(req) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return null;
   const bytes = await readBytes(req, MAX_BODY_BYTES, true);
   if (!bytes) return null;
   let value;
   try { value = JSON.parse(bytes.toString()); } catch { return null; }
   const token = value?.token;
-  return typeof token === 'string' && token.length > 0 && token.length <= 2048 ? token : null;
+  return typeof token === 'string' && token.length > 0 && token.length <= 2048 ? value : null;
 }
 
 function guestEdge(config, init, fetcher = fetch) {
@@ -111,12 +111,11 @@ const guestEdgeReady = async (config) => (await guestEdge(config, {
   method: 'HEAD', signal: AbortSignal.timeout(5000),
 })).ok;
 
-function withStream(status, streamUrl) {
-  return streamUrl && ['ready', 'active'].includes(status.status) ? { ...status, stream_url: streamUrl } : status;
-}
+const PILOT_CHANNEL = 'sansad-tv';
 
 export async function handleGuestLiveTvAdmission(req, res, {
-  config = guestLiveTvConfig(), session = guestSession, verify = verifyGuestChallenge, ready = guestEdgeReady, streamUrl,
+  config = guestLiveTvConfig(), session = guestSession, verify = verifyGuestChallenge, ready = guestEdgeReady,
+  channels = [], getCatalogue, resolveChannel, restoreChannel, selectedId,
 } = {}) {
   if (!config) return json(res, 200, { status: 'disabled' });
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -129,23 +128,57 @@ export async function handleGuestLiveTvAdmission(req, res, {
   const known = guestBrowser(req, config);
   if (start && !known) return json(res, 409, { status: 'refresh_required' });
 
+  const findChannel = (id) => channels.find((entry) => entry.id === id);
+  const respond = (status) => {
+    if (!['active', 'ended', 'expired'].includes(status.status)) return json(res, 200, status);
+    const entry = findChannel(status.channel_id ?? PILOT_CHANNEL);
+    const channel = entry && status.video_id ? restoreChannel(entry, status.video_id) : entry;
+    return json(res, 200, { ...status, channel, stream_url: status.status === 'active' ? channel?.hlsUrl : undefined });
+  };
+
   try {
     const id = known || randomUUID();
     const status = await session({ p_browser_id: id, p_start: false });
     if (!start && !known && status.status === 'ready') res.setHeader('Set-Cookie', browserCookie(config, id));
-    if (!start || status.status !== 'ready') return json(res, 200, withStream(status, streamUrl));
+    if (status.status !== 'ready') return respond(status);
+    if (!start) {
+      if (selectedId !== null && selectedId !== undefined) {
+        const channel = findChannel(selectedId);
+        if (!channel) return json(res, 400, { status: 'invalid_choice' });
+        return json(res, 200, { ...status, channel: await resolveChannel(channel) });
+      }
+      const catalogue = await getCatalogue();
+      return json(res, 200, {
+        ...status, channels: catalogue.channels, lists: catalogue.lists, activeChannelId: catalogue.activeChannelId,
+        stream_url: findChannel(PILOT_CHANNEL)?.hlsUrl,
+      });
+    }
 
     const address = config.vercel ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
     if (typeof address !== 'string' || !isIP(address)) return json(res, 503, { status: 'unavailable' });
-    const token = await readChallenge(req);
-    if (!token || !await verify(config, token, address)) return json(res, 403, { status: 'challenge_required' });
+    const input = await readStart(req);
+    if (!input) return json(res, 403, { status: 'challenge_required' });
+    // Older clients send only the challenge. Keep their original five-minute channel.
+    const { token, minutes = 5, channel_id = PILOT_CHANNEL, video_id = null } = input;
+    const entry = findChannel(channel_id);
+    if (![2, 5].includes(minutes) || !entry || (entry.hlsUrl ? video_id !== null : typeof video_id !== 'string')) {
+      return json(res, 400, { status: 'invalid_choice' });
+    }
+    if (!await verify(config, token, address)) return json(res, 403, { status: 'challenge_required' });
+    if (!entry.hlsUrl) {
+      const source = await resolveChannel(entry);
+      if (!source.embedUrl || source.defaultVideoId !== video_id) return json(res, 409, { status: 'source_changed' });
+    }
     if (!await ready(config)) return json(res, 503, { status: 'unavailable' });
     const result = await session({
       p_browser_id: id,
       p_start: true,
       p_network_key: digest(config, 'guest-network-v1', address, 'hex'),
+      p_minutes: minutes,
+      p_channel_id: channel_id,
+      ...(video_id === null ? {} : { p_video_id: video_id }),
     });
-    return json(res, 200, withStream(result, streamUrl));
+    return respond(result);
   } catch {
     return json(res, 503, { status: 'unavailable' });
   }

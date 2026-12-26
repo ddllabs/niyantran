@@ -53,7 +53,7 @@ describe('LNK-13 signed in', () => {
   });
 });
 
-it('F556 shows the one-channel guest preview only when enabled', async () => {
+it('F556 loads the guest workspace only when enabled and waits for admission status', async () => {
   location.pathname = '/live-tv/';
   vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '0');
   expect(render()).toContain('data-home');
@@ -65,7 +65,7 @@ it('F556 shows the one-channel guest preview only when enabled', async () => {
 
   const { default: GuestLiveTvPlayerPage } = await import('./guestLiveTvPlayerPage.jsx');
   const preview = renderToStaticMarkup(<GuestLiveTvPlayerPage />);
-  expect(preview).toContain('Sansad TV 1');
+  expect(preview).toContain('Checking whether the Live TV preview is available');
   expect(preview).toMatch(/<button[^>]*disabled=""[^>]*>Start 5-minute preview<\/button>/);
   expect(preview).not.toMatch(/<(video|iframe)[\s>]/);
 });

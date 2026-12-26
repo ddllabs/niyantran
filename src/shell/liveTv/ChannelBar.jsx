@@ -69,7 +69,7 @@ function Grid({ groups, activeId, onPick, empty }) {
  * onListChange  told the list the strip shows (its id, or 'my') when it is first drawn and when it changes; the page
  *            remembers it with the channel (2026-12-03 round 2, item 8).
  */
-export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loading, following = [], onSelectChannel, onModalChange, initial = {}, pasteOpen = false, onTogglePaste, pasteSlot = null, onListChange }) {
+export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loading, following = [], guest = false, onSelectChannel, onModalChange, initial = {}, pasteOpen = false, onTogglePaste, pasteSlot = null, onListChange }) {
   const tops = lists.filter((l) => l.kind === 'top');
   const segs = lists.filter((l) => l.kind !== 'top');
   // Opens on My list when the user follows a channel that is still there, otherwise on the first top list.
@@ -109,6 +109,7 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
   const mine = following.map((id) => byId.get(id)).filter(Boolean);
   const topChannels = top === 'my' ? mine : inList(top);
   const active = (ch) => ch.id === activeChannelId && playbackMode === 'live';
+  const emptySearch = guest ? 'No preview channel matches that.' : EMPTY_SEARCH;
 
   const listName = (id) => lists.find((l) => l.id === id)?.name || '';
   const openPop = (next, e) => { back.current = e?.currentTarget || null; setPop(next); setRegion('All'); };
@@ -246,7 +247,7 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
             ))}
           </div>
         ) : null}
-        <div className="ltv-pop-body"><Grid groups={groups} activeId={activeChannelId && playbackMode === 'live' ? activeChannelId : ''} onPick={pick} empty={pop.kind === 'search' ? EMPTY_SEARCH : 'No channels in this list yet.'} /></div>
+        <div className="ltv-pop-body"><Grid groups={groups} activeId={activeChannelId && playbackMode === 'live' ? activeChannelId : ''} onPick={pick} empty={pop.kind === 'search' ? emptySearch : 'No channels in this list yet.'} /></div>
       </div>
     );
   }
@@ -254,7 +255,7 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
   function sheetBody() {
     const view = sheet.view;
     if (query.trim()) {
-      return <Grid groups={[{ id: 'q', title: '', tiles: matchChannels(channels, query, lists) }]} activeId={activeChannelId} onPick={pick} empty={EMPTY_SEARCH} />;
+      return <Grid groups={[{ id: 'q', title: '', tiles: matchChannels(channels, query, lists) }]} activeId={activeChannelId} onPick={pick} empty={emptySearch} />;
     }
     if (view === 'all') {
       return <Grid groups={lists.map((l) => ({ id: l.id, title: l.name, tiles: channels.filter((c) => (c.lists?.[0] || '') === l.id) }))} activeId={activeChannelId} onPick={pick} empty="No channels." />;
@@ -290,7 +291,8 @@ export function ChannelBar({ channels, lists, activeChannelId, playbackMode, loa
     );
   }
 
-  const topTabs = [{ id: 'my', label: 'My list', n: mine.length }, ...tops.map((l) => ({ id: l.id, label: l.short || l.name, n: inList(l.id).length }))];
+  const topTabs = tops.map((l) => ({ id: l.id, label: l.short || l.name, n: inList(l.id).length }));
+  if (!guest) topTabs.unshift({ id: 'my', label: 'My list', n: mine.length });
 
   return (
     <section className="ltv-channelcard ltv-channelbar" aria-label="Channels" ref={section} onKeyDown={onKeyDown}>

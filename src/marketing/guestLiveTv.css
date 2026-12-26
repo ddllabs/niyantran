@@ -1,7 +1,6 @@
 .ltv-page.ltv-page--guest {
   --ltv-top: 72px;
   --ltv-bottom: 0px;
-  --ltv-bar-h: 42px;
   height: calc(100vh - var(--ltv-top));
   height: calc(100dvh - var(--ltv-top));
 }
@@ -10,7 +9,7 @@
   display: flex;
   align-items: center;
   margin: 0;
-  min-height: var(--ltv-bar-h);
+  min-height: 42px;
   font-size: 1.25rem;
 }
 
@@ -19,9 +18,20 @@
   background: #0b1220;
 }
 
+.ltv-guest-external {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
 .ltv-guest-preview-controls .fc-actions {
   flex-wrap: wrap;
   margin-top: 8px;
+}
+
+.ltv-page--guest .ltv-sheet-body {
+  overscroll-behavior: contain;
 }
 
 .ltv-video-el.ltv-guest-prebuffer {

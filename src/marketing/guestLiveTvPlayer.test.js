@@ -3,11 +3,15 @@ import { createGuestLiveTvPlayer } from './guestLiveTvPlayer.js';
 
 const ENDPOINT = '/api/livetv/preview';
 const WORK = ENDPOINT + '/work';
-const ready = { status: 'ready', stream_url: 'https://example.test/channel.m3u8' };
+const channels = [
+  { id: 'sansad-tv', hlsUrl: 'https://example.test/channel.m3u8' },
+  { id: 'sansad-tv-2', hlsUrl: 'https://example.test/second.m3u8' },
+];
+const ready = { status: 'ready', channels, lists: [], stream_url: channels[0].hlsUrl };
 const start = Date.parse('2026-12-22T07:00:00Z');
-const active = (elapsed = 0) => ({
-  ...ready, status: 'active', started_at: new Date(start).toISOString(),
-  expires_at: new Date(start + 300000).toISOString(), server_now: new Date(start + elapsed).toISOString(),
+const active = (elapsed = 0, minutes = 5, channel = channels[0]) => ({
+  status: 'active', minutes, channel, stream_url: channel.hlsUrl, started_at: new Date(start).toISOString(),
+  expires_at: new Date(start + minutes * 60000).toISOString(), server_now: new Date(start + elapsed).toISOString(),
 });
 const requestBody = (options) => JSON.parse(options.body);
 const piece = { silent: false, wav: new Blob(['fixture'], { type: 'audio/wav' }) };
@@ -41,12 +45,52 @@ describe('guest Live TV player', () => {
     await t.player.begin(() => 'verified');
     expect(t.startCapture).not.toHaveBeenCalled();
     t.player.buffered();
-    await t.player.begin(() => 'verified', true);
+    await t.player.begin(() => 'verified', 'tab');
     expect(t.media.play).toHaveBeenCalledOnce();
     expect(t.view()).toMatchObject({ status: 'active', seconds: 300 });
     expect(t.startCapture.mock.calls[0][0]).not.toHaveProperty('element');
     expect(t.startCapture.mock.invocationCallOrder[0]).toBeLessThan(t.fetcher.mock.invocationCallOrder[1]);
-    expect(requestBody(t.fetcher.mock.calls[1][1])).toEqual({ token: 'verified' });
+    expect(requestBody(t.fetcher.mock.calls[1][1])).toEqual({ token: 'verified', minutes: 5, channel_id: channels[0].id });
+    t.player.dispose();
+  });
+
+  it('sends the selected duration and channel, keeps them after admission and expires at two minutes', async () => {
+    vi.useFakeTimers();
+    const t = setup((url, options) => reply(url === WORK ? {} : options.method === 'POST' ? active(0, 2, channels[1]) : ready));
+    await t.player.load();
+    t.player.chooseChannel(channels[1].id);
+    t.player.chooseMinutes(2);
+    expect(t.view()).toMatchObject({ minutes: 2, source: channels[1].hlsUrl });
+    t.player.prepare();
+    t.player.buffered();
+    t.player.cancelPreparation();
+    expect(t.view()).toMatchObject({ preparing: false, buffered: false, minutes: 2 });
+    t.player.prepare();
+    t.player.buffered();
+    await t.player.begin(() => 'verified');
+    expect(requestBody(t.fetcher.mock.calls[1][1])).toEqual({ token: 'verified', minutes: 2, channel_id: channels[1].id });
+    t.player.chooseChannel(channels[0].id);
+    t.player.chooseMinutes(5);
+    expect(t.view()).toMatchObject({ status: 'active', seconds: 120, minutes: 2, channel: channels[1] });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(t.view()).toMatchObject({ status: 'expired', seconds: 0, minutes: 2, channel: channels[1] });
+    t.player.dispose();
+  });
+
+  it('releases mismatched capture when another tab already admitted a different channel', async () => {
+    const t = setup((url, options) => reply(url === WORK ? {} : options.method === 'POST' ? active(45000, 2, channels[1]) : ready));
+    await t.player.load();
+    t.player.prepare();
+    t.player.buffered();
+    await t.player.begin(() => 'verified');
+    expect(t.media.play).not.toHaveBeenCalled();
+    expect(t.release).toHaveBeenCalledOnce();
+    expect(t.view()).toMatchObject({ status: 'active', preparing: false, buffered: false, seconds: 75, channel: channels[1] });
+    t.player.prepare();
+    t.player.buffered();
+    await t.player.begin(() => '');
+    expect(t.media.play).toHaveBeenCalledOnce();
+    expect(t.fetcher.mock.calls.filter(([url, options]) => url === ENDPOINT && options.method === 'POST')).toHaveLength(1);
     t.player.dispose();
   });
 

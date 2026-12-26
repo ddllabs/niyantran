@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHlsPlayer } from '../shell/liveTv/useHlsPlayer.js';
-import { isElementCaptureSupported, isSupported, startCapture } from '../lib/factcheck/capture.js';
+import { useYoutubePlayer } from '../shell/liveTv/useYoutubePlayer.js';
+import { buildEmbedSrc } from '../shell/liveTv/embed.js';
+import { youtubeWatchUrl } from '../shell/liveTv/youtubeLink.js';
+import { isElementCaptureSupported, isMicrophoneSupported, isSupported, startCapture } from '../lib/factcheck/capture.js';
 import { linkClaims, rebuildTranscript } from '../lib/factcheck/transcriptLines.js';
 import { FactCheckPanel } from '../shell/factcheck/FactCheckPanel.jsx';
 import { LatestClaimStrip } from '../shell/factcheck/LatestClaimStrip.jsx';
 import { latestVerdictClaim } from '../shell/factcheck/claimFilter.js';
+import { MIC_STEPS_TEXT } from '../shell/factcheck/factCheckText.js';
 import { HlsControls } from '../shell/liveTv/HlsControls.jsx';
+import { ChannelBar } from '../shell/liveTv/ChannelBar.jsx';
 import { renderLiveTvLayout, useLiveTvPhone } from '../shell/liveTv/LiveTvLayout.jsx';
 import { renderNowPlaying } from '../shell/liveTv/NowPlaying.jsx';
-import { createGuestLiveTvPlayer, GUEST_PREVIEW_MINUTES } from './guestLiveTvPlayer.js';
+import { createGuestLiveTvPlayer, GUEST_DEFAULT_MINUTES, GUEST_PREVIEW_OPTIONS } from './guestLiveTvPlayer.js';
 import Challenge from './guestLiveTvPlayerChallenge.jsx';
 
 const messages = {
-  ready: 'Watch up to five minutes of Live TV with fact-checking.',
-  expired: 'Your five-minute preview has ended.',
+  ready: 'Choose a channel and preview length.',
+  expired: 'Your Live TV preview has ended.',
   ended: 'Your Live TV preview has ended.',
   disabled: 'The Live TV preview is currently unavailable.',
   budget_exhausted: 'Today’s Live TV preview limit has been reached.',
@@ -22,22 +27,14 @@ const messages = {
   unavailable: 'The Live TV preview is currently unavailable.',
 };
 
-const CHANNEL = {
-  id: 'sansad-tv',
-  name: 'Sansad TV 1 · Lok Sabha',
-  short: 'STV1',
-  color: '#1B365D',
-  lang: 'Hindi · English',
-  category: 'NEWS',
-  sourceCredit: 'Sansad TV via NIC webcast',
-  sourceUrl: 'https://webcast.gov.in/',
-};
 const EMPTY = [];
 
 export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   const [view, setView] = useState({ claims: EMPTY, lines: EMPTY });
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [loadedFrame, setLoadedFrame] = useState('');
+  const [channelSheet, setChannelSheet] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
   const phone = useLiveTvPhone();
   const [token, setToken] = useState('');
@@ -51,19 +48,32 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   const active = view.status === 'active';
   const ready = view.status === 'ready';
   const preparing = view.preparing && (ready || active);
-  const showChallenge = ready && preparing && siteKey;
-  const player = useHlsPlayer(preparing, {
+  const choosing = ready && !preparing;
+  const channel = view.channel;
+  const hls = Boolean(channel?.hlsUrl);
+  const external = channel && !hls && (channel.playsOnYouTubeOnly || view.problem === 'external' || view.problem === 'stream');
+  const watchUrl = youtubeWatchUrl(channel?.defaultVideoId) || channel?.channelUrl;
+  const minutes = view.minutes ?? GUEST_DEFAULT_MINUTES;
+  const showChallenge = ready && preparing && siteKey && (hls || view.buffered);
+  const player = useHlsPlayer(preparing && hls, {
     src: view.source, autoPlay: false, onError: () => controller.current?.streamError(), onMutedChange: setMuted,
   });
+  const iframeSrc = !hls && view.playing ? buildEmbedSrc({ url: view.source, muted: false, origin: window.location.origin }) : '';
+  const youtube = useYoutubePlayer(Boolean(iframeSrc && iframeSrc === loadedFrame), {
+    onMutedChange: setMuted, onFallback: () => {}, onError: () => controller.current?.streamError(),
+  });
   const { mediaRef, getAudioTap } = player;
-  const shareTab = view.buffered && !isElementCaptureSupported(mediaRef.current) && isSupported();
-  playerRef.current = { mediaRef, getAudioTap };
+  const shareTab = view.buffered && (!hls || !isElementCaptureSupported(mediaRef.current)) && isSupported();
+  const microphone = view.buffered && !hls && !shareTab && isMicrophoneSupported();
+  const captureRoute = hls && !shareTab ? 'element' : shareTab ? 'tab' : microphone ? 'microphone' : null;
+  playerRef.current = { mediaRef, getAudioTap, iframePlaying: youtube.isAudible };
 
   useEffect(() => {
     const instance = createGuestLiveTvPlayer({
       changed: setView, capture: startCapture,
       getMedia: () => playerRef.current.mediaRef.current,
       getTap: () => playerRef.current.getAudioTap(),
+      iframePlaying: () => playerRef.current.iframePlaying(),
     });
     controller.current = instance;
     void instance.load();
@@ -104,10 +114,11 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   )), [view.claims, lines, active]);
   const session = {
     status: active ? 'running' : ended || claims.length > 0 || lines.length > 0 ? 'ended' : 'idle',
-    minutesBought: GUEST_PREVIEW_MINUTES,
+    minutesBought: minutes,
     secondsLeft: view.seconds,
     startedAt: view.startedAt,
     videoKind: 'live',
+    videoId: hls ? null : channel?.defaultVideoId,
     claims,
     transcript: lines,
   };
@@ -116,22 +127,40 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   else if (view.problem === 'capture') {
     statusText = view.status === 'ended' ? 'The audio source disconnected. Playback and checking have stopped.'
       : shareTab ? 'Audio could not connect. Select this tab and enable tab audio in the sharing prompt.'
+      : microphone ? 'Microphone access is needed to check this video.'
       : 'The video’s audio could not connect. Try again to start checking.';
-  } else if (view.problem === 'stream') statusText = 'The live feed could not play.';
+  } else if (view.problem === 'source_changed') statusText = 'The channel’s video changed. Start again to load the current video.';
+  else if (external) statusText = 'Open this channel on YouTube, or choose another channel to start a preview here.';
+  else if (view.problem === 'stream') statusText = 'The live feed could not play.';
   else if (view.problem === 'checking') statusText = 'Some audio or claims could not be checked.';
   else if (view.playBlocked) statusText = 'Select Play video to start playback.';
+  else if (iframeSrc) statusText = 'Play the video with sound for fact-checking.';
   else if (view.playing && paused) statusText = 'Video is paused. Preview time is still running.';
   else if (view.playing && muted) statusText = 'Unmute the video to hear the feed.';
   else if (view.playing) statusText = 'Live fact-checking is on.';
   else if (view.starting) statusText = 'Connecting audio and starting fact-checking…';
   else if (showChallenge && (challengeFailed || view.problem === 'challenge') && !token) statusText = 'Complete verification to continue.';
   else if (preparing && !view.buffered) statusText = 'Preparing the live feed…';
+  else if (showChallenge && !token) statusText = 'Complete verification to continue.';
   else if (preparing && shareTab) statusText = 'In the sharing prompt, select this tab and enable tab audio.';
+  else if (preparing && microphone) statusText = MIC_STEPS_TEXT;
+  else if (preparing && !captureRoute) statusText = 'This browser cannot capture audio from this player. Choose another channel or try a different browser.';
+  else if (preparing && ready) statusText = `Your ${minutes}-minute preview is ready.`;
   else if (active) statusText = 'Your preview is already running. Resume with the remaining time.';
 
   const controls = (
     <div className="fc-idle ltv-guest-preview-controls">
       <p id="guest-preview-status" role="status">{statusText}</p>
+      {choosing && (
+        <div className="fc-options" role="group" aria-label="Preview length">
+          {GUEST_PREVIEW_OPTIONS.map(option => (
+            <button type="button" key={option} className="fc-option" aria-pressed={minutes === option}
+              onClick={() => controller.current?.chooseMinutes(option)}>
+              <span className="fc-option-minutes">{option} minutes</span>
+            </button>
+          ))}
+        </div>
+      )}
       {showChallenge && (
         <Challenge
           key={(view.challengeVersion || 0) + ':' + challengeReset}
@@ -139,17 +168,17 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
         />
       )}
       <div className="fc-actions">
-        {(view.status === undefined || ((ready || active) && !preparing)) && (
+        {(view.status === undefined || ((ready || active) && !preparing && !external)) && (
           <button type="button" className="ltv-action-btn primary fc-btn" aria-describedby="guest-preview-status"
             onClick={() => controller.current?.prepare()} disabled={!active && (!ready || !siteKey)}>
-            {active ? 'Resume preview' : 'Start 5-minute preview'}
+            {active ? 'Resume preview' : `Start ${minutes}-minute preview`}
           </button>
         )}
         {preparing && !view.playing && !view.playBlocked && (
           <button type="button" className="ltv-action-btn primary fc-btn" aria-describedby="guest-preview-status"
-            onClick={() => controller.current?.begin(() => tokenRef.current, shareTab)}
-            disabled={!view.buffered || view.starting || (!active && !token)}>
-            {shareTab ? 'Share tab audio' : active ? 'Resume playback' : 'Start preview'}
+            onClick={() => controller.current?.begin(() => tokenRef.current, captureRoute)}
+            disabled={!view.buffered || !captureRoute || view.starting || (!active && !token)}>
+            {shareTab ? 'Share tab audio' : microphone ? 'Use microphone and start' : active ? 'Resume playback' : 'Start preview'}
           </button>
         )}
         {view.playBlocked && (
@@ -157,6 +186,9 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
         )}
         {showChallenge && challengeFailed && (
           <button type="button" className="ltv-action-btn fc-btn" onClick={retryChallenge}>Retry verification</button>
+        )}
+        {ready && preparing && !view.starting && (
+          <button type="button" className="ltv-action-btn fc-btn" onClick={() => controller.current?.cancelPreparation()}>Change preview choices</button>
         )}
         {['refresh_required', 'unavailable', 'rate_limited'].includes(view.status) && (
           <button type="button" className="ltv-action-btn fc-btn" onClick={() => location.reload()}>Reload page</button>
@@ -166,25 +198,32 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   );
   const endedActions = ended ? (
     <>
-      <button type="button" className="ltv-action-btn fc-btn" onClick={onSignIn}>Sign in</button>
-      <button type="button" className="ltv-action-btn primary fc-btn" onClick={onSignUp}>Sign up</button>
+      <button type="button" className="ltv-action-btn fc-btn" onClick={() => onSignIn?.(channel?.id)}>Sign in</button>
+      <button type="button" className="ltv-action-btn primary fc-btn" onClick={() => onSignUp?.(channel?.id)}>Sign up</button>
     </>
   ) : null;
 
   return (
     <main className="ltv-page ltv-page--guest" aria-labelledby="guest-live-tv-title" data-landpage="page">
       {renderLiveTvLayout({
-        channelBar: <h1 className="ltv-guest-title" id="guest-live-tv-title">Live TV preview</h1>,
+        channelBar: <>
+          <h1 className={choosing ? 'ltv-sr-only' : 'ltv-guest-title'} id="guest-live-tv-title">Live TV preview</h1>
+          {choosing && (
+            <ChannelBar channels={view.channels} lists={view.lists} activeChannelId={channel.id} playbackMode="live" guest
+              onSelectChannel={(entry) => controller.current?.chooseChannel(entry.id)} onModalChange={setChannelSheet} />
+          )}
+        </>,
+        bodyInert: channelSheet,
         player: <>
           <section className="ltv-player-stage">
             <div className="ltv-video-container" ref={containerRef}>
-              {preparing && (
+              {preparing && hls && (
                 <video
                   ref={mediaRef}
                   className={view.playing ? 'ltv-video-el' : 'ltv-video-el ltv-guest-prebuffer'}
                   aria-hidden={!view.playing}
                   tabIndex={view.playing ? 0 : undefined}
-                  aria-label="Sansad TV 1 live feed"
+                  aria-label={`${channel.name} live feed`}
                   crossOrigin="anonymous" playsInline preload="auto"
                   disablePictureInPicture disableRemotePlayback
                   onCanPlay={() => controller.current?.buffered()}
@@ -194,26 +233,37 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
                   onEnded={() => controller.current?.streamError()}
                 />
               )}
-              {!view.playing && <div className="ltv-video-skeleton ltv-guest-placeholder" aria-hidden="true" />}
-              {view.playing ? (
+              {iframeSrc && (
+                <iframe ref={youtube.iframeRef} className="ltv-video-frame" src={iframeSrc} title={`${channel.name} Player`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(iframeSrc)}
+                  onError={() => controller.current?.streamError()} />
+              )}
+              {external && watchUrl ? (
+                <div className="ltv-guest-external">
+                  <a className="ltv-action-btn" href={watchUrl} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+                </div>
+              ) : !view.playing ? <div className="ltv-video-skeleton ltv-guest-placeholder" aria-hidden="true" /> : null}
+              {view.playing && hls ? (
                 <>
                   <HlsControls player={player} containerRef={containerRef} muted={muted}
-                    onToggleMute={() => player.requestMute(!muted)} label={CHANNEL.name} />
+                    onToggleMute={() => player.requestMute(!muted)} label={channel.name} />
                   <LatestClaimStrip latest={latestVerdictClaim(claims)}
                     onSee={claimId => setFocusRequest(previous => ({ claimId, token: (previous?.token ?? 0) + 1 }))} />
                 </>
               ) : null}
             </div>
           </section>
-          {renderNowPlaying({
-            programTitle: CHANNEL.name, activeChannel: CHANNEL, playbackMode: 'live', hlsMode: true, phone,
+          {channel && renderNowPlaying({
+            programTitle: channel.name, activeChannel: channel, playbackMode: 'live', hlsMode: hls, phone,
             playerError: null, streamError: view.problem === 'stream', labelFresh: Boolean(view.playing),
-            keepCurated: Boolean(view.playing),
+            keepCurated: Boolean(view.playing && (hls || channel.status === 'live')), ytOnly: external,
+            nothingPlaying: !view.playing || !hls,
           })}
         </>,
         panel: <FactCheckPanel
           view={{ session }}
-          channelName={CHANNEL.name}
+          channelName={channel?.name}
           preview={{ controls, endedActions, playing: view.playing && !paused && !muted }}
           isMuted={muted}
           focusRequest={focusRequest}

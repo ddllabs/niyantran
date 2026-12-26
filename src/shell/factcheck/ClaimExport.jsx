@@ -121,7 +121,7 @@ export function PdfButton({ build, dataKey = 'fc', disabled = false, say = () =>
  * press outside close it, and choosing closes it and puts the focus back on Download. While the PDF is being made the
  * button says so and is aria-busy. `buildPdf(includeTranscript)` and `buildText()` are called only when chosen.
  */
-export function DownloadMenu({ buildPdf, buildText, withTranscript = false, say = () => {}, save = savePdf, dataKey = 'fc' }) {
+export function DownloadMenu({ buildPdf, buildText, withTranscript = false, withClaims = true, say = () => {}, save = savePdf, dataKey = 'fc' }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const id = useId();
@@ -167,7 +167,7 @@ export function DownloadMenu({ buildPdf, buildText, withTranscript = false, say 
         {withTranscript ? (
           <button type="button" className="fc-dl-item" {...data('pdf-transcript')} onClick={() => pdf(true)}>PDF with full transcript</button>
         ) : null}
-        <button type="button" className="fc-dl-item" {...data('pdf')} onClick={() => pdf(false)}>{withTranscript ? 'PDF, claims only' : 'PDF'}</button>
+        {withClaims ? <button type="button" className="fc-dl-item" {...data('pdf')} onClick={() => pdf(false)}>{withTranscript ? 'PDF, claims only' : 'PDF'}</button> : null}
         <button type="button" className="fc-dl-item" {...data('export')} onClick={textFile}>Text file</button>
       </div>
     </div>

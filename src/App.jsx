@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import MarketingSite from './marketing/MarketingSite.jsx';
 import { isLegalPathname, isLegalHash, deskDeepLink, stashDeskDeepLink } from './marketing/legalRoutes.js';
 import './shell/terminalStyles.js';
-import { GUEST_LIVE_TV_PATH, GUEST_LIVE_TV_TERMINAL_HASH, guestLiveTvEnabled, takeGuestLiveTvHandoff } from './marketing/guestLiveTv.js';
+import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled, takeGuestLiveTvHandoff } from './marketing/guestLiveTv.js';
 import { startSiteHead, trackGoogleLoginReturn } from './lib/siteHead.js';
 import { supabase } from './lib/supabaseClient.js';
 import { applyPersonaForUser, readPersonaId } from './lib/personas.js';
@@ -106,8 +106,9 @@ if (typeof history !== 'undefined' && typeof location !== 'undefined' && history
 }
 
 function openGuestLiveTvHandoff(userId) {
-  if (!takeGuestLiveTvHandoff(userId)) return false;
-  history.replaceState(history.state ?? null, '', `/${location.search || ''}${GUEST_LIVE_TV_TERMINAL_HASH}`);
+  const channelId = takeGuestLiveTvHandoff(userId);
+  if (!channelId) return false;
+  history.replaceState(history.state ?? null, '', `/${location.search || ''}#/livetv?channel=${channelId}`);
   return true;
 }
 

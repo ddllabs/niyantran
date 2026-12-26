@@ -1,7 +1,7 @@
 const PREVIEW = '/api/livetv/preview';
 const WORK = PREVIEW + '/work';
-export const GUEST_PREVIEW_MINUTES = 5;
-const MAX_TRIAL_MS = GUEST_PREVIEW_MINUTES * 60_000;
+export const GUEST_PREVIEW_OPTIONS = [2, 5];
+export const GUEST_DEFAULT_MINUTES = 5;
 const TERMINAL = new Set(['expired', 'ended', 'disabled', 'budget_exhausted']);
 const STATUSES = new Set(['ready', 'active', 'rate_limited', 'refresh_required', 'challenge_required', 'unavailable', ...TERMINAL]);
 
@@ -9,9 +9,9 @@ const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'applicatio
 const ignore = () => {};
 
 export function createGuestLiveTvPlayer({
-  changed, getMedia, getTap, capture, fetcher = fetch, locks = globalThis.navigator?.locks, now = () => performance.now(),
+  changed, getMedia, getTap, iframePlaying, capture, fetcher = fetch, locks = globalThis.navigator?.locks, now = () => performance.now(),
 }) {
-  let view = { claims: [], lines: [] };
+  let view = { claims: [], lines: [], minutes: GUEST_DEFAULT_MINUTES };
   let disposed = false;
   const lifetime = new AbortController();
   let attempt = null;
@@ -21,6 +21,7 @@ export function createGuestLiveTvPlayer({
   let work = null;
   let queued = null;
   let lastSeq = 0;
+  let sourceRequest = 0;
 
   function update(next) {
     if (!disposed) changed(view = { ...view, ...next });
@@ -97,21 +98,32 @@ export function createGuestLiveTvPlayer({
   function applyStatus(data, requestedAt) {
     const status = STATUSES.has(data.status) ? data.status : 'unavailable';
     const start = Date.parse(data.started_at);
+    if (status === 'ready') {
+      const channels = data.channels ?? [];
+      const channel = channels.find((entry) => entry.id === (view.channel?.id ?? data.activeChannelId)) ?? channels[0];
+      update({ status: channel ? status : 'unavailable', channels, lists: data.lists ?? [], channel, source: channel?.hlsUrl });
+      return;
+    }
+    const minutes = GUEST_PREVIEW_OPTIONS.includes(data.minutes) ? data.minutes : view.minutes;
+    // Keep the prepared metadata when admission signed off on exactly the same video.
+    const selected = data.channel ?? view.channel;
+    const source = data.stream_url || selected?.embedUrl;
+    const channel = selected?.id === view.channel?.id && source === view.source ? view.channel : selected;
     if (status === 'active') {
       const serverNow = Date.parse(data.server_now);
       const expiry = Date.parse(data.expires_at);
-      if (!data.stream_url || !Number.isFinite(serverNow) || !Number.isFinite(expiry) || !Number.isFinite(start)) {
+      if (!channel || !source || !Number.isFinite(serverNow) || !Number.isFinite(expiry) || !Number.isFinite(start)) {
         finish('unavailable');
         return;
       }
       // Anchoring at request start charges network time against the display and can never extend the server deadline.
-      const serverDeadline = requestedAt + Math.min(MAX_TRIAL_MS, expiry - serverNow);
+      const serverDeadline = requestedAt + Math.min(minutes * 60_000, expiry - serverNow);
       deadline = deadline === null ? serverDeadline : Math.min(deadline, serverDeadline);
       startedAt = requestedAt - Math.max(0, serverNow - start);
-      update({ status, source: data.stream_url, startedAt: start, problem: null });
+      update({ status, channel, minutes, source, startedAt: start, problem: null });
       if (tick()) void loadResults();
     } else {
-      update({ status, source: data.stream_url, startedAt: Number.isFinite(start) ? start : view.startedAt });
+      update({ status, channel, minutes, source: data.stream_url, startedAt: Number.isFinite(start) ? start : view.startedAt });
       if (status === 'expired' || status === 'ended') void loadResults();
     }
   }
@@ -131,10 +143,50 @@ export function createGuestLiveTvPlayer({
     }
   }
 
-  function prepare() {
-    if (!view.source || view.preparing || (view.status !== 'ready' && view.status !== 'active')) return;
+  async function prepare() {
+    if (disposed || !view.channel || view.preparing || (view.status !== 'ready' && view.status !== 'active')) return;
     if (view.status === 'active' && !tick()) return;
+    if (view.channel.hlsUrl || view.status === 'active') {
+      update({ preparing: true, buffered: !view.channel.hlsUrl, problem: null });
+      return;
+    }
+    const selection = ++sourceRequest;
     update({ preparing: true, problem: null });
+    try {
+      const requestedAt = now();
+      const data = await request(`${PREVIEW}?channel_id=${encodeURIComponent(view.channel.id)}`, { signal: lifetime.signal });
+      if (disposed || selection !== sourceRequest) return;
+      if (data.status !== 'ready') {
+        update({ preparing: false });
+        applyStatus(data, requestedAt);
+        return;
+      }
+      const channel = data.channel ?? view.channel;
+      const source = data.channel?.embedUrl;
+      update({ channel, source, preparing: Boolean(source), buffered: Boolean(source), problem: source ? null : 'external' });
+    } catch {
+      if (!disposed && selection === sourceRequest) failed('stream');
+    }
+  }
+
+  function choosing() {
+    return view.status === 'ready' && !view.preparing;
+  }
+
+  function chooseChannel(id) {
+    if (!choosing()) return;
+    const channel = view.channels.find((entry) => entry.id === id);
+    if (channel) update({ channel, source: channel.hlsUrl, problem: null });
+  }
+
+  function chooseMinutes(minutes) {
+    if (choosing() && GUEST_PREVIEW_OPTIONS.includes(minutes)) update({ minutes });
+  }
+
+  function cancelPreparation() {
+    if (view.status !== 'ready' || attempt || !view.preparing) return;
+    sourceRequest++;
+    update({ preparing: false, buffered: false, problem: null });
   }
 
   function buffered() {
@@ -159,7 +211,7 @@ export function createGuestLiveTvPlayer({
     const current = attempt;
     if (!current || !tick()) return;
     try {
-      await getMedia().play();
+      if (view.channel.hlsUrl) await getMedia().play();
       if (current === attempt && tick()) update({ playing: true, playBlocked: false });
     } catch (error) {
       if (current !== attempt || !tick()) return;
@@ -206,23 +258,27 @@ export function createGuestLiveTvPlayer({
     }
   }
 
-  async function begin(getToken, shareTab = false) {
+  async function begin(getToken, captureRoute = 'element') {
+    const hls = Boolean(view.channel?.hlsUrl);
     const media = getMedia();
-    if (disposed || !view.buffered || !view.preparing || attempt || !media || media.readyState < 3) return;
+    if (disposed || !view.buffered || !view.preparing || attempt || (hls && (!media || media.readyState < 3))) return;
     if (view.status === 'ready' && !getToken()) return;
     if (view.status === 'active' && !tick()) return;
 
     const current = {};
+    const channelId = view.channel?.id;
+    const source = view.source;
     attempt = current;
     update({ starting: true, problem: null });
     try {
-      media.muted = false;
+      if (media) media.muted = false;
       current.handle = await capture({
-        ...(shareTab ? {} : { element: media, segments: getTap() }),
+        ...(captureRoute === 'element' ? { element: media, segments: getTap() } : {}),
+        microphone: captureRoute === 'microphone',
         onPiece(piece) {
-          if (attempt !== current || !view.playing || media.paused || piece.silent || !tick()) return;
+          if (attempt !== current || !view.playing || (hls ? media.paused : !iframePlaying?.()) || piece.silent || !tick()) return;
           const seq = Math.max(lastSeq + 1, Math.floor(now() - startedAt));
-          if (seq > MAX_TRIAL_MS) return;
+          if (seq > view.minutes * 60_000) return;
           lastSeq = seq;
           const entry = { seq, wav: piece.wav };
           if (work) queued = entry;
@@ -242,7 +298,7 @@ export function createGuestLiveTvPlayer({
       void current.handle.stop({ flush: false }).catch(ignore);
       return;
     }
-    if (current.problem || media.readyState < 3) {
+    if (current.problem || (hls && media.readyState < 3)) {
       release();
       update({ starting: false, preparing: false, buffered: false, problem: current.problem || 'stream' });
       return;
@@ -257,7 +313,10 @@ export function createGuestLiveTvPlayer({
       let requestedAt = now();
       let data;
       try {
-        data = await request(PREVIEW, { ...json({ token }), signal: lifetime.signal });
+        data = await request(PREVIEW, {
+          ...json({ token, minutes: view.minutes, channel_id: channelId, ...(!hls ? { video_id: view.channel.defaultVideoId } : {}) }),
+          signal: lifetime.signal,
+        });
         if (data.status === 'unavailable') throw new Error('Admission response unavailable');
       } catch {
         if (disposed) return;
@@ -265,11 +324,22 @@ export function createGuestLiveTvPlayer({
         try { data = await request(PREVIEW, { signal: lifetime.signal }); } catch { data = { status: 'unavailable' }; }
       }
       if (attempt !== current) return;
+      if (data.status === 'source_changed') {
+        release();
+        update({ starting: false, preparing: false, buffered: false, problem: 'source_changed' });
+        return;
+      }
       if (data.status === 'challenge_required') update({ problem: 'challenge' });
       else applyStatus(data, requestedAt);
       if (view.status !== 'active') {
         release();
         update({ starting: false, challengeVersion: (view.challengeVersion || 0) + 1 });
+        return;
+      }
+      // Another tab can win admission while this tab is buffering a different feed.
+      if (view.channel.id !== channelId || view.source !== source) {
+        release();
+        update({ starting: false, preparing: false, buffered: false });
         return;
       }
     }
@@ -281,7 +351,7 @@ export function createGuestLiveTvPlayer({
   }
 
   return {
-    load, prepare, buffered, begin, play, tick,
+    load, chooseChannel, chooseMinutes, prepare, cancelPreparation, buffered, begin, play, tick,
     streamError() { if (view.preparing) failed('stream'); },
     stop() { if (view.status === 'active') finish('ended', null, true); },
     dispose() {

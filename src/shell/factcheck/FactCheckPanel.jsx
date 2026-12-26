@@ -14,7 +14,8 @@ import { formatPosition, partModel } from './factCheckShare.js';
 import { badgeOf, filterClaims, shownResult } from './claimFilter.js';
 import { RovingTabs } from './FactCheckTabs.jsx';
 import { SILENT_NOTICE_MS, blockLine, meterLine, rateLine, statusLine } from './panelStatus.js';
-import { claimLineIndex, quoteRange } from './timeline.js';
+import { claimLineIndex, lineTime, quoteRange } from './timeline.js';
+import { buildTranscriptText } from './transcriptTools.js';
 import { LIMITS } from '../../lib/factcheck/session.js';
 import { SummaryTab } from './SummaryTab.jsx';
 import { DownloadMenu, videoWatchLink } from './ClaimExport.jsx';
@@ -938,13 +939,16 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
         // phone (factCheck.css) so it shows however far the claims were scrolled. The price of a new session is on
         // the length picker it opens; PDF (with or without the transcript) and the text file are in Download.
         <div className="fc-actions fc-endbar">
-          {s.status === 'ended' && s.claims.length > 0 ? (
+          {s.status === 'ended' && (s.claims.length > 0 || (preview && s.transcript.length > 0)) ? (
             <DownloadMenu
               say={say}
               withTranscript={s.transcript.length > 0}
+              withClaims={s.claims.length > 0}
               buildText={() => {
                 const { title, date, minutes, items, lines, kind } = endedInput();
-                return { name: exportFileName({ title, date, timeZone }), text: sessionExportText({ title, date, minutes, items, lines, kind, timeZone }) };
+                const text = items.length ? sessionExportText({ title, date, minutes, items, lines, kind, timeZone })
+                  : buildTranscriptText({ title, date, timeZone, lines: lines.map(line => ({ text: line.text, time: lineTime(line, { kind, timeZone }).label })) });
+                return { name: exportFileName({ title, date, timeZone }), text };
               }}
               buildPdf={(includeTranscript) => ({ ...endedInput(), startedAt: s.startedAt ?? null, includeTranscript, link: videoWatchLink(s.videoId ?? s.video_id) })}
             />

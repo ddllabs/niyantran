@@ -187,7 +187,7 @@ export function renderNowPlaying({
         )}
         {phone ? null : follow}
         {/* 2026-12-03 round 2 (6): on phones a compact text button, "Open National desk"; desktop as it was. */}
-        {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (phone ? (
+        {!linkId && handleOpenDesk && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (phone ? (
           <button
             type="button"
             className="ltv-action-btn ltv-np-desk"

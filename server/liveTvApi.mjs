@@ -1158,6 +1158,27 @@ function toListEntry(c) {
   return out;
 }
 
+const guestChannels = LIVE_TV_CHANNELS.filter((channel) => channel.enabled !== false).map(toListEntry);
+
+const guestVideoId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id) && id !== 'live_stream';
+
+function guestVideoSource(channel, id, embeddable = true) {
+  return {
+    ...channel,
+    defaultVideoId: id,
+    embedUrl: guestVideoId(id) && embeddable && !channel.playsOnYouTubeOnly ? embedUrlFor(id) : undefined,
+  };
+}
+
+async function resolveGuestChannel(channel) {
+  if (isHlsChannel(channel)) return channel;
+  const { liveVideo, recentVideos } = await getLiveTvVideos(channel.id);
+  const id = [liveVideo?.videoId, channel.defaultVideoId, ...(recentVideos ?? []).map((video) => video.videoId)].find(guestVideoId);
+  const live = Boolean(liveVideo && id === liveVideo.videoId);
+  return guestVideoSource({ ...channel, status: live ? 'live' : 'recent' }, id,
+    live ? liveVideo.embeddable !== false : channel.embeddable !== false);
+}
+
 export async function getLiveTvChannels(options = {}) {
   const category = (options.category || 'ALL').toUpperCase();
   const enabledChannels = YOUTUBE_SOURCES.filter((c) => c.enabled !== false);
@@ -1325,8 +1346,10 @@ export async function handleLiveTvApi(req, res, next) {
   }
 
   if (p === '/api/livetv/preview') {
-    const streamUrl = LIVE_TV_CHANNELS.find((channel) => channel.id === 'sansad-tv')?.hlsUrl;
-    return handleGuestLiveTvAdmission(req, res, { streamUrl });
+    return handleGuestLiveTvAdmission(req, res, {
+      channels: guestChannels, getCatalogue: getLiveTvChannels, resolveChannel: resolveGuestChannel,
+      restoreChannel: guestVideoSource, selectedId: url.searchParams.get('channel_id'),
+    });
   }
   if (p === '/api/livetv/preview/work') return handleGuestLiveTvWork(req, res);
 

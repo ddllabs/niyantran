@@ -190,17 +190,17 @@ describe('F556 guest preview handoff', () => {
     });
   };
 
-  it('returns an email sign-in to Sansad TV 1 after the form succeeds', async () => {
+  it('returns an email sign-in to the selected catalogue channel', async () => {
     vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
     location.hash = '#/login';
     watchUrl();
-    rememberGuestLiveTvHandoff();
+    rememberGuestLiveTvHandoff('dd-news');
     await mount();
     expect(shown()).toBe('MARKETING');
     expect(history.replaceState).not.toHaveBeenCalled();
     await act(async () => { setSessionUser(user); auth.onAuthed(); });
     expect(shown()).toBe('TERMINAL');
-    expect(location.hash).toBe('#/livetv?channel=sansad-tv');
+    expect(location.hash).toBe('#/livetv?channel=dd-news');
   });
 
   it('waits for the verified OAuth session to publish before consuming the guest destination', async () => {
@@ -224,7 +224,7 @@ describe('F556 guest preview handoff', () => {
   it('restores an email verification opened in another tab for the matching new account', async () => {
     vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
     watchUrl();
-    rememberGuestLiveTvHandoff();
+    rememberGuestLiveTvHandoff('sansad-tv-2');
     rememberGuestSignup(user.id);
     vi.stubGlobal('sessionStorage', memoryStorage());
     persist();
@@ -233,7 +233,7 @@ describe('F556 guest preview handoff', () => {
     await announce('uid-1', 'SIGNED_IN');
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(shown()).toBe('TERMINAL');
-    expect(location.hash).toBe('#/livetv?channel=sansad-tv');
+    expect(location.hash).toBe('#/livetv?channel=sansad-tv-2');
   });
 });
 

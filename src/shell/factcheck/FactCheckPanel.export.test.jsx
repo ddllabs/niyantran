@@ -72,3 +72,12 @@ it('keeps guest downloads and sign-in available without offering to dismiss the 
   expect(panel.some(element => element.props.children === 'Sign in')).toBe(true);
   expect(panel.some(element => element.props['data-fc'] === 'dismiss')).toBe(false);
 });
+
+it('exports a guest transcript as PDF and text even when no claims were extracted', () => {
+  const lines = [{ seq: 0, startMs: 0, text: 'The Chair called the meeting to order.' }];
+  const out = harness.render(PanelBody, props(view({ claims: [], transcript: lines }), { preview: {} }));
+  const download = [...elements(out)].find((element) => element.type === DownloadMenu);
+  expect(download.props).toMatchObject({ withClaims: false, withTranscript: true });
+  expect(download.props.buildPdf(true)).toMatchObject({ lines, items: [], includeTranscript: true });
+  expect(download.props.buildText().text).toContain(lines[0].text);
+});
