@@ -20,7 +20,9 @@ import { prefetchTerminal } from '../lib/loadTerminal.js';
 import { trackGaEvent } from '../lib/siteHead.js';
 import { mailProviderFor } from './mailProvider.js';
 
-export default function SignupPage({ onSuccess, onLogin }) {
+export default function SignupPage({ onSuccess, onLogin, embedded = false, onAuthStart }) {
+  const Card = embedded ? 'div' : 'main';
+  const cardClass = 'mkt-login-card mkt-signup-card' + (embedded ? ' mkt-login-card--embedded' : '');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [personaId, setPersonaId] = useState('');
@@ -147,6 +149,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
 
     // Call native Supabase Auth
     try {
+      onAuthStart?.();
       const nameParts = name.split(' ');
       const firstName = nameParts[0] || name;
       const lastName = nameParts.slice(1).join(' ') || '';
@@ -193,25 +196,27 @@ export default function SignupPage({ onSuccess, onLogin }) {
   const mailProvider = mailProviderFor(verificationSentEmail);
 
   return (
-    <div className="mkt-login mkt-login-globe mkt-signup" ref={root} onMouseMove={onMove}>
-      <aside className="mkt-signup-context" aria-labelledby="signup-context-title">
+    <div className={embedded ? undefined : 'mkt-login mkt-login-globe mkt-signup'} ref={root} onMouseMove={embedded ? undefined : onMove}>
+      {!embedded && <aside className="mkt-signup-context" aria-labelledby="signup-context-title">
         {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe; on phones it moves after the form. */}
         <div className="mkt-signup-video"><HeroVideo /></div>
         <h2 id="signup-context-title">A world of records.<br />Your own perspective.</h2>
         <p>Explore legislation, global affairs, markets and the courts with the source always in view.</p>
         <div className="mkt-signup-context-desks">Eight desks · One research workspace</div>
-      </aside>
+      </aside>}
 
       {verificationSentEmail ? (
-        <main className="mkt-login-card mkt-signup-card">
-          <p className="live">
-            <i /> SYS/READY
-          </p>
-          <div className="mark">
-            <img src="/brand/logo-128.webp" alt="" />
-          </div>
-          <h1>VERIFY YOUR EMAIL</h1>
-          <div className="tag">ACTIVATION LINK DISPATCHED</div>
+        <Card className={cardClass}>
+          {embedded ? <h3>Check your email</h3> : <>
+            <p className="live">
+              <i /> SYS/READY
+            </p>
+            <div className="mark">
+              <img src="/brand/logo-128.webp" alt="" />
+            </div>
+            <h1>VERIFY YOUR EMAIL</h1>
+            <div className="tag">ACTIVATION LINK DISPATCHED</div>
+          </>}
 
           <div style={{ marginTop: '20px', textAlign: 'left' }}>
             <label style={{ display: 'block', fontSize: '11px', letterSpacing: '0.08em', color: '#5c564e', marginBottom: '8px', fontWeight: '700', textTransform: 'uppercase' }}>
@@ -297,22 +302,26 @@ export default function SignupPage({ onSuccess, onLogin }) {
               {resendStatus}
             </div>
           )}
-        </main>
+        </Card>
       ) : (
-        <main className="mkt-login-card mkt-signup-card">
-          <p className="live">
-            <i /> SYS/READY
-          </p>
-          <div className="mark">
-            <img src="/brand/logo-128.webp" alt="" />
-          </div>
-          <h1>CREATE ACCESS</h1>
-          <div className="tag">SIGN UP</div>
+        <Card className={cardClass}>
+          {!embedded && <>
+            <p className="live">
+              <i /> SYS/READY
+            </p>
+            <div className="mark">
+              <img src="/brand/logo-128.webp" alt="" />
+            </div>
+            <h1>CREATE ACCESS</h1>
+            <div className="tag">SIGN UP</div>
+          </>}
 
             <form onSubmit={handleSubmit} autoComplete="off">
               {/* scroll-margin keeps the heading clear of the sticky 72px site header when it is scrolled to */}
-              <div className="mkt-signup-block" ref={personaBlock} style={{ scrollMarginTop: '88px' }}>
-                <h2 className="mkt-signup-label">Who are you working as?</h2>
+              <div className="mkt-signup-block" ref={personaBlock} style={embedded ? undefined : { scrollMarginTop: '88px' }}>
+                {embedded
+                  ? <h3 className="mkt-signup-label">Who are you working as?</h3>
+                  : <h2 className="mkt-signup-label">Who are you working as?</h2>}
                 <p className="mkt-signup-lead">Sets your starting desk and research perspective. All desks are available.</p>
                 <div id="signup-persona-error" className="mkt-err" role="alert" style={{ minHeight: 0, margin: personaError ? '0 0 10px' : 0 }}>
                   {personaError}
@@ -374,6 +383,7 @@ export default function SignupPage({ onSuccess, onLogin }) {
                   text="signup_with"
                   disabled={pending}
                   onClick={() => {
+                    onAuthStart?.();
                     if (personaId) {
                       sessionStorage.setItem(PENDING_PERSONA_KEY, personaId);
                     }
@@ -384,16 +394,16 @@ export default function SignupPage({ onSuccess, onLogin }) {
               </div>
             </form>
 
-            <p className="mkt-auth-switch">
+            {!embedded && <p className="mkt-auth-switch">
               Already have access?{' '}
               <button type="button" onClick={onLogin}>
                 Sign in
               </button>
-            </p>
-        </main>
+            </p>}
+        </Card>
       )}
       {/* Phones (850 px and below): the video after the form; the wide-screen copy above is hidden there (heroVideo.css). */}
-      <div className="mkt-signup-video-below"><HeroVideo /></div>
+      {!embedded && <div className="mkt-signup-video-below"><HeroVideo /></div>}
     </div>
   );
 }

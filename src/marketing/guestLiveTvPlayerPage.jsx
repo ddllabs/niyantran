@@ -9,12 +9,14 @@ import { FactCheckPanel } from '../shell/factcheck/FactCheckPanel.jsx';
 import { LatestClaimStrip } from '../shell/factcheck/LatestClaimStrip.jsx';
 import { latestVerdictClaim } from '../shell/factcheck/claimFilter.js';
 import { MIC_STEPS_TEXT } from '../shell/factcheck/factCheckText.js';
-import { HlsControls } from '../shell/liveTv/HlsControls.jsx';
+import { HlsControls, toggleFullscreen } from '../shell/liveTv/HlsControls.jsx';
 import { ChannelBar } from '../shell/liveTv/ChannelBar.jsx';
+import { channelMark } from '../shell/liveTv/ChannelMark.jsx';
 import { renderLiveTvLayout, useLiveTvPhone } from '../shell/liveTv/LiveTvLayout.jsx';
 import { renderNowPlaying } from '../shell/liveTv/NowPlaying.jsx';
 import { createGuestLiveTvPlayer, GUEST_DEFAULT_MINUTES, GUEST_PREVIEW_OPTIONS } from './guestLiveTvPlayer.js';
 import Challenge from './guestLiveTvPlayerChallenge.jsx';
+import GuestLiveTvDialog from './GuestLiveTvDialog.jsx';
 
 const messages = {
   ready: 'Choose a channel and preview length.',
@@ -28,13 +30,32 @@ const messages = {
 };
 
 const EMPTY = [];
+const hasEnded = status => status === 'ended' || status === 'expired';
+const DISMISSED_TRIAL = 'nterGuestLiveTvDismissed';
 
-export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
+function holdFrame(video, canvas) {
+  if (!canvas || !video?.paused || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return false;
+  try {
+    const scale = Math.min(1, 1280 / video.videoWidth, 720 / video.videoHeight);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return true;
+  } catch { return false; }
+}
+
+export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
   const [view, setView] = useState({ claims: EMPTY, lines: EMPTY });
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
   const [loadedFrame, setLoadedFrame] = useState('');
+  const [heldFrame, setHeldFrame] = useState(false);
+  const frameRef = useRef(null);
   const [channelSheet, setChannelSheet] = useState(false);
+  const [accountChannel, setAccountChannel] = useState(null);
+  const [dismissedTrial, setDismissedTrial] = useState(() => {
+    try { return sessionStorage.getItem(DISMISSED_TRIAL); } catch { return null; }
+  });
   const [focusRequest, setFocusRequest] = useState(null);
   const phone = useLiveTvPhone();
   const [token, setToken] = useState('');
@@ -69,8 +90,20 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   playerRef.current = { mediaRef, getAudioTap, iframePlaying: youtube.isAudible };
 
   useEffect(() => {
+    let wasPlaying = false;
     const instance = createGuestLiveTvPlayer({
-      changed: setView, capture: startCapture,
+      changed(next) {
+        // The controller has paused the feed. Copy only a played frame, before React detaches the player.
+        if (wasPlaying && hasEnded(next.status)) {
+          const video = playerRef.current.mediaRef.current;
+          setHeldFrame(holdFrame(video, frameRef.current));
+          const fullscreen = document.fullscreenElement || document.webkitFullscreenElement;
+          if (video && (fullscreen === containerRef.current || video.webkitDisplayingFullscreen)) toggleFullscreen({ video });
+        }
+        wasPlaying = next.playing;
+        setView(next);
+      },
+      capture: startCapture,
       getMedia: () => playerRef.current.mediaRef.current,
       getTap: () => playerRef.current.getAudioTap(),
       iframePlaying: () => playerRef.current.iframePlaying(),
@@ -104,7 +137,24 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
     setChallengeReset(reset => reset + 1);
   }
 
-  const ended = view.status === 'ended' || view.status === 'expired';
+  const ended = hasEnded(view.status);
+  const trial = String(view.startedAt ?? '');
+  const showAccount = accountChannel || (ended && !channelSheet && trial !== dismissedTrial);
+
+  function dismissAccount() {
+    setAccountChannel(null);
+    if (!ended) return;
+    setDismissedTrial(trial);
+    if (trial) {
+      try { sessionStorage.setItem(DISMISSED_TRIAL, trial); } catch { /* Dismissal still lasts until reload. */ }
+    }
+  }
+
+  function selectChannel(entry) {
+    if (ready) controller.current?.chooseChannel(entry.id);
+    else if (ended || (active && entry.id !== channel.id)) setAccountChannel(entry);
+  }
+
   const lines = useMemo(() => rebuildTranscript(
     view.lines.map(line => ({ ...line, start_ms: line.seq })),
     { startedAt: view.startedAt, videoKind: 'live' },
@@ -149,7 +199,7 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
   else if (active) statusText = 'Your preview is already running. Resume with the remaining time.';
 
   const controls = (
-    <div className="fc-idle ltv-guest-preview-controls">
+    <div className={ended && !view.problem ? 'ltv-sr-only' : 'fc-idle ltv-guest-preview-controls'}>
       <p id="guest-preview-status" role="status">{statusText}</p>
       {choosing && (
         <div className="fc-options" role="group" aria-label="Preview length">
@@ -197,26 +247,27 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
     </div>
   );
   const endedActions = ended ? (
-    <>
-      <button type="button" className="ltv-action-btn fc-btn" onClick={() => onSignIn?.(channel?.id)}>Sign in</button>
-      <button type="button" className="ltv-action-btn primary fc-btn" onClick={() => onSignUp?.(channel?.id)}>Sign up</button>
-    </>
+    <button type="button" className="ltv-action-btn fc-btn ltv-guest-continue" aria-haspopup="dialog"
+      onClick={() => setDismissedTrial(null)}>Continue with an account</button>
   ) : null;
 
   return (
     <main className="ltv-page ltv-page--guest" aria-labelledby="guest-live-tv-title" data-landpage="page">
       {renderLiveTvLayout({
         channelBar: <>
-          <h1 className={choosing ? 'ltv-sr-only' : 'ltv-guest-title'} id="guest-live-tv-title">Live TV preview</h1>
-          {choosing && (
-            <ChannelBar channels={view.channels} lists={view.lists} activeChannelId={channel.id} playbackMode="live" guest
-              onSelectChannel={(entry) => controller.current?.chooseChannel(entry.id)} onModalChange={setChannelSheet} />
+          <h1 className="ltv-guest-title" id="guest-live-tv-title">Live TV</h1>
+          {view.channels?.length > 0 && (
+            <ChannelBar channels={view.channels} lists={view.lists} activeChannelId={channel?.id} playbackMode="live" guest
+              onSelectChannel={selectChannel} onModalChange={setChannelSheet} />
           )}
         </>,
         bodyInert: channelSheet,
         player: <>
           <section className="ltv-player-stage">
             <div className="ltv-video-container" ref={containerRef}>
+              {hls && (preparing || ended) && (
+                <canvas ref={frameRef} className="ltv-guest-frame" hidden={!heldFrame} aria-hidden="true" />
+              )}
               {preparing && hls && (
                 <video
                   ref={mediaRef}
@@ -239,7 +290,15 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
                   referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(iframeSrc)}
                   onError={() => controller.current?.streamError()} />
               )}
-              {external && watchUrl ? (
+              {ended ? (
+                <div className={heldFrame ? 'ltv-guest-hold' : 'ltv-guest-slate'}>
+                  {!heldFrame && channel && <>
+                    {channelMark(channel, 'ltv-chip-tag', 'ltv-chip-logo', { ariaHidden: true })}
+                    <strong>{channel.name}</strong>
+                  </>}
+                  <span>Preview ended</span>
+                </div>
+              ) : external && watchUrl ? (
                 <div className="ltv-guest-external">
                   <a className="ltv-action-btn" href={watchUrl} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
                 </div>
@@ -270,6 +329,10 @@ export default function GuestLiveTvPlayerPage({ onSignIn, onSignUp }) {
           onStop={() => controller.current?.stop()}
         />,
       })}
+      {showAccount && (
+        <GuestLiveTvDialog channel={accountChannel ?? channel} ended={ended} phone={phone}
+          onAuthed={onAuthed} onForgotPassword={onForgotPassword} onDismiss={dismissAccount} />
+      )}
     </main>
   );
 }

@@ -59,6 +59,7 @@ it('F556 loads the guest workspace only when enabled and waits for admission sta
   expect(render()).toContain('data-home');
   vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
   const html = render();
+  expect(html).toMatch(/<h1[^>]*>Live TV<\/h1>/);
   expect(html).toContain('<p role="status">Loading Live TV…</p>');
   expect(html).not.toMatch(/<(video|iframe)[\s>]/);
   expect(mod.marketingNav('/live-tv', 'home')).toEqual({ push: '/#/' });

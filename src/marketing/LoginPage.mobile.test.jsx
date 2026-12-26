@@ -28,7 +28,7 @@ function find(node, predicate) {
   for (const child of [node.props?.children].flat(Infinity)) { const hit = find(child, predicate); if (hit) return hit; }
   return null;
 }
-function render() { fake.cursor = 0; fake.refCursor = 0; fake.effects = []; return LoginPage({ onSuccess: vi.fn(), onSignup: vi.fn(), onForgotPassword: vi.fn() }); }
+function render(props = {}) { fake.cursor = 0; fake.refCursor = 0; fake.effects = []; return LoginPage({ onSuccess: vi.fn(), onSignup: vi.fn(), onForgotPassword: vi.fn(), ...props }); }
 async function submitWith(error) {
   fake.signIn.mockResolvedValue({ error });
   await find(render(), n => n.type === 'form').props.onSubmit({ preventDefault() {}, target: { user: 'user@example.invalid', pass: 'synthetic-password' } });
@@ -41,6 +41,18 @@ beforeEach(() => {
   vi.stubGlobal('FormData', class { constructor(target) { this.target = target; } get(key) { return this.target[key]; } });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('embeds the existing sign-in form and records the handoff when authentication starts', async () => {
+  const onAuthStart = vi.fn();
+  const tree = render({ embedded: true, onAuthStart });
+  expect(find(tree, n => n.props?.className === 'mkt-login-video')).toBeNull();
+  expect(onAuthStart).not.toHaveBeenCalled();
+  fake.signIn.mockResolvedValue({ error: { message: 'Invalid login credentials' } });
+  await find(tree, n => n.type === 'form').props.onSubmit({
+    preventDefault() {}, target: { user: 'user@example.invalid', pass: 'synthetic-password' },
+  });
+  expect(onAuthStart).toHaveBeenCalledBefore(fake.signIn);
+});
 
 describe('sign-in error (F514 OTHER-4)', () => {
   it('sits directly under the submit button, above the Google button', () => {
