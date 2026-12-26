@@ -10,7 +10,7 @@ import { positionSample } from './position.js';
  * onFallback      the embed did not confirm a mute toggle: remount it with the wanted mute
  * onInfo          { title, durationS, isLive } changed (B4: a pasted video's title and kind)
  * onError         the player reported an error code (B4: embedding turned off, private, removed)
- * Returns { iframeRef, requestMute(muted), seekS(seconds), getPositionS(), getPosition() }.
+ * Returns { iframeRef, requestMute(muted), seekS(seconds), getPositionS(), getPosition(), isAudible() }.
  * seekS(seconds) asks the player to move there; true when the command was sent (the player may still not move).
  * getPosition() is { positionS, playerState } or null when the player's position is not known.
  */
@@ -55,5 +55,9 @@ export function useYoutubePlayer(active, { onMutedChange, onFallback, onInfo, on
     return typeof p === 'number' ? Math.floor(p) : null;
   };
   const getPosition = () => positionSample(bridgeRef.current?.getSnapshot());
-  return { iframeRef, requestMute, seekS, getPositionS, getPosition };
+  const isAudible = () => {
+    const snapshot = bridgeRef.current?.getSnapshot();
+    return snapshot?.playerState === 1 && snapshot.muted === false;
+  };
+  return { iframeRef, requestMute, seekS, getPositionS, getPosition, isAudible };
 }

@@ -14,7 +14,8 @@ import { formatPosition, partModel } from './factCheckShare.js';
 import { badgeOf, filterClaims, shownResult } from './claimFilter.js';
 import { RovingTabs } from './FactCheckTabs.jsx';
 import { SILENT_NOTICE_MS, blockLine, meterLine, rateLine, statusLine } from './panelStatus.js';
-import { claimLineIndex, quoteRange } from './timeline.js';
+import { claimLineIndex, lineTime, quoteRange } from './timeline.js';
+import { buildTranscriptText } from './transcriptTools.js';
 import { LIMITS } from '../../lib/factcheck/session.js';
 import { SummaryTab } from './SummaryTab.jsx';
 import { DownloadMenu, videoWatchLink } from './ClaimExport.jsx';
@@ -499,20 +500,20 @@ function LinkIcon() {
 // F417: the controls that follow the tabs in the top row while a session runs: the dot (the normal checking state
 // shows as the dot alone), the time left (or "Finishing…"), Stop, then the link button. The row itself, the
 // heading and the status line are in PanelBody, the same in every state, so focus survives the session's end.
-export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkButton, rate = null }) {
+export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkButton, rate = null, preview = false }) {
   const st = statusLine(session);
   const low = session.status === 'running' && blockLine(session)?.low === true;
   return (
     <>
       {st.tone === 'on' ? <span className={`fc-livedot fc-status--${st.tone}`} aria-hidden="true"><span className="fc-dot" /></span> : null}
-      <span className={`fc-clock${low ? ' fc-clock--low' : ''}`}>{session.status === 'ending' ? 'Finishing…' : meterLine(session) ?? `${formatClock(session.secondsLeft)} left`}</span>
+      <span role={preview ? 'timer' : undefined} className={`fc-clock${low ? ' fc-clock--low' : ''}`}>{session.status === 'ending' ? 'Finishing…' : meterLine(session) ?? `${formatClock(session.secondsLeft)} left`}</span>
       <button
         type="button" className="ltv-action-btn fc-btn" data-fc="stop" disabled={session.status === 'ending'} onClick={onStop}
         title={rate || undefined} aria-description={rate || undefined}
       >
-        Stop
+        {preview ? 'Stop preview' : 'Stop'}
       </button>
-      <button
+      {preview ? null : <button
         type="button" className="ltv-action-btn fc-btn fc-iconbtn" data-fc="link" ref={linkButton}
         aria-label="Paste a video link" title="Paste a video link" aria-expanded={Boolean(linkOpen)} aria-controls={LINK_SLOT_ID} onClick={onToggleLink}
         onKeyDown={(e) => {
@@ -523,7 +524,7 @@ export function RunningControls({ session, onStop, linkOpen, onToggleLink, linkB
         }}
       >
         <LinkIcon />
-      </button>
+      </button>}
     </>
   );
 }
@@ -563,6 +564,7 @@ function IdlePanel({ view, channelName, playable, pasted = false, videoTitle = '
  */
 export function FactCheckPanel(props) {
   const { persistent = false, channelName = '', playable = true, pasted = false, videoTitle = '', loadingChannels = false, onChoose } = props;
+  if (props.preview) return <PanelBody {...props} />;
   const idle = props.view?.session?.status === 'idle';
   if (!props.view?.flag?.available) return null;
   const hasNotices = Boolean(props.view.recheckNotices?.length);
@@ -579,7 +581,7 @@ export function FactCheckPanel(props) {
 
 // Mounted while a session is on screen: focus moves to the heading when it opens, and back to the
 // entry button when it is dismissed (unless the user has already moved focus elsewhere).
-export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop, onRetry, onDismiss, onEndOrphan, onRecheckAsk, onRecheckConfirm, onRecheckCancel, persistent = false, channelName = '', playable = true, pasted = false, loadingChannels = false, onChoose, focusRequest = null, videoTitle = '', remainingSeconds = null, linkForm = null, linkOpen = false, onToggleLink = () => {}, canSeek = false, onSeekTo = null, timeZone = undefined, external = false }) {
+export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop, onRetry, onDismiss, onEndOrphan, onRecheckAsk, onRecheckConfirm, onRecheckCancel, persistent = false, channelName = '', playable = true, pasted = false, loadingChannels = false, onChoose, focusRequest = null, videoTitle = '', remainingSeconds = null, linkForm = null, linkOpen = false, onToggleLink = () => {}, canSeek = false, onSeekTo = null, timeZone = undefined, external = false, preview = null }) {
   const heading = useRef(null);
   const panel = useRef(null);
   const phoneLayout = useSheet(); // F500: up to 768px wide (the same query as the start screen's sheet)
@@ -611,11 +613,12 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     // Mount only: how the panel opened is decided once, then the heading is left alone.
   }, []);
   const s = view.session;
+  const recheckPrice = view.flag?.recheckCredits ?? null;
+  const priced = typeof recheckPrice === 'number';
   // The day of this session for file dates; null (today) when it cannot be told.
   const sessionDay = sessionStartOf(s);
   // What the ended session's exports (text and PDF) are made from; built only when a button is pressed.
   const endedInput = () => {
-    const priced = typeof view.flag.recheckCredits === 'number';
     return {
       title: videoTitle || channelName, date: sessionDay ?? new Date(), minutes: s.final?.minutes_used,
       items: s.claims.map((c) => ({ claim: c, shown: shownResult(c, view.rechecks?.[c.id], priced) })),
@@ -632,7 +635,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const openClaim = (claimId) => {
     setTab('claims');
     const target = s.claims.find((c) => c.id === claimId);
-    const ctx = { rechecks: view.rechecks || {}, price: view.flag.recheckCredits ?? null };
+    const ctx = { rechecks: view.rechecks || {}, price: recheckPrice };
     if (target && filterClaims([target], filters, ctx).length === 0) setFilters([]);
     setPendingFocus(claimId);
   };
@@ -644,17 +647,16 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     setTarget((t) => ({ seq: line.seq, range: quoteRange(line.text, claim.quote), token: (t?.token ?? 0) + 1 }));
     setTab('transcript');
   };
-  const priced = typeof view.flag.recheckCredits === 'number';
   const markers = useMemo(() => {
     const map = new Map();
     for (const c of s.claims) {
       const at = claimLineIndex(c, s.transcript);
       if (at < 0) continue;
       const seq = s.transcript[at].seq;
-      map.set(seq, [...(map.get(seq) ?? []), { id: c.id, text: String(c.claim_en ?? '').slice(0, 80), badge: badgeOf(c, { rechecks: view.rechecks || {}, price: priced ? view.flag.recheckCredits : null }) }]);
+      map.set(seq, [...(map.get(seq) ?? []), { id: c.id, text: String(c.claim_en ?? '').slice(0, 80), badge: badgeOf(c, { rechecks: view.rechecks || {}, price: recheckPrice }) }]);
     }
     return map;
-  }, [s.claims, s.transcript, view.rechecks, priced, view.flag.recheckCredits]);
+  }, [s.claims, s.transcript, view.rechecks, recheckPrice]);
   const seekable = canSeek === true && s.videoKind === 'recorded' && typeof onSeekTo === 'function';
   useEffect(() => {
     if (!focusRequest) return;
@@ -668,7 +670,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     setPendingFocus(null);
   }, [pendingFocus, tab, filters]);
   // Shared results show only with sharing on and a recorded video (the controller sets view.shared).
-  const sharedOn = Boolean(view.flag.sharing && view.shared);
+  const sharedOn = Boolean(view.flag?.sharing && view.shared);
   const shareActions = view.shareActions || {};
   const partsShown = sharedOn && (s.status === 'choosing' || s.status === 'ended' || s.status === 'error');
   const coveringStretch = sharedOn && view.shared.covering
@@ -694,7 +696,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   const rate = rateLine(s);
   const gaps = s.skippedPieces > 0 || s.droppedTurns > 0;
   // A new session needs a known price (the flag can be off after a failed load or an `off` ending).
-  const canRestart = s.status === 'ended' && view.flag.available === true && typeof view.flag.creditsPerMinute === 'number';
+  const canRestart = s.status === 'ended' && view.flag?.available === true && typeof view.flag?.creditsPerMinute === 'number';
   const lastCapture = view.capture?.lastCapture ?? null;
   const phone = Boolean(view.capture); // F493: a device without tab sharing
   // F493: the route of the session on screen; only a microphone session is labelled.
@@ -714,7 +716,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   // under prefers-reduced-motion: factCheck.css).
   const lineCount = s.transcript.length;
   // Is the session hearing the video? Running, not muted and not silent beyond the notice threshold.
-  const hearing = s.status === 'running' && !isMuted && !(s.silentFor > SILENT_NOTICE_MS);
+  const hearing = s.status === 'running' && !isMuted && (preview ? preview.playing : !(s.silentFor > SILENT_NOTICE_MS));
   const hearingState = s.status === 'ending' ? 'ending' : hearing ? 'hearing' : isMuted ? 'muted' : 'silent';
   const lastCount = useRef(lineCount);
   const [pulse, setPulse] = useState({ on: false, tick: 0 });
@@ -746,7 +748,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
     if (live && lineCount > 0 && !heardWords.current) { heardWords.current = true; msgs.push('Listening: words are coming in'); }
     if (lastMinute && !wasLastMinute.current) msgs.push(lastMinuteText);
     wasLastMinute.current = lastMinute;
-    if (s.status === 'ended' && wasLive) msgs.push(`Fact-check ended. ${endText(s, lastCapture, phone)}`);
+    if (!preview && s.status === 'ended' && wasLive) msgs.push(`Fact-check ended. ${endText(s, lastCapture, phone)}`);
     if (msgs.length) say(msgs.reduce((a, m) => (a ? `${a}${a.endsWith('.') ? ' ' : '. '}${m}` : m), ''));
     // The end reason is read at the moment of the change only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -791,7 +793,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
   // runs, so each slot carries a key: React moves the three slots instead of replacing them, the tabs and Stop stay the
   // same nodes. A browser drops focus from a node it moves; React gives it back after the commit (it restores the
   // focused element that is still in the document), which FactCheckPanel.rotate.test.jsx checks.
-  const runningEl = live ? <RunningControls key="running" session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} /> : null;
+  const runningEl = live ? <RunningControls key="running" session={s} onStop={onStop} linkOpen={linkOpen} onToggleLink={onToggleLink} linkButton={linkButton} rate={rate} preview={Boolean(preview)} /> : null;
   const endedTag = s.status === 'ended' ? <span key="ended" className="fc-ended-tag" aria-hidden="true">Ended</span> : null;
   const toprow = (
     <div className="fc-toprow">
@@ -814,7 +816,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
             never remounts the row. */}
         {showWork ? <>{toprow}{micInHead ? <MicLabel /> : null}</> : null}
         <BlockLine session={s} line={compact} />
-        <StatusLine session={s} live={compact} phone={phone} />
+        {preview ? null : <StatusLine session={s} live={compact} phone={phone} />}
       </header>
       {/* F417: outside a session the form is at the top as before (CSS order); while one runs it folds away and
           opens under the top row. */}
@@ -841,7 +843,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
         </div>
       ) : null}
 
-      {persistent && s.status === 'idle' ? (
+      {preview ? preview.controls : persistent && s.status === 'idle' ? (
         <>
           <IdleIntro view={view} channelName={channelName} pasted={pasted} videoTitle={videoTitle} loadingChannels={loadingChannels} />
           <div className="fc-idle-entry"><FactCheckEntry view={view} playable={playable} nothingPlaying={!loadingChannels && !pasted && !channelName} onChoose={onChoose} /></div>
@@ -871,7 +873,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
       ) : null}
 
       {/* F493: the microphone label shares the end line's slot (no new sibling). */}
-      {s.status === 'ended' ? (heardByMic
+      {!preview && s.status === 'ended' ? (heardByMic
         ? <><p className="fc-ended">{endText(s, lastCapture, phone)}</p>{phoneLayout ? null : <MicLabel />}</>
         : <p className="fc-ended">{endText(s, lastCapture, phone)}</p>) : null}
       {problem ? (
@@ -898,7 +900,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
               timing={{ kind: s.videoKind ?? null, timeZone, seek: seekable ? onSeekTo : null }} onSeeInTranscript={seeInTranscript}
               filters={filters} onToggle={toggleFilter} onClear={() => setFilters([])} source={videoTitle || channelName}
               recheck={{
-                price: view.flag.recheckCredits ?? null, balance: view.balance, states: view.rechecks || {},
+                price: recheckPrice, balance: view.balance, states: view.rechecks || {},
                 onAsk: onRecheckAsk ?? view.recheckActions?.ask,
                 onConfirm: onRecheckConfirm ?? view.recheckActions?.confirm,
                 onCancel: onRecheckCancel ?? view.recheckActions?.cancel,
@@ -909,7 +911,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
             <Transcript
               lines={s.transcript}
               visible={tab === 'transcript'}
-              emptyText={live ? `Listening… Text appears about ${DELAY_SECONDS} seconds behind the speaker.` : 'No speech was transcribed.'}
+              emptyText={live ? (preview ? 'Transcript lines appear as audio is processed.' : `Listening… Text appears about ${DELAY_SECONDS} seconds behind the speaker.`) : 'No speech was transcribed.'}
               listening={hearing}
               title={videoTitle || channelName} date={sessionDay}
               kind={s.videoKind ?? null} startedAt={s.startedAt ?? null} timeZone={timeZone} live={live}
@@ -921,7 +923,7 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
             {rate ? <p className="fc-rate">{rate}</p> : null}
             <SummaryTab
               claims={s.claims} onSee={openClaim}
-              ctx={{ rechecks: view.rechecks || {}, price: view.flag.recheckCredits ?? null }}
+              ctx={{ rechecks: view.rechecks || {}, price: recheckPrice }}
             />
           </div>
         </>
@@ -937,24 +939,30 @@ export function PanelBody({ view, isMuted, onUnmute, onConfirm, onCancel, onStop
         // phone (factCheck.css) so it shows however far the claims were scrolled. The price of a new session is on
         // the length picker it opens; PDF (with or without the transcript) and the text file are in Download.
         <div className="fc-actions fc-endbar">
-          {s.status === 'ended' && s.claims.length > 0 ? (
+          {s.status === 'ended' && (s.claims.length > 0 || (preview && s.transcript.length > 0)) ? (
             <DownloadMenu
               say={say}
               withTranscript={s.transcript.length > 0}
+              withClaims={s.claims.length > 0}
               buildText={() => {
                 const { title, date, minutes, items, lines, kind } = endedInput();
-                return { name: exportFileName({ title, date, timeZone }), text: sessionExportText({ title, date, minutes, items, lines, kind, timeZone }) };
+                const text = items.length ? sessionExportText({ title, date, minutes, items, lines, kind, timeZone })
+                  : buildTranscriptText({ title, date, timeZone, lines: lines.map(line => ({ text: line.text, time: lineTime(line, { kind, timeZone }).label })) });
+                return { name: exportFileName({ title, date, timeZone }), text };
               }}
               buildPdf={(includeTranscript) => ({ ...endedInput(), startedAt: s.startedAt ?? null, includeTranscript, link: videoWatchLink(s.videoId ?? s.video_id) })}
             />
           ) : null}
+          {preview?.endedActions}
           {canRestart ? (
             <button type="button" className="ltv-action-btn primary fc-btn" data-fc="again" onClick={onRetry}>New session</button>
           ) : null}
           {problem?.retry ? (
             <button type="button" className="ltv-action-btn primary fc-btn" data-fc="retry" onClick={onRetry}>Try again</button>
           ) : null}
-          <button type="button" className="ltv-action-btn fc-btn fc-close" data-fc="dismiss" aria-label="Close" title="Close" onClick={onDismiss}><CloseIcon /></button>
+          {preview ? null : (
+            <button type="button" className="ltv-action-btn fc-btn fc-close" data-fc="dismiss" aria-label="Close" title="Close" onClick={onDismiss}><CloseIcon /></button>
+          )}
         </div>
       ) : null}
 

@@ -39,7 +39,7 @@ export function renderNowPlaying({
 }) {
   // Fix round A: on phones the Follow star is drawn at the top right, before the chips that wrap under the title, so it
   // is first in the keyboard order as well. From 769px (601px before F527 (1)) it keeps its old place, after Return to Live Feed.
-  const follow = !linkId && activeChannel ? (
+  const follow = !linkId && activeChannel && toggleFollow ? (
     <button type="button" className="ltv-action-btn ltv-follow-btn" aria-label={`${followed ? 'Following' : 'Follow'} ${activeChannel.name}`} aria-pressed={followed} onClick={toggleFollow} title={followed ? 'Remove from My list' : 'Add to My list'}>
       {STAR}<span className="ltv-follow-label">{followed ? 'Following' : 'Follow'}</span>
     </button>
@@ -187,7 +187,7 @@ export function renderNowPlaying({
         )}
         {phone ? null : follow}
         {/* 2026-12-03 round 2 (6): on phones a compact text button, "Open National desk"; desktop as it was. */}
-        {!linkId && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (phone ? (
+        {!linkId && handleOpenDesk && activeChannel?.deskId && TAB_IDS.has(activeChannel.deskId) && (phone ? (
           <button
             type="button"
             className="ltv-action-btn ltv-np-desk"
@@ -237,7 +237,7 @@ export function renderNowPlaying({
         {/* F503: `reloadFeed` is the page's two-tap press while a phone session runs; armed, the button says so.
             2026-12-03 round 2 (5): on phones a stream error card carries its own Try again (`cardRetry`), so this
             second button is not drawn there. */}
-        {phone && cardRetry ? null : <button
+        {!reloadFeed || (phone && cardRetry) ? null : <button
           type="button"
           className={`ltv-action-btn${playerKind === 'card' ? '' : ' ltv-act--replaced'}`}
           onClick={reloadFeed}

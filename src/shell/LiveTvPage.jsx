@@ -16,6 +16,7 @@ import { useFollowing } from './liveTv/useFollowing.js';
 import { useChannelCatalogue } from './liveTv/useChannelCatalogue.js';
 import { renderLinkForm } from './liveTv/LinkForm.jsx';
 import { renderLowerTabs } from './liveTv/LowerTabs.jsx';
+import { renderLiveTvLayout, useLiveTvPhone } from './liveTv/LiveTvLayout.jsx';
 import { renderNowPlaying } from './liveTv/NowPlaying.jsx';
 import {
   renderYoutubeOnlyCard, renderHlsDownCard, renderConnectingCard, renderRefusedCard, renderUnknownCard,
@@ -73,25 +74,6 @@ function startChannel() {
   return { channelId: 'dd-news', list: '', restored: false };
 }
 
-// F500 T2: the width at which the page is a phone (liveTv.css uses the same query). Two choices are made in script
-// from it: where the paste field lives, and which lower tab opens first. Everything else is CSS.
-function usePhone() {
-  const read = () => {
-    try { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches === true; } catch { return false; }
-  };
-  const [phone, setPhone] = useState(read);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    let query = null;
-    try { query = window.matchMedia(PHONE_QUERY); } catch { return undefined; }
-    const sync = () => setPhone(query.matches === true);
-    sync();
-    query.addEventListener?.('change', sync);
-    return () => query.removeEventListener?.('change', sync);
-  }, []);
-  return phone;
-}
-
 // F359: a shell page at #/livetv. `open` says whether it is the page being shown; it stays mounted after the
 // first visit and draws nothing while closed. `onClose` is kept for the shell; the page has no Back button of its own (the shell's navigation leaves it).
 export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
@@ -139,7 +121,7 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
   const [pasteText, setPasteText] = useState('');
   const [pasteError, setPasteError] = useState(false); // false | 'invalid' | 'channel'
   const [pasteOpen, setPasteOpen] = useState(false); // phones: the field opens from a button
-  const phone = usePhone();
+  const phone = useLiveTvPhone();
   const land = useLandscapePage(); // round 2 (3): a phone held sideways shows the video alone until the viewer asks for the page
   const focusPasteRef = useRef(false); // the bar's Paste a link button opened the field: focus goes into it
   const [stageEl, setStageEl] = useState(null); // the player stage (callback ref), for --ltv-stage-h
@@ -892,55 +874,47 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
 
   return (
     <section className="ltv-page" aria-label="Live TV" data-landpage={land.page ? 'page' : undefined}>
-      {/* Page body (liveTv.css): .ltv-main is the one scroll container. Below 1081px everything stacks: the channel
-          bar, the video, the panel, then the lower tabs. From 1081px the channel bar is a full-width row and the video
-          column (stage, now-playing row, lower tabs) and the panel column sit under it. */}
-      <div className="ltv-main" inert={stopGuard.asking ? true : undefined}>
-      {/* One wrapper, invisible (display: contents) except from 1081px with the panel, where it is the page grid:
-          the bar across both columns, the video column left, the panel right (liveTv.css). */}
-      <div className={`ltv-grid${panelLayout ? ' has-panel' : ''}`}>
-      <div className={`ltv-barwrap${lists.length || barPending ? ' has-bar' : ''}`}>
-      {barPending ? (
-        // The real bar's structure (blanked), so it is the bar's size at every width and nothing moves when it arrives.
-        <ChannelBarSkeleton />
-      ) : lists.length ? (
-        <ChannelBar
-          channels={shownChannels}
-          lists={lists}
-          activeChannelId={activeChannelId}
-          playbackMode={playbackMode}
-          loading={channelsLoading}
-          following={followIds}
-          onSelectChannel={selectChannel}
-          onModalChange={setBarModal}
-          pasteOpen={pasteOpen}
-          onTogglePaste={() => { focusPasteRef.current = !pasteOpen; setPasteOpen((v) => !v); }}
-          pasteSlot={fieldInBar ? linkForm : null}
-          initial={startTop ? { top: startTop } : undefined}
-          onListChange={setBarList}
-        />
-      ) : (
-        <ChannelCard
-          channels={channels}
-          visible={filteredChannels}
-          categories={categories}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          activeChannelId={activeChannelId}
-          playbackMode={playbackMode}
-          loading={channelsLoading}
-          onSelectChannel={selectChannel}
-        />
-      )}
-      </div>
-
-      {panelLayout || fieldInBar ? null : linkPending
-        ? <div className="ltv-linkbar ltv-linkbar--pending" aria-hidden="true" />
-        : <div className="ltv-linkbar" inert={barModal ? true : undefined}>{linkForm}</div>}
-
-      <div className={`ltv-body${panelLayout ? ' has-panel' : ''}`} inert={barModal ? true : undefined}>
-        <div className={`ltv-split${panelLayout ? ' has-panel' : ''}`}>
-        <div className="ltv-videocol">
+      {renderLiveTvLayout({
+        hasPanel: panelLayout,
+        hasBar: Boolean(lists.length || barPending),
+        inert: stopGuard.asking,
+        bodyInert: barModal,
+        channelBar: barPending ? (
+            // The real bar's structure (blanked), so it is the bar's size at every width and nothing moves when it arrives.
+            <ChannelBarSkeleton />
+          ) : lists.length ? (
+            <ChannelBar
+              channels={shownChannels}
+              lists={lists}
+              activeChannelId={activeChannelId}
+              playbackMode={playbackMode}
+              loading={channelsLoading}
+              following={followIds}
+              onSelectChannel={selectChannel}
+              onModalChange={setBarModal}
+              pasteOpen={pasteOpen}
+              onTogglePaste={() => { focusPasteRef.current = !pasteOpen; setPasteOpen((v) => !v); }}
+              pasteSlot={fieldInBar ? linkForm : null}
+              initial={startTop ? { top: startTop } : undefined}
+              onListChange={setBarList}
+            />
+          ) : (
+            <ChannelCard
+              channels={channels}
+              visible={filteredChannels}
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              activeChannelId={activeChannelId}
+              playbackMode={playbackMode}
+              loading={channelsLoading}
+              onSelectChannel={selectChannel}
+            />
+          ),
+        abovePlayer: panelLayout || fieldInBar ? null : linkPending
+          ? <div className="ltv-linkbar ltv-linkbar--pending" aria-hidden="true" />
+          : <div className="ltv-linkbar" inert={barModal ? true : undefined}>{linkForm}</div>,
+        player: <>
           {/* Player Stage */}
           <section className="ltv-player-stage" ref={setStageEl}>
           <div className="ltv-video-container" ref={playerContainerRef}>
@@ -1059,11 +1033,8 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
             preChannel, linkId, activeChannel, titleRef, programTitle, playbackMode, streamError, hlsNoSrc, hlsHintOffline, hlsPlayedKey, frameKey, channelCard, ytOnly, liveSwitchedId, keepCurated, labelFresh, activeVideo, selectedArchiveItem, infoNow, hlsMode, refusedLiveId, liveEmbedUrl, followNote, stoppedPlaying, playerError, handleReturnToLive, handleBackToChannels, externalWatchUrl, followed, toggleFollow, handleOpenDesk, nothingPlaying, setIsPlaying, isPlaying, applyMute, isMuted, toggleFullscreen, reloadFeed: pressReload, reloadArmed, playerKind, phone, cardRetry,
             fcStatus: claimsUnder ? { text: pillText, quiet: notHearing } : null,
           })}
-        </div>
-
-        {panelLayout ? (
-          <div className="ltv-panelcol">
-            {factCheckOffered ? <FactCheckPanel
+        </>,
+        panel: factCheckOffered ? <FactCheckPanel
               persistent
               channelName={linkId ? (infoNow?.title ? `“${infoNow.title}”` : 'this video') : activeChannel?.name || ''}
               playable={playable}
@@ -1091,18 +1062,11 @@ export default function LiveTvPage({ open, onClose, onNavigateDesk }) {
               onToggleLink={() => setPasteOpen((v) => !v)}
               canSeek={canSeek}
               onSeekTo={(s) => player.seekS(s)}
-            /> : null}
-          </div>
-        ) : null}
-        </div>
-
-        {/* Lower Section Tabs: the lower area, at its natural height (the page scrolls, liveTv.css) */}
-        {renderLowerTabs({
+            /> : null,
+        lowerTabs: renderLowerTabs({
           tabs, shownTab, setActiveTab: (id) => { setTabChosen(true); setActiveTab(id); }, scheduleLoading, scheduleError, schedule, channelsLoading, activeChannel, videosLoading, videosError, videos, activeVideo, playbackMode, handlePlayVideo, handleOpenDesk, archiveLoading, archiveError, archive, selectedBroadcastId, handlePlayArchive, factCheckOffered, factCheck, pastChannels,
-        })}
-      </div>
-      </div>
-      </div>
+        }),
+      })}
       {stopGuard.asking ? <StopFactCheckDialog onStop={stopGuard.stop} onKeepGoing={stopGuard.keepGoing} /> : null}
     </section>
   );

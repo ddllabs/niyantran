@@ -3,6 +3,10 @@
 > **Status: Living.** Block 1 was approved for staged work on 2026-12-22.
 > This replaces the 90-second guest trial proposed on 2026-12-04.
 > [F556 in open work](../plans/open-work.md) tracks the remaining work.
+> [Guest duration and channel selection](#guest-duration-and-channel-selection)
+> updates the original single-channel pilot below.
+> [Full catalogue and downloads](#full-catalogue-and-downloads) expands that
+> selection before the release.
 
 ## Objective and current state
 
@@ -13,7 +17,7 @@ a verified active account. Its five-minute option holds credits against that
 user's balance. F554 added stream-fragment capture for supported iPhones, with
 simulator evidence and physical iPhone verification still outstanding.
 
-## Pilot flow
+## Original pilot flow
 
 1. **Try Live TV** on the public homepage opens `/live-tv`. A signed-in visitor
    gets the existing terminal page. A guest sees a short description, one
@@ -30,7 +34,7 @@ simulator evidence and physical iPhone verification still outstanding.
    explain the failure without consuming the trial. If a started session
    loses its source, tell the visitor that checking stopped and settle it.
 
-## Scope and limits
+## Original pilot scope and limits
 
 - Start with **Sansad TV 1 · Lok Sabha** as the pilot candidate. It uses the
   existing NIC HLS player and has F554 simulator evidence. Verify that the
@@ -143,3 +147,83 @@ run the full flow on physical devices.
 | Physical iPhone, 2026-12-22 | Pending | Pending | The local device inventory exposed simulators only. |
 
 Historical comparisons live in the [F554 capture record](2026-12-04-iphone-stream-audio.md).
+
+## Shared Live TV presentation
+
+The funded Sansad TV 1 preview is enabled in production. This slice brings
+its viewing area and fact-check panel into the terminal's layout. Guests keep
+the existing five-minute admission and capture flow. Their current results,
+citations, transcript and summary use the same presentation as signed-in
+sessions. My sessions, credit controls and paid actions belong to the terminal.
+Guest channel selection and duration choices are a later slice.
+
+1. Reuse the Live TV layout in the terminal page and guest route. Keep the
+   existing terminal DOM order, responsive breakpoints, scroll container and
+   focus behavior. Scope the guest viewport below the marketing header.
+2. Reuse the fact-check results panel and download controls with guest start
+   and sign-in actions. Adapt existing guest transcript data and restore it
+   with the claims on reload. Keep admission, deadline and worker calls as
+   they are.
+3. Verify both entry paths, existing signed-in sessions and the guest
+   transcript, citations, expiry results and absence of account history.
+   Run focused regressions, the build and lint, then compare desktop and
+   phone in an isolated browser using local fixture data.
+
+Local Chromium checks at 1440 × 900 and 390 × 844 covered guest playback,
+stop, restored expiry, claims with citations, transcript, summary and the
+download menu. The signed-in history and duration picker remained available.
+The browser used synthetic HLS and simulated services. Physical devices still
+need a production check.
+
+## Guest duration and channel selection
+
+The guest route offers 2 or 5 minutes, with 5 minutes selected initially. It
+uses the terminal's channel selector with the existing official HLS feeds for
+Sansad TV 1 and 2. The current audio capture path requires an HLS player.
+Guests can change either choice before admission. On admission the server
+binds the channel and expiry to the existing one-trial browser identity.
+Reload and concurrent starts return the original choice and deadline. The
+sign-in handoff retains the admitted channel. The signed-in channel catalogue,
+duration picker and My sessions stay as they are.
+
+1. Extend guest admission and its SQL fixture. Test both deadlines, rejection
+   of unsupported choices, compatibility with existing five-minute trials,
+   and provider work refusal at the persisted expiry.
+2. Use the shared channel bar and duration styling on the guest route. Test
+   selection, cancellation, reload and concurrent admission on a different
+   channel, then verify the guest and signed-in flows in desktop and phone Chrome.
+3. Apply the additive migration before a future application release so both
+   the earlier guest request and the new request can start a trial.
+
+Disposable PostgreSQL verified both lengths, provider refusal at the shorter
+deadline, migration of an existing trial and concurrent starts with different
+choices. Local Chrome at 1440 × 900 and 390 × 844 verified selection, playback,
+reload, expiry and the channel 2 sign-in handoff with synthetic media and
+simulated services. Both sizes retained signed-in timing and session history.
+
+## Full catalogue and downloads
+
+Guests browse the same enabled channels and collections as signed-in readers.
+Official streams use the current HLS player. For an embedded YouTube channel,
+preparation resolves the available video and admission pins its ID to the
+chosen channel and deadline. The same video is used after reload.
+YouTube-only channels remain selectable and link to the broadcaster. Guests
+can share tab audio on supported desktop browsers or explicitly enable the
+microphone for an embedded video. Both capture modes stop at guest expiry.
+
+The session Download menu offers full-transcript PDF, claims PDF and text
+when those results exist. A transcript-only result still exports PDF and text.
+Signed-in history, duration choices and downloads keep their existing rules.
+
+1. Verify HTTP and SQL admission with both durations, rejected video changes,
+   a pinned video ID after reload, and a prior five-minute trial.
+2. Smoke test catalogue parity, playback routes and actual downloads in
+   desktop and phone Chrome. Confirm the signed-in controls remain available.
+3. Wait for both required GitHub jobs. Apply only
+   `20261226183000_guest_live_tv_choices` to NTER before the application release,
+   merge through protected main, and verify the production deployment.
+
+Desktop and phone Chromium fixture runs verified 97 channels in 10 groups,
+HLS and embedded YouTube playback, outbound-only channels, resume and expiry,
+guest PDFs and text, and the signed-in timing picker and history. Disposable
+PostgreSQL also preserved a trial created by the previous production RPC.

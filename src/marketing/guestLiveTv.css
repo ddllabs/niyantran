@@ -1,61 +1,40 @@
-.mkt-wrap.mkt-live-tv {
-  max-width: 800px;
-  padding-block: clamp(32px, 6vw, 64px);
+.ltv-page.ltv-page--guest {
+  --ltv-top: 72px;
+  --ltv-bottom: 0px;
+  height: calc(100vh - var(--ltv-top));
+  height: calc(100dvh - var(--ltv-top));
 }
 
-.mkt-live-tv h1 {
-  color: var(--mkt-black);
-  font-size: clamp(30px, 5vw, 48px);
-  line-height: 1.1;
-  margin: 0 0 20px;
-}
-
-.mkt-live-tv-channel {
-  display: grid;
-  box-sizing: border-box;
-  align-content: center;
-  min-height: clamp(180px, 34vw, 390px);
-  padding: 24px;
-  border-radius: 12px;
-  background: #1b365d;
-  color: #fff;
-  text-align: center;
-}
-
-.mkt-live-tv-channel h2 {
+.ltv-guest-title {
+  display: flex;
+  align-items: center;
   margin: 0;
-  font-size: clamp(24px, 4vw, 38px);
+  min-height: 42px;
+  font-size: 1.25rem;
 }
 
-.mkt-live-tv-channel p { margin: 6px 0 0; }
-
-.mkt-live-tv .mkt-cta:disabled {
-  background: #e8eaf1;
-  color: #47516a !important;
-  cursor: default;
-  filter: none;
+.ltv-guest-placeholder {
+  animation: none;
+  background: #0b1220;
 }
 
-.mkt-live-tv-content {
+.ltv-guest-external {
+  position: absolute;
+  inset: 0;
   display: grid;
-  gap: clamp(20px, 3vw, 32px);
+  place-items: center;
 }
 
-.mkt-live-tv-channel:has(video:not(.mkt-live-tv-video-preparing)) {
-  display: block;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
+.ltv-guest-preview-controls .fc-actions {
+  flex-wrap: wrap;
+  margin-top: 8px;
 }
 
-.mkt-live-tv-channel video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #000;
+.ltv-page--guest .ltv-sheet-body {
+  overscroll-behavior: contain;
 }
 
-.mkt-live-tv-channel .mkt-live-tv-video-preparing {
+.ltv-video-el.ltv-guest-prebuffer {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -63,68 +42,7 @@
   pointer-events: none;
 }
 
-.mkt-live-tv-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.mkt-live-tv-challenge {
-  max-width: 400px;
-  margin-block: 0 12px;
-}
-
-.mkt-live-tv-countdown {
-  display: flex;
-  justify-content: space-between;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.mkt-live-tv-checks {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.mkt-live-tv-checks h2 {
-  margin: 0 0 12px;
-  font-size: 22px;
-}
-
-.mkt-live-tv-checks ol {
-  display: grid;
-  gap: 12px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.mkt-live-tv-checks ol > li {
-  padding: 14px;
-  border: 1px solid #d9dfeb;
-  border-radius: 8px;
-}
-
-.mkt-live-tv-checks li p {
-  margin: 6px 0;
-}
-
-.mkt-live-tv-checks ul {
-  padding-inline-start: 18px;
-}
-
-.mkt-live-tv-verdict {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1b365d;
-}
-
-@media (min-width: 840px) {
-  .mkt-wrap.mkt-live-tv:has(.mkt-live-tv-checks) {
-    max-width: 1100px;
-  }
-
-  .mkt-live-tv-content:has(.mkt-live-tv-checks) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
+@media (max-width: 768px) and (orientation: portrait) {
+  /* Keep the fixed results bar in the player viewport when the marketing footer scrolls into view. */
+  .ltv-page.ltv-page--guest { contain: layout; }
 }

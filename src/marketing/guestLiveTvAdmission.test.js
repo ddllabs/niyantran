@@ -3,6 +3,12 @@ import { handleGuestLiveTvAdmission, handleGuestLiveTvWork, verifyGuestChallenge
 
 const origin = 'https://preview.example.test';
 const config = { origin, secret: 'local-fixture-cookie-key-at-least-32-bytes', challengeSecret: 'fixture-turnstile', vercel: false };
+const channels = [
+  { id: 'sansad-tv', hlsUrl: 'https://example.test/lok.m3u8' },
+  { id: 'sansad-tv-2', hlsUrl: 'https://example.test/rajya.m3u8' },
+  { id: 'dd-news' },
+];
+const video = { ...channels[2], defaultVideoId: 'abc123def45', embedUrl: 'https://www.youtube-nocookie.com/embed/abc123def45' };
 
 function request(method, { cookie, from = origin, body } = {}) {
   return {
@@ -24,14 +30,19 @@ async function send(req, dependencies, handle = handleGuestLiveTvAdmission) {
 function setup() {
   const session = vi.fn(async () => ({ status: 'ready' }));
   const verify = vi.fn(async () => true);
-  return { config, session, verify, ready: vi.fn(async () => true) };
+  return {
+    config, session, verify, channels, ready: vi.fn(async () => true),
+    getCatalogue: async () => ({ channels, lists: [], activeChannelId: 'dd-news' }),
+    resolveChannel: async () => video,
+    restoreChannel: (_channel, id) => ({ ...video, defaultVideoId: id }),
+  };
 }
 
 describe('F556 guest admission http', () => {
   it('bootstraps a secure http-only identity without admitting a trial', async () => {
     const deps = setup();
     const result = await send(request('GET'), deps);
-    expect(result.body).toEqual({ status: 'ready' });
+    expect(result.body).toEqual({ status: 'ready', channels, lists: [], activeChannelId: 'dd-news', stream_url: channels[0].hlsUrl });
     expect(result.headers.get('set-cookie')).toMatch(/^__Host-nter_f556=[^;]+; Path=\/; Max-Age=2592000; HttpOnly; SameSite=Strict; Secure$/);
     expect(result.headers.get('cache-control')).toBe('no-store');
     expect(deps.session).toHaveBeenCalledWith({ p_browser_id: expect.any(String), p_start: false });
@@ -57,11 +68,48 @@ describe('F556 guest admission http', () => {
     const body = { token: 'local-bot-token', p_browser_id: 'ignored', p_network_key: 'ignored' };
     const active = { status: 'active', expires_at: '2026-12-22T00:05:00Z' };
     deps.session.mockResolvedValueOnce({ status: 'ready' }).mockResolvedValue(active);
-    expect((await send(request('POST', { cookie, body }), deps)).body).toEqual(active);
-    expect((await send(request('POST', { cookie }), deps)).body).toEqual(active);
+    const expected = { ...active, channel: channels[0], stream_url: channels[0].hlsUrl };
+    expect((await send(request('POST', { cookie, body }), deps)).body).toEqual(expected);
+    expect((await send(request('POST', { cookie }), deps)).body).toEqual(expected);
     expect(deps.verify).toHaveBeenCalledTimes(1);
     const browser = deps.session.mock.calls[0][0].p_browser_id;
-    expect(deps.session).toHaveBeenNthCalledWith(3, { p_browser_id: browser, p_start: true, p_network_key: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(deps.session).toHaveBeenNthCalledWith(3, { p_browser_id: browser, p_start: true, p_network_key: expect.stringMatching(/^[a-f0-9]{64}$/), p_minutes: 5, p_channel_id: channels[0].id });
+  });
+
+  it('validates choices before verification and honours the database channel on a retry', async () => {
+    const deps = setup();
+    const boot = await send(request('GET'), deps);
+    const cookie = boot.headers.get('set-cookie').split(';')[0];
+    const start = (choices) => send(request('POST', { cookie, body: { token: 'fixture-token', ...choices } }), deps);
+    for (const choices of [{ minutes: 3 }, { minutes: '2' }, { minutes: null }, { channel_id: 'dd-news' }, { channel_id: null }]) {
+      expect((await start(choices)).status).toBe(400);
+    }
+    expect(deps.verify).not.toHaveBeenCalled();
+    const active = { status: 'active', minutes: 2, channel_id: channels[1].id };
+    deps.session.mockResolvedValueOnce({ status: 'ready' }).mockResolvedValue(active);
+    expect((await start({ minutes: 2, channel_id: channels[1].id })).body).toMatchObject({ ...active, channel: channels[1], stream_url: channels[1].hlsUrl });
+    expect(deps.session).toHaveBeenLastCalledWith(expect.objectContaining({ p_start: true, p_minutes: 2, p_channel_id: channels[1].id }));
+    expect((await start({ minutes: 5, channel_id: channels[0].id })).body).toMatchObject(active);
+    expect(deps.verify).toHaveBeenCalledOnce();
+  });
+
+  it('uses the canonical video for the chosen channel and restores that video on reload', async () => {
+    const deps = setup();
+    const boot = await send(request('GET'), deps);
+    const cookie = boot.headers.get('set-cookie').split(';')[0];
+    const prepared = await send(request('GET', { cookie }), { ...deps, selectedId: video.id });
+    expect(prepared.body).toEqual({ status: 'ready', channel: video });
+    const start = (videoId) => send(request('POST', {
+      cookie, body: { token: 'fixture-token', minutes: 2, channel_id: video.id, video_id: videoId },
+    }), deps);
+    expect(await start('mismatched1')).toMatchObject({ status: 409, body: { status: 'source_changed' } });
+    expect(deps.session.mock.calls.some(([args]) => args.p_start)).toBe(false);
+    deps.session.mockResolvedValueOnce({ status: 'ready' }).mockResolvedValue({
+      status: 'active', minutes: 2, channel_id: video.id, video_id: video.defaultVideoId,
+    });
+    expect((await start(video.defaultVideoId)).body.channel).toEqual(video);
+    expect(deps.session).toHaveBeenLastCalledWith(expect.objectContaining({ p_start: true, p_channel_id: video.id, p_video_id: video.defaultVideoId }));
+    expect((await send(request('GET', { cookie }), deps)).body.channel).toEqual(video);
   });
 
   it('refuses unverified bots and does not fall open when the provider or database is unavailable', async () => {

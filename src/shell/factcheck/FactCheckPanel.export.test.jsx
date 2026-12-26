@@ -60,3 +60,24 @@ describe('the ended panel Download PDF link', () => {
     expect(pdfBuild(harness.render(PanelBody, props(view({ videoId: 'x"><script>' })))).link).toBe('');
   });
 });
+
+it('keeps guest downloads and sign-in available without offering to dismiss the preview', () => {
+  const out = harness.render(PanelBody, {
+    view: { session: { ...view().session, final: null } },
+    preview: { endedActions: <button type="button">Sign in</button> },
+    channelName: 'Sansad TV 1',
+  });
+  const panel = [...elements(out)];
+  expect(panel.some(element => element.type === DownloadMenu)).toBe(true);
+  expect(panel.some(element => element.props.children === 'Sign in')).toBe(true);
+  expect(panel.some(element => element.props['data-fc'] === 'dismiss')).toBe(false);
+});
+
+it('exports a guest transcript as PDF and text even when no claims were extracted', () => {
+  const lines = [{ seq: 0, startMs: 0, text: 'The Chair called the meeting to order.' }];
+  const out = harness.render(PanelBody, props(view({ claims: [], transcript: lines }), { preview: {} }));
+  const download = [...elements(out)].find((element) => element.type === DownloadMenu);
+  expect(download.props).toMatchObject({ withClaims: false, withTranscript: true });
+  expect(download.props.buildPdf(true)).toMatchObject({ lines, items: [], includeTranscript: true });
+  expect(download.props.buildText().text).toContain(lines[0].text);
+});

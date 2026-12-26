@@ -244,8 +244,8 @@ export default function MarketingSite({ onAuthed }) {
       )}
       {page === 'live-tv' && (
         <GuestLiveTvPage
-          onSignIn={() => { rememberGuestLiveTvHandoff(); go('login'); }}
-          onSignUp={() => { rememberGuestLiveTvHandoff(); go('signup'); }}
+          onSignIn={(channelId) => { rememberGuestLiveTvHandoff(channelId); go('login'); }}
+          onSignUp={(channelId) => { rememberGuestLiveTvHandoff(channelId); go('signup'); }}
         />
       )}
       {page === 'pricing' && (
