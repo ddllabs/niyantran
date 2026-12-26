@@ -3,6 +3,7 @@ import { createGuestLiveTvPlayer } from './guestLiveTvPlayer.js';
 
 const ENDPOINT = '/api/livetv/preview';
 const WORK = ENDPOINT + '/work';
+const CATALOGUE = '/api/livetv/channels';
 const channels = [
   { id: 'sansad-tv', hlsUrl: 'https://example.test/channel.m3u8' },
   { id: 'sansad-tv-2', hlsUrl: 'https://example.test/second.m3u8' },
@@ -34,6 +35,44 @@ function setup(request, capture) {
 afterEach(() => vi.useRealTimers());
 
 describe('guest Live TV player', () => {
+  it('uses the catalogue default without starting media or consuming a trial', async () => {
+    const t = setup(() => reply({ ...ready, activeChannelId: channels[1].id }));
+    await t.player.load();
+    expect(t.view()).toMatchObject({ status: 'ready', channel: channels[1], source: channels[1].hlsUrl });
+    expect(t.fetcher).toHaveBeenCalledTimes(1);
+    expect(t.media.play).not.toHaveBeenCalled();
+    t.player.dispose();
+  });
+
+  it.each(['active', 'expired'])('loads channels again for a restored %s trial without changing its source', async (status) => {
+    const lists = [{ id: 'parliament', name: 'Parliament', kind: 'seg' }];
+    const t = setup((url) => {
+      if (url === CATALOGUE) return reply({ channels, lists, activeChannelId: channels[0].id });
+      if (url === WORK) return reply({ claims: [] });
+      return reply({ ...active(90000, 2, channels[1]), status });
+    });
+    await t.player.load();
+    await vi.waitFor(() => expect(t.view()).toMatchObject({ status, channels, lists, channel: channels[1], minutes: 2 }));
+    t.player.chooseChannel(channels[0].id);
+    expect(t.view().channel).toEqual(channels[1]);
+    expect(t.fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+    t.player.dispose();
+  });
+
+  it('switches the selected channel and discards the buffer before admission', async () => {
+    const t = setup(() => reply(ready));
+    await t.player.load();
+    t.player.chooseMinutes(2);
+    t.player.prepare();
+    t.player.buffered();
+    t.player.chooseChannel(channels[1].id);
+    expect(t.view()).toMatchObject({
+      status: 'ready', channel: channels[1], minutes: 2, preparing: false, buffered: false, source: channels[1].hlsUrl,
+    });
+    expect(t.fetcher).toHaveBeenCalledTimes(1);
+    t.player.dispose();
+  });
+
   it('loads status under a lock and admits only after media, challenge and capture are ready', async () => {
     const t = setup((url, options) => reply(url === WORK ? { claims: [] } : options.method === 'POST' ? active() : ready));
     await t.player.load();

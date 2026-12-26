@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import HomePage from './HomePage.jsx';
 import GuestLiveTvPage from './GuestLiveTvPage.jsx';
-import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled, rememberGuestLiveTvHandoff } from './guestLiveTv.js';
+import { GUEST_LIVE_TV_PATH, guestLiveTvEnabled } from './guestLiveTv.js';
 import LoginPage from './LoginPage.jsx';
 import SignupPage from './SignupPage.jsx';
 import ForgotPasswordPage from './ForgotPasswordPage.jsx';
@@ -127,7 +127,7 @@ export default function MarketingSite({ onAuthed }) {
     if (page === 'privacy') setPageTitle('Privacy Policy');
     else if (page === 'terms') setPageTitle('Terms & Conditions');
     else if (page === 'pricing') setPageTitle('Pricing');
-    else if (page === 'live-tv') setPageTitle('Live TV Preview');
+    else if (page === 'live-tv') setPageTitle('Live TV');
     else if (page === 'about') setPageTitle('About us');
     else if (page === 'contact') setPageTitle('Contact us');
     else if (page === 'refunds') setPageTitle('Refund & Cancellation Policy');
@@ -244,8 +244,8 @@ export default function MarketingSite({ onAuthed }) {
       )}
       {page === 'live-tv' && (
         <GuestLiveTvPage
-          onSignIn={(channelId) => { rememberGuestLiveTvHandoff(channelId); go('login'); }}
-          onSignUp={(channelId) => { rememberGuestLiveTvHandoff(channelId); go('signup'); }}
+          onAuthed={onAuthed}
+          onForgotPassword={() => go('forgot-password')}
         />
       )}
       {page === 'pricing' && (

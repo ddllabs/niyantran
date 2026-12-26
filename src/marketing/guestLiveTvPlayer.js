@@ -1,5 +1,6 @@
 const PREVIEW = '/api/livetv/preview';
 const WORK = PREVIEW + '/work';
+const CATALOGUE = '/api/livetv/channels';
 export const GUEST_PREVIEW_OPTIONS = [2, 5];
 export const GUEST_DEFAULT_MINUTES = 5;
 const TERMINAL = new Set(['expired', 'ended', 'disabled', 'budget_exhausted']);
@@ -141,6 +142,12 @@ export function createGuestLiveTvPlayer({
     } catch {
       update({ status: 'unavailable' });
     }
+    if (!disposed && !view.channels?.length && ['active', 'ended', 'expired'].includes(view.status)) {
+      try {
+        const { channels, lists } = await request(CATALOGUE, { signal });
+        if (Array.isArray(channels) && Array.isArray(lists)) update({ channels, lists });
+      } catch { /* The admitted channel and its results are still usable. */ }
+    }
   }
 
   async function prepare() {
@@ -174,9 +181,11 @@ export function createGuestLiveTvPlayer({
   }
 
   function chooseChannel(id) {
-    if (!choosing()) return;
+    if (view.status !== 'ready' || attempt) return;
     const channel = view.channels.find((entry) => entry.id === id);
-    if (channel) update({ channel, source: channel.hlsUrl, problem: null });
+    if (!channel || (view.preparing && channel.id === view.channel?.id)) return;
+    cancelPreparation();
+    update({ channel, source: channel.hlsUrl, problem: null });
   }
 
   function chooseMinutes(minutes) {

@@ -24,13 +24,13 @@ function find(node, predicate) {
   for (const child of [node.props?.children].flat(Infinity)) { const match = find(child, predicate); if (match) return match; }
   return null;
 }
-function render(success) { fake.cursor = 0; fake.refCursor = 0; return SignupPage({ onSuccess: success, onLogin: vi.fn() }); }
-async function signup(success) {
-  let tree = render(success);
+function render(success, props = {}) { fake.cursor = 0; fake.refCursor = 0; return SignupPage({ onSuccess: success, onLogin: vi.fn(), ...props }); }
+async function signup(success, props) {
+  let tree = render(success, props);
   find(tree, node => node.props?.role === 'radio').props.onClick();
-  tree = render(success);
+  tree = render(success, props);
   await find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {}, target: { name: 'Test User', user: 'test@example.invalid', pass: 'test-password', pass2: 'test-password' } });
-  return render(success);
+  return render(success, props);
 }
 beforeEach(() => {
   vi.clearAllMocks(); fake.states = []; fake.cursor = 0; fake.refs = []; fake.refCursor = 0;
@@ -42,6 +42,20 @@ beforeEach(() => {
   vi.stubGlobal('FormData', class { constructor(target) { this.target = target; } get(key) { return this.target[key]; } });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('keeps signup and the email verification step inside the embedded form', async () => {
+  const onAuthStart = vi.fn();
+  const success = vi.fn();
+  const props = { embedded: true, onAuthStart };
+  const form = render(success, props);
+  expect(find(form, n => n.props?.className === 'mkt-signup-context')).toBeNull();
+  expect(onAuthStart).not.toHaveBeenCalled();
+  fake.signUp.mockResolvedValue({ data: { session: null }, error: null });
+  const verification = await signup(success, props);
+  expect(onAuthStart).toHaveBeenCalledBefore(fake.signUp);
+  expect(find(verification, n => n.type === 'h3').props.children).toBe('Check your email');
+  expect(success).not.toHaveBeenCalled();
+});
 
 describe('free signup', () => {
   it.each(['#/signup', '#/signup?plan=enterprise', '#/signup/pro'])('enters directly with free metadata from %s', async hash => {

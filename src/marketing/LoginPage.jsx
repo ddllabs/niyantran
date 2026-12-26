@@ -25,7 +25,8 @@ function isRateLimit(error) {
     || String(error?.message || '').toLowerCase().includes('rate limit');
 }
 
-export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
+export default function LoginPage({ onSuccess, onSignup, onForgotPassword, embedded = false, onAuthStart }) {
+  const Card = embedded ? 'div' : 'main';
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [userId, setUserId] = useState('');
@@ -86,6 +87,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
       else observedAccounts.add(id);
     });
     try {
+      onAuthStart?.();
       const result = await supabase.auth.signInWithPassword({ email: user, password: pass });
       if (result.error) {
         const unconfirmed = String(result.error.message || '').toLowerCase().includes('email not confirmed');
@@ -148,26 +150,30 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
   const mailProvider = mailProviderFor(userId);
 
   return (
-    <div className="mkt-login mkt-login-globe mkt-login-earth" ref={root} onMouseMove={onMove}>
-      <div className="mkt-login-art" aria-hidden="true">
-        <span className="mkt-pr-gridlines mkt-login-grid" />
-        <span className="sh navy" />
-        <span className="sh sand" />
-        <span className="sh red" />
-      </div>
-      {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe. */}
-      <div className="mkt-login-video">
-        <div className="mkt-login-phone"><HeroVideo /></div>
-      </div>
-      <main className="mkt-login-card">
-        <p className="live">
-          <i /> SYS/READY
-        </p>
-        <div className="mark">
-          <img src="/brand/logo-128.webp" alt="" />
+    <div className={embedded ? undefined : 'mkt-login mkt-login-globe mkt-login-earth'} ref={root} onMouseMove={embedded ? undefined : onMove}>
+      {!embedded && <>
+        <div className="mkt-login-art" aria-hidden="true">
+          <span className="mkt-pr-gridlines mkt-login-grid" />
+          <span className="sh navy" />
+          <span className="sh sand" />
+          <span className="sh red" />
         </div>
-        <h1>TERMINAL</h1>
-        <div className="tag">DESK ACCESS</div>
+        {/* 2026-12-03 (client): the Live TV fact-check video replaces the globe. */}
+        <div className="mkt-login-video">
+          <div className="mkt-login-phone"><HeroVideo /></div>
+        </div>
+      </>}
+      <Card className={embedded ? 'mkt-login-card mkt-login-card--embedded' : 'mkt-login-card'}>
+        {!embedded && <>
+          <p className="live">
+            <i /> SYS/READY
+          </p>
+          <div className="mark">
+            <img src="/brand/logo-128.webp" alt="" />
+          </div>
+          <h1>TERMINAL</h1>
+          <div className="tag">DESK ACCESS</div>
+        </>}
 
         {verifiedNotice && (
           <div style={{ padding: '12px 14px', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid rgba(34, 197, 94, 0.4)', borderRadius: '6px', color: '#4ade80', fontSize: '13px', lineHeight: '1.5', margin: '14px 0', textAlign: 'left' }} role="status">
@@ -187,7 +193,7 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
               autoComplete="username"
               spellCheck={false}
               required
-              autoFocus={typeof window !== 'undefined' ? window.innerWidth >= 768 : false}
+              autoFocus={!embedded && typeof window !== 'undefined' && window.innerWidth >= 768}
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
             />
@@ -265,19 +271,20 @@ export default function LoginPage({ onSuccess, onSignup, onForgotPassword }) {
             </div>
             <GoogleSignInButton
               disabled={pending}
+              onClick={onAuthStart}
               onError={(err) => setError(err.message || 'Google Sign-In failed.')}
             />
           </div>
 
         </form>
 
-        <p className="mkt-auth-switch">
+        {!embedded && <p className="mkt-auth-switch">
           New here?{' '}
           <button type="button" onClick={onSignup}>
             Create an account
           </button>
-        </p>
-      </main>
+        </p>}
+      </Card>
     </div>
   );
 }

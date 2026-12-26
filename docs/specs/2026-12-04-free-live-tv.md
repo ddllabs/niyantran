@@ -227,3 +227,40 @@ Desktop and phone Chromium fixture runs verified 97 channels in 10 groups,
 HLS and embedded YouTube playback, outbound-only channels, resume and expiry,
 guest PDFs and text, and the signed-in timing picker and history. Disposable
 PostgreSQL also preserved a trial created by the previous production RPC.
+
+## Guest preview close and account prompt
+
+Keep the shared channel selector visible before setup, during playback, and
+after expiry or reload. A choice before admission changes the preview channel
+and resets unfinished setup. Once admitted, the browser stays bound to its
+original trial. Selecting another channel offers account access and retains the
+chosen channel for sign-in. Opening or dismissing the prompt neither stops an
+active trial nor changes its deadline.
+
+At the end of a guest run, blur the Live TV page and show the existing sign-up
+form inside a frosted dialog. A Sign in tab swaps forms in place, and the
+sign-up email verification instructions stay in the dialog. Keep the
+authentication and selected-channel handoff. Close and Review results return
+to the transcript, claims, and download controls. Keep the HLS player's last
+available frame on screen when it can be painted, without leaving media or
+capture active. Show the channel identity and ended state when a frame is not
+available. The page title is Live TV.
+
+1. Keep the catalogue available across guest states and allow channel changes
+   before admission. Verify recovery of the full catalogue on an admitted or
+   expired reload without changing the browser's trial.
+2. Implement the end prompt, embedded forms, and visual playback hold. Confirm
+   sign-up verification, sign-in to the selected channel, review, and export.
+   Check dismissal, keyboard focus, reduced motion, desktop, and phone in an
+   isolated browser.
+3. Keep the existing admission, provider, signed-in, and export contracts.
+
+Local acceptance on 2026-12-26 used an isolated Chrome fixture with a test
+stream and shortened remaining time. Both allowed durations reached the
+account prompt at expiry. The desktop check confirmed the held frame,
+uninterrupted playback after dismissing an in-session channel prompt, a PDF
+download after expiry, email verification instructions in the sign-up form, and
+navigation to the selected channel after a mocked password sign-in. Phone
+viewport checks covered the channel sheet, Back dismissal, returning to the
+results, and an invalid-password message inside the sign-in form. This update
+awaits live acceptance on physical phones.
