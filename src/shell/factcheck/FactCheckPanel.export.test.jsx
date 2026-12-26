@@ -60,3 +60,15 @@ describe('the ended panel Download PDF link', () => {
     expect(pdfBuild(harness.render(PanelBody, props(view({ videoId: 'x"><script>' })))).link).toBe('');
   });
 });
+
+it('keeps guest downloads and sign-in available without offering to dismiss the preview', () => {
+  const out = harness.render(PanelBody, {
+    view: { session: { ...view().session, final: null } },
+    preview: { endedActions: <button type="button">Sign in</button> },
+    channelName: 'Sansad TV 1',
+  });
+  const panel = [...elements(out)];
+  expect(panel.some(element => element.type === DownloadMenu)).toBe(true);
+  expect(panel.some(element => element.props.children === 'Sign in')).toBe(true);
+  expect(panel.some(element => element.props['data-fc'] === 'dismiss')).toBe(false);
+});

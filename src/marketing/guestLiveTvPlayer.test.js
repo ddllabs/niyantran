@@ -83,14 +83,15 @@ describe('guest Live TV player', () => {
     vi.useFakeTimers();
     let workSignal;
     const claim = { id: 'claim', claim_en: 'A claim already checked.', status: 'checked' };
+    const line = { seq: 14000, overlap_ms: 0, text: 'A claim already checked.' };
     const t = setup((url, options) => {
       if (url === ENDPOINT) return reply(active(298000));
-      if (options.method !== 'POST') return reply({ claims: [claim] });
+      if (options.method !== 'POST') return reply({ claims: [claim], lines: [line] });
       workSignal = options.signal;
       return new Promise(() => {});
     });
     await t.player.load();
-    await vi.waitFor(() => expect(t.view()).toMatchObject({ status: 'active', seconds: 2, claims: [claim] }));
+    await vi.waitFor(() => expect(t.view()).toMatchObject({ status: 'active', seconds: 2, startedAt: start, claims: [claim], lines: [line] }));
     t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => '');
@@ -104,7 +105,7 @@ describe('guest Live TV player', () => {
     expect(workSignal.aborted).toBe(true);
     expect(t.release).toHaveBeenCalledWith({ flush: false });
     expect(t.media.pause).toHaveBeenCalled();
-    expect(t.view()).toMatchObject({ status: 'expired', seconds: 0, claims: [claim] });
+    expect(t.view()).toMatchObject({ status: 'expired', seconds: 0, claims: [claim], lines: [line] });
     onPiece(piece);
     expect(t.fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
     t.player.dispose();
@@ -147,6 +148,7 @@ describe('guest Live TV player', () => {
     const { onPiece, onEnded } = t.startCapture.mock.calls[0][0];
     onPiece(piece);
     await vi.waitFor(() => expect(t.view().claims).toEqual([{ ...claim, status: 'checked', verdict: 'supported', claim_id: claim.id }]));
+    expect(t.view().lines).toEqual([{ seq: 1, text: 'Fixture claim.' }]);
     onEnded('ended');
     expect(t.view()).toMatchObject({ status: 'ended', problem: 'capture' });
     expect(requestBody(t.fetcher.mock.lastCall[1])).toEqual({ action: 'stop' });

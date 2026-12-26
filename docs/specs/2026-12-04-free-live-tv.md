@@ -143,3 +143,30 @@ run the full flow on physical devices.
 | Physical iPhone, 2026-12-22 | Pending | Pending | The local device inventory exposed simulators only. |
 
 Historical comparisons live in the [F554 capture record](2026-12-04-iphone-stream-audio.md).
+
+## Shared Live TV presentation
+
+The funded Sansad TV 1 preview is enabled in production. This slice brings
+its viewing area and fact-check panel into the terminal's layout. Guests keep
+the existing five-minute admission and capture flow. Their current results,
+citations, transcript and summary use the same presentation as signed-in
+sessions. My sessions, credit controls and paid actions belong to the terminal.
+Guest channel selection and duration choices are a later slice.
+
+1. Reuse the Live TV layout in the terminal page and guest route. Keep the
+   existing terminal DOM order, responsive breakpoints, scroll container and
+   focus behavior. Scope the guest viewport below the marketing header.
+2. Reuse the fact-check results panel and download controls with guest start
+   and sign-in actions. Adapt existing guest transcript data and restore it
+   with the claims on reload. Keep admission, deadline and worker calls as
+   they are.
+3. Verify both entry paths, existing signed-in sessions and the guest
+   transcript, citations, expiry results and absence of account history.
+   Run focused regressions, the build and lint, then compare desktop and
+   phone in an isolated browser using local fixture data.
+
+Local Chromium checks at 1440 × 900 and 390 × 844 covered guest playback,
+stop, restored expiry, claims with citations, transcript, summary and the
+download menu. The signed-in history and duration picker remained available.
+The browser used synthetic HLS and simulated services. Physical devices still
+need a production check.

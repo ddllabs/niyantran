@@ -6,14 +6,11 @@ const GuestLiveTvPlayerPage = lazy(() => import('./guestLiveTvPlayerPage.jsx'));
 export default function GuestLiveTvPage(props) {
   return (
     <Suspense fallback={
-      <main className="mkt-wrap mkt-live-tv">
-        <h1>Live TV preview</h1>
-        <section className="mkt-live-tv-channel" aria-labelledby="guest-channel">
-          <h2 id="guest-channel">Sansad TV 1</h2>
-          <p>Lok Sabha</p>
-        </section>
-        <p id="guest-preview-status">Checking whether the Live TV preview is available…</p>
-        <button type="button" className="mkt-cta" aria-describedby="guest-preview-status" disabled>Start 5-minute preview</button>
+      <main className="ltv-page ltv-page--guest" aria-labelledby="guest-live-tv-title">
+        <div className="mkt-wrap">
+          <h1 className="ltv-guest-title" id="guest-live-tv-title">Live TV preview</h1>
+          <p role="status">Loading Live TV…</p>
+        </div>
       </main>
     }>
       <GuestLiveTvPlayerPage {...props} />

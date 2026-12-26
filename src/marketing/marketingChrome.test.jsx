@@ -53,16 +53,21 @@ describe('LNK-13 signed in', () => {
   });
 });
 
-it('F556 shows the one-channel guest preview only when enabled', () => {
+it('F556 shows the one-channel guest preview only when enabled', async () => {
   location.pathname = '/live-tv/';
   vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '0');
   expect(render()).toContain('data-home');
   vi.stubEnv('VITE_F556_GUEST_LIVE_TV', '1');
   const html = render();
-  expect(html).toContain('Sansad TV 1');
-  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Start 5-minute preview<\/button>/);
+  expect(html).toContain('<p role="status">Loading Live TV…</p>');
   expect(html).not.toMatch(/<(video|iframe)[\s>]/);
   expect(mod.marketingNav('/live-tv', 'home')).toEqual({ push: '/#/' });
+
+  const { default: GuestLiveTvPlayerPage } = await import('./guestLiveTvPlayerPage.jsx');
+  const preview = renderToStaticMarkup(<GuestLiveTvPlayerPage />);
+  expect(preview).toContain('Sansad TV 1');
+  expect(preview).toMatch(/<button[^>]*disabled=""[^>]*>Start 5-minute preview<\/button>/);
+  expect(preview).not.toMatch(/<(video|iframe)[\s>]/);
 });
 
 describe('LNK-7 footer social icons', () => {

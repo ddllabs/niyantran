@@ -1,6 +1,7 @@
 const PREVIEW = '/api/livetv/preview';
 const WORK = PREVIEW + '/work';
-const MAX_TRIAL_MS = 300_000;
+export const GUEST_PREVIEW_MINUTES = 5;
+const MAX_TRIAL_MS = GUEST_PREVIEW_MINUTES * 60_000;
 const TERMINAL = new Set(['expired', 'ended', 'disabled', 'budget_exhausted']);
 const STATUSES = new Set(['ready', 'active', 'rate_limited', 'refresh_required', 'challenge_required', 'unavailable', ...TERMINAL]);
 
@@ -10,7 +11,7 @@ const ignore = () => {};
 export function createGuestLiveTvPlayer({
   changed, getMedia, getTap, capture, fetcher = fetch, locks = globalThis.navigator?.locks, now = () => performance.now(),
 }) {
-  let view = { claims: [] };
+  let view = { claims: [], lines: [] };
   let disposed = false;
   const lifetime = new AbortController();
   let attempt = null;
@@ -45,8 +46,21 @@ export function createGuestLiveTvPlayer({
     update({ claims: [...byId.values()] });
   }
 
-  async function history() {
-    try { mergeClaims((await request(WORK, { signal: lifetime.signal })).claims); } catch { /* Keep results already shown. */ }
+  function mergeLines(lines) {
+    if (!Array.isArray(lines) || !lines.length || disposed) return;
+    const bySeq = new Map(view.lines.map(line => [line.seq, line]));
+    for (const line of lines) {
+      if (Number.isInteger(line?.seq) && line.seq >= 0 && typeof line.text === 'string') bySeq.set(line.seq, line);
+    }
+    update({ lines: [...bySeq.values()] });
+  }
+
+  async function loadResults() {
+    try {
+      const { claims, lines } = await request(WORK, { signal: lifetime.signal });
+      mergeLines(lines);
+      mergeClaims(claims);
+    } catch { /* Keep results already shown. */ }
   }
 
   function release() {
@@ -69,7 +83,7 @@ export function createGuestLiveTvPlayer({
     if (disposed || view.status !== 'active') return false;
     if (deadline <= now()) {
       finish('expired');
-      void history();
+      void loadResults();
       return false;
     }
     const remaining = deadline - now();
@@ -82,10 +96,10 @@ export function createGuestLiveTvPlayer({
 
   function applyStatus(data, requestedAt) {
     const status = STATUSES.has(data.status) ? data.status : 'unavailable';
+    const start = Date.parse(data.started_at);
     if (status === 'active') {
       const serverNow = Date.parse(data.server_now);
       const expiry = Date.parse(data.expires_at);
-      const start = Date.parse(data.started_at);
       if (!data.stream_url || !Number.isFinite(serverNow) || !Number.isFinite(expiry) || !Number.isFinite(start)) {
         finish('unavailable');
         return;
@@ -94,11 +108,11 @@ export function createGuestLiveTvPlayer({
       const serverDeadline = requestedAt + Math.min(MAX_TRIAL_MS, expiry - serverNow);
       deadline = deadline === null ? serverDeadline : Math.min(deadline, serverDeadline);
       startedAt = requestedAt - Math.max(0, serverNow - start);
-      update({ status, source: data.stream_url, problem: null });
-      if (tick()) void history();
+      update({ status, source: data.stream_url, startedAt: start, problem: null });
+      if (tick()) void loadResults();
     } else {
-      update({ status, source: data.stream_url });
-      if (status === 'expired' || status === 'ended') void history();
+      update({ status, source: data.stream_url, startedAt: Number.isFinite(start) ? start : view.startedAt });
+      if (status === 'expired' || status === 'ended') void loadResults();
     }
   }
 
@@ -174,6 +188,7 @@ export function createGuestLiveTvPlayer({
         method: 'POST', body: entry.wav, headers: { 'Content-Type': 'audio/wav', 'x-f556-seq': String(entry.seq) },
       });
       if (text) {
+        mergeLines([{ seq, text }]);
         const { claims } = await send(json({ action: 'extract', seq }));
         mergeClaims(claims);
         for (const claim of claims || []) {
