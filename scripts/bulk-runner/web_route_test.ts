@@ -27,6 +27,7 @@ import {
   PsqlWebDb,
   REQUEST_OPTIONS,
   type SelectOptions,
+  STUB_WORDS,
   WEB_TEXT_ENGINE,
   type WebCliDeps,
   webCommand,
@@ -520,6 +521,40 @@ Deno.test('buildWebRecord: the length guard holds a text with more than 1.5 time
   assert(wordRatio(normaliseMarkdown(atLimit).text, packText(6)) <= MAX_WORD_RATIO);
   assertEquals((await buildWebRecord(orig, rowSync(orig, atLimit), 0.8)).identity, 1);
   assertEquals(wordRatio('one two', ''), Infinity);
+});
+
+Deno.test('the checks read <br> as a line break, not as a word', () => {
+  const cells = 'one two three four five six seven eight nine ten';
+  const broken = 'one two three<br>four five six<br/>seven eight nine<BR />ten';
+  assertEquals(identityShare(cells, broken), 1);
+  assertEquals(wordRatio(broken, cells), 1);
+});
+
+Deno.test("buildWebRecord: where the pack holds only a title line, the page is bound by the record's title", async () => {
+  const title = 'Reserve Bank of India (Example Banks Lending to Small Borrowers) Directions, 2026';
+  const stub = { ...await packRecord(6), title, text: `${title}\n01 Oct 2026` };
+  const page = `# ${title}\n\n${filler(3000)}`;
+  const { titleBound, record } = await buildWebRecord(stub, rowSync(stub, page), 0.8);
+  assertEquals(titleBound, true);
+  assertEquals(record.text, normaliseMarkdown(page).text);
+  const held = (orig: Rec, text: string, code: string) =>
+    assertRejects(() => buildWebRecord(orig, rowSync(orig, text), 0.8), WebRecordError, code);
+  // Another document, or the title only far down a page (a list or an appended page): held.
+  await held(stub, `# Another notice of the Bank\n\n${filler(3000)}`, 'web_text_unbound');
+  await held(stub, `${filler(3000)}\n${title}\n01 Oct 2026`, 'web_text_too_long');
+  // A title too short to name one document binds nothing.
+  const short = {
+    ...stub,
+    title: 'Lending to Small Borrowers by Banks',
+    text: 'Lending to Small Borrowers by Banks 01 Oct 2026',
+  };
+  await held(short, `# Lending to Small Borrowers by Banks 01 Oct 2026\n\n${filler(3000)}`, 'web_text_too_long');
+  // A pack text that is not a stub keeps the length guard, whatever the title.
+  const full = { ...stub, text: `${title}\n${filler(STUB_WORDS)}` };
+  await held(full, `# ${title}\n${filler(3000)}`, 'web_text_too_long');
+  // An ordinary record is bound by its text, as before.
+  const orig = await packRecord(5);
+  assertEquals((await buildWebRecord(orig, await row(orig), 0.8)).titleBound, false);
 });
 
 /** A done row for a given text, its hash filled in when built. */

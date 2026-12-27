@@ -47,6 +47,16 @@ export const DEFAULT_MIN_IDENTITY = 0.8;
  * that contains the pack's text but is much longer (site chrome leaking back, or another page appended) is held.
  */
 export const MAX_WORD_RATIO = 1.5;
+/**
+ * A pack text under this many words that the page outgrows is a stub: the pack caught the title line and not the document
+ * (measured 2026-12-27: 66 RBI pages of the first 4,313, 63 of them one series of Directions). Such a text can neither
+ * bind the page nor bound its length, so the record's own title does: at least TITLE_SHARE of its 5-grams within the
+ * page's first TITLE_WITHIN words, from a title of at least TITLE_MIN_WORDS words.
+ */
+export const STUB_WORDS = 60;
+const TITLE_SHARE = 0.8;
+const TITLE_WITHIN = 600;
+const TITLE_MIN_WORDS = 8;
 export const WEB_EXTRACTION = 'web_firecrawl';
 /** The pack's own text type of these records: the web page's text by a simple html-to-text pass. */
 export const PACK_EXTRACTION = 'html';
@@ -249,7 +259,8 @@ export function normaliseMarkdown(markdown: string): { text: string; controlCode
   return { text: t, controlCodesRemoved: removed };
 }
 
-const words = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+// A table cell's <br> is a line break: read as the word "br" it broke the 5-grams of 160 genuine pages of the first 4,313.
+const words = (t: string): string[] => t.replace(/<br\s*\/?>/gi, '\n').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 function grams(t: string): Set<string> {
   const w = words(t);
   const out = new Set<string>();
@@ -276,6 +287,13 @@ export function identityShare(of: string, in_: string): number {
 export function wordRatio(newText: string, packText: string): number {
   const p = words(packText).length;
   return p === 0 ? Infinity : words(newText).length / p;
+}
+
+/** Whether a page that outgrew a stub of a pack text is bound by the record's title instead (see STUB_WORDS). */
+function boundByTitle(title: unknown, newText: string, packText: string): boolean {
+  if (typeof title !== 'string' || words(title).length < TITLE_MIN_WORDS) return false;
+  if (words(packText).length >= STUB_WORDS || wordRatio(newText, packText) <= MAX_WORD_RATIO) return false;
+  return identityShare(title, words(newText).slice(0, TITLE_WITHIN).join(' ')) >= TITLE_SHARE;
 }
 
 /** The receipt's identity distribution: fixed edges, so two receipts compare. */
@@ -326,7 +344,7 @@ export async function buildWebRecord(
   orig: Rec,
   row: WebRow,
   minIdentity: number,
-): Promise<{ record: Rec; controlCodesRemoved: number; identity: number }> {
+): Promise<{ record: Rec; controlCodesRemoved: number; identity: number; titleBound: boolean }> {
   if (row.source_key !== orig.source_key) throw new WebRecordError('row_key_mismatch');
   if (row.status !== 'done') throw new WebRecordError('not_done');
   if (row.pack_sha256 !== orig.content_sha256) throw new WebRecordError('pack_hash_mismatch');
@@ -346,8 +364,11 @@ export async function buildWebRecord(
   if (!text) throw new WebRecordError('empty_text');
   if (!text.isWellFormed()) throw new WebRecordError('text_malformed');
   const identity = identityShare(orig.text, text);
-  if (identity < minIdentity) throw new WebRecordError('web_text_unbound');
-  if (wordRatio(text, orig.text) > MAX_WORD_RATIO) throw new WebRecordError('web_text_too_long');
+  const titleBound = boundByTitle(orig.title, text, orig.text);
+  if (!titleBound) {
+    if (identity < minIdentity) throw new WebRecordError('web_text_unbound');
+    if (wordRatio(text, orig.text) > MAX_WORD_RATIO) throw new WebRecordError('web_text_too_long');
+  }
   const record: Rec = {
     ...orig,
     text,
@@ -359,7 +380,7 @@ export async function buildWebRecord(
     pages: [],
   };
   delete record.page_count;
-  return { record, controlCodesRemoved, identity };
+  return { record, controlCodesRemoved, identity, titleBound };
 }
 
 // ---- the database (corpus_ingest, through psql) ----
@@ -599,7 +620,7 @@ async function collectCommand(c: Extract<WebCommand, { cmd: 'web-collect' }>, de
   const failed: Record<string, number> = {}, notBuilt: Record<string, number> = {};
   const notBuiltKeys: Record<string, string[]> = {}, failedKeys: Record<string, string[]> = {};
   const identity: Record<string, number> = Object.fromEntries(IDENTITY_BUCKETS.map((b) => [b, 0]));
-  let controlCodesRemoved = 0, credits = 0, costUsd = 0;
+  let controlCodesRemoved = 0, titleBound = 0, credits = 0, costUsd = 0;
   const add = (m: Record<string, number>, keysOf: Record<string, string[]>, code: string, key: string) => {
     m[code] = (m[code] ?? 0) + 1;
     (keysOf[code] ??= []).push(key);
@@ -623,6 +644,7 @@ async function collectCommand(c: Extract<WebCommand, { cmd: 'web-collect' }>, de
         built.push(b.record);
         identity[identityBucket(b.identity)]++;
         controlCodesRemoved += b.controlCodesRemoved;
+        if (b.titleBound) titleBound++;
         tally.done++;
       } catch (e) {
         tally.not_built++;
@@ -646,6 +668,7 @@ async function collectCommand(c: Extract<WebCommand, { cmd: 'web-collect' }>, de
     `identity (share of the pack text's 5-grams in the new text, threshold ${c.minIdentity}; ` +
       `at most ${MAX_WORD_RATIO}x its words): ${tallyLine(identity)}`,
   );
+  if (titleBound) deps.log(`bound by title, the pack text being a stub under ${STUB_WORDS} words: ${titleBound}`);
   if (!built.length) {
     deps.log('nothing to write');
     return 1;
@@ -685,6 +708,7 @@ async function collectCommand(c: Extract<WebCommand, { cmd: 'web-collect' }>, de
       credits,
       cost_usd: Number(costUsd.toFixed(6)),
       identity: { threshold: c.minIdentity, distribution: identity },
+      title_bound: titleBound,
       control_codes_removed: controlCodesRemoved,
       complete,
     },
