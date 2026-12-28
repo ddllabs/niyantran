@@ -6,8 +6,8 @@
 > [Budget OCR text](2026-11-21-budget-ocr-text.md). Open work: F369, F355, F338, F346. The only list of open work is
 > [open-work.md](../plans/open-work.md); this spec adds no line there (the supervisor records new items).
 
-> **Dated note, 2026-12-28: the full load is done.** All 7,728 pages are scraped and 7,683 are loaded and accepted. The
-> counts, cost and the 45 pages left out are in F369 of [open work](../plans/open-work.md); the index change the load
+> **Dated note, 2026-12-28: the full load is done.** All 7,728 pages are scraped and 7,703 are loaded and accepted. The
+> counts, cost and the 25 pages left out are in F369 of [open work](../plans/open-work.md); the index change the load
 > needed is [F568](2026-12-28-regulatory-index-recall.md). D9 as used: 0.8 and 1.5 times, `<br>` read as a break, and
 > a page whose pack text is a stub bound by its title. Pages under 0.8 only because the pack carries a letterhead that
 > the page lacks were compared word by word and then loaded with a lower `--min-identity`.

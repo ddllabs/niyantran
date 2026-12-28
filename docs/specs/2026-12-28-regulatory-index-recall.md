@@ -92,7 +92,7 @@ rebuild 2 23:14 to 23:19, after the last page of the main load. Both left the in
   1 index miss between them.
 - Searches during rebuild 2 stayed under 4 s: Regulatory under 10 ms, single Bills and NCLT searches up to 2.2 s and
   3.4 s. Slow Bills and NCLT searches were also seen just before it started, up to 4.0 s.
-- 40 more documents were added after rebuild 2 as one accepted batch. The index was not rebuilt again for them.
+- 60 more documents were added after rebuild 2 in two accepted batches. The index was not rebuilt again for them.
 
 ## Verification
 
