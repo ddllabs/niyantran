@@ -46,7 +46,10 @@ function holdFrame(video, canvas) {
 
 export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
   const [view, setView] = useState({ claims: EMPTY, lines: EMPTY });
-  const [muted, setMuted] = useState(false);
+  // Every feed mounts muted, so a mute state counts only for the feed it was set on.
+  const [sound, setSound] = useState({ muted: true });
+  const [frame, setFrame] = useState({ muted: true, reload: 0 });
+  const wantMuted = useRef(true);
   const [paused, setPaused] = useState(false);
   const [loadedFrame, setLoadedFrame] = useState('');
   const [heldFrame, setHeldFrame] = useState(false);
@@ -68,26 +71,37 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
   const siteKey = import.meta.env.VITE_F556_TURNSTILE_SITE_KEY?.trim();
   const active = view.status === 'active';
   const ready = view.status === 'ready';
-  const preparing = view.preparing && (ready || active);
-  const choosing = ready && !preparing;
+  const ended = hasEnded(view.status);
+  const watching = view.watching && !ended;
+  const startable = watching && (ready || active);
+  const muted = sound.feed === view.feed ? sound.muted : true;
+  const setMuted = value => setSound({ feed: view.feed, muted: value });
   const channel = view.channel;
   const hls = Boolean(channel?.hlsUrl);
   const external = channel && !hls && (channel.playsOnYouTubeOnly || view.problem === 'external' || view.problem === 'stream');
   const watchUrl = youtubeWatchUrl(channel?.defaultVideoId) || channel?.channelUrl;
   const minutes = view.minutes ?? GUEST_DEFAULT_MINUTES;
-  const showChallenge = ready && preparing && siteKey && (hls || view.buffered);
-  const player = useHlsPlayer(preparing && hls, {
-    src: view.source, autoPlay: false, onError: () => controller.current?.streamError(), onMutedChange: setMuted,
+  const showChallenge = ready && siteKey && !external;
+  const player = useHlsPlayer(watching && hls, {
+    src: view.source, mountKey: view.feed, onError: () => controller.current?.streamError(), onMutedChange: setMuted,
   });
-  const iframeSrc = !hls && view.playing ? buildEmbedSrc({ url: view.source, muted: false, origin: window.location.origin }) : '';
+  const iframeSrc = !hls && watching && view.source
+    ? buildEmbedSrc({ url: view.source, muted: frame.feed === view.feed ? frame.muted : true, origin: window.location.origin }) : '';
   const youtube = useYoutubePlayer(Boolean(iframeSrc && iframeSrc === loadedFrame), {
-    onMutedChange: setMuted, onFallback: () => {}, onError: () => controller.current?.streamError(),
+    onMutedChange: setMuted,
+    onFallback: () => setFrame(({ reload }) => ({ feed: view.feed, muted: wantMuted.current, reload: reload + 1 })),
+    onError: () => controller.current?.streamError(),
   });
+  function applyMute(next) {
+    wantMuted.current = next;
+    setMuted(next);
+    (hls ? player : youtube).requestMute(next);
+  }
   const { mediaRef, getAudioTap } = player;
   const shareTab = view.buffered && (!hls || !isElementCaptureSupported(mediaRef.current)) && isSupported();
   const microphone = view.buffered && !hls && !shareTab && isMicrophoneSupported();
   const captureRoute = hls && !shareTab ? 'element' : shareTab ? 'tab' : microphone ? 'microphone' : null;
-  playerRef.current = { mediaRef, getAudioTap, iframePlaying: youtube.isAudible };
+  playerRef.current = { mediaRef, getAudioTap, applyMute, iframePlaying: youtube.isAudible };
 
   useEffect(() => {
     let wasPlaying = false;
@@ -106,6 +120,7 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
       capture: startCapture,
       getMedia: () => playerRef.current.mediaRef.current,
       getTap: () => playerRef.current.getAudioTap(),
+      setMuted: value => playerRef.current.applyMute(value),
       iframePlaying: () => playerRef.current.iframePlaying(),
     });
     controller.current = instance;
@@ -137,7 +152,6 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
     setChallengeReset(reset => reset + 1);
   }
 
-  const ended = hasEnded(view.status);
   const trial = String(view.startedAt ?? '');
   const showAccount = accountChannel || (ended && !channelSheet && trial !== dismissedTrial);
 
@@ -151,8 +165,8 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
   }
 
   function selectChannel(entry) {
-    if (ready) controller.current?.chooseChannel(entry.id);
-    else if (ended || (active && entry.id !== channel.id)) setAccountChannel(entry);
+    if (!ended && !active) controller.current?.chooseChannel(entry.id);
+    else if (ended || entry.id !== channel.id) setAccountChannel(entry);
   }
 
   const lines = useMemo(() => rebuildTranscript(
@@ -179,29 +193,28 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
       : shareTab ? 'Audio could not connect. Select this tab and enable tab audio in the sharing prompt.'
       : microphone ? 'Microphone access is needed to check this video.'
       : 'The video’s audio could not connect. Try again to start checking.';
-  } else if (view.problem === 'source_changed') statusText = 'The channel’s video changed. Start again to load the current video.';
+  } else if (view.problem === 'source_changed') statusText = 'The channel’s video changed. Start again to check the current video.';
   else if (external) statusText = 'Open this channel on YouTube, or choose another channel to start a preview here.';
   else if (view.problem === 'stream') statusText = 'The live feed could not play.';
   else if (view.problem === 'checking') statusText = 'Some audio or claims could not be checked.';
   else if (view.playBlocked) statusText = 'Select Play video to start playback.';
-  else if (iframeSrc) statusText = 'Play the video with sound for fact-checking.';
+  else if (view.playing && !hls) statusText = 'Play the video with sound for fact-checking.';
   else if (view.playing && paused) statusText = 'Video is paused. Preview time is still running.';
   else if (view.playing && muted) statusText = 'Unmute the video to hear the feed.';
   else if (view.playing) statusText = 'Live fact-checking is on.';
   else if (view.starting) statusText = 'Connecting audio and starting fact-checking…';
-  else if (showChallenge && (challengeFailed || view.problem === 'challenge') && !token) statusText = 'Complete verification to continue.';
-  else if (preparing && !view.buffered) statusText = 'Preparing the live feed…';
-  else if (showChallenge && !token) statusText = 'Complete verification to continue.';
-  else if (preparing && shareTab) statusText = 'In the sharing prompt, select this tab and enable tab audio.';
-  else if (preparing && microphone) statusText = MIC_STEPS_TEXT;
-  else if (preparing && !captureRoute) statusText = 'This browser cannot capture audio from this player. Choose another channel or try a different browser.';
-  else if (preparing && ready) statusText = `Your ${minutes}-minute preview is ready.`;
+  else if (startable && !view.buffered) statusText = 'Preparing the live feed…';
+  else if (showChallenge && !token) statusText = 'Complete verification to start checking.';
+  else if (startable && shareTab) statusText = 'When your browser asks, share this tab with its audio.';
+  else if (startable && microphone) statusText = MIC_STEPS_TEXT;
+  else if (startable && !captureRoute) statusText = 'This browser cannot capture audio from this player. Choose another channel or try a different browser.';
+  else if (startable && ready) statusText = `Your ${minutes}-minute preview is ready.`;
   else if (active) statusText = 'Your preview is already running. Resume with the remaining time.';
 
   const controls = (
     <div className={ended && !view.problem ? 'ltv-sr-only' : 'fc-idle ltv-guest-preview-controls'}>
       <p id="guest-preview-status" role="status">{statusText}</p>
-      {choosing && (
+      {ready && !view.starting && (
         <div className="fc-options" role="group" aria-label="Preview length">
           {GUEST_PREVIEW_OPTIONS.map(option => (
             <button type="button" key={option} className="fc-option" aria-pressed={minutes === option}
@@ -218,27 +231,21 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
         />
       )}
       <div className="fc-actions">
-        {(view.status === undefined || ((ready || active) && !preparing && !external)) && (
-          <button type="button" className="ltv-action-btn primary fc-btn" aria-describedby="guest-preview-status"
-            onClick={() => controller.current?.prepare()} disabled={!active && (!ready || !siteKey)}>
-            {active ? 'Resume preview' : `Start ${minutes}-minute preview`}
-          </button>
-        )}
-        {preparing && !view.playing && !view.playBlocked && (
+        {(view.status === undefined || startable) && !view.playing && !view.playBlocked && (
           <button type="button" className="ltv-action-btn primary fc-btn" aria-describedby="guest-preview-status"
             onClick={() => controller.current?.begin(() => tokenRef.current, captureRoute)}
             disabled={!view.buffered || !captureRoute || view.starting || (!active && !token)}>
-            {shareTab ? 'Share tab audio' : microphone ? 'Use microphone and start' : active ? 'Resume playback' : 'Start preview'}
+            {`${muted ? 'Unmute and check' : 'Check'} for ${active ? 'the remaining time' : `${minutes} minutes`}`}
           </button>
+        )}
+        {!ended && hls && view.problem === 'stream' && (
+          <button type="button" className="ltv-action-btn primary fc-btn" onClick={() => controller.current?.watch()}>Try the feed again</button>
         )}
         {view.playBlocked && (
           <button type="button" className="ltv-action-btn primary fc-btn" onClick={() => controller.current?.play()}>Play video</button>
         )}
         {showChallenge && challengeFailed && (
           <button type="button" className="ltv-action-btn fc-btn" onClick={retryChallenge}>Retry verification</button>
-        )}
-        {ready && preparing && !view.starting && (
-          <button type="button" className="ltv-action-btn fc-btn" onClick={() => controller.current?.cancelPreparation()}>Change preview choices</button>
         )}
         {['refresh_required', 'unavailable', 'rate_limited'].includes(view.status) && (
           <button type="button" className="ltv-action-btn fc-btn" onClick={() => location.reload()}>Reload page</button>
@@ -265,19 +272,20 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
         player: <>
           <section className="ltv-player-stage">
             <div className="ltv-video-container" ref={containerRef}>
-              {hls && (preparing || ended) && (
+              {hls && (watching || ended) && (
                 <canvas ref={frameRef} className="ltv-guest-frame" hidden={!heldFrame} aria-hidden="true" />
               )}
-              {preparing && hls && (
+              {watching && hls && (
                 <video
+                  key={`video-${view.feed}`}
                   ref={mediaRef}
-                  className={view.playing ? 'ltv-video-el' : 'ltv-video-el ltv-guest-prebuffer'}
-                  aria-hidden={!view.playing}
-                  tabIndex={view.playing ? 0 : undefined}
+                  className="ltv-video-el"
+                  tabIndex={0}
                   aria-label={`${channel.name} live feed`}
-                  crossOrigin="anonymous" playsInline preload="auto"
+                  crossOrigin="anonymous" muted autoPlay playsInline preload="auto"
                   disablePictureInPicture disableRemotePlayback
                   onCanPlay={() => controller.current?.buffered()}
+                  onWaiting={() => controller.current?.waiting()}
                   onPlay={() => setPaused(false)}
                   onPause={() => setPaused(true)}
                   onError={() => controller.current?.streamError()}
@@ -285,7 +293,7 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
                 />
               )}
               {iframeSrc && (
-                <iframe ref={youtube.iframeRef} className="ltv-video-frame" src={iframeSrc} title={`${channel.name} Player`}
+                <iframe key={`frame-${view.feed}-${frame.reload}`} ref={youtube.iframeRef} className="ltv-video-frame" src={iframeSrc} title={`${channel.name} Player`}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                   referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(iframeSrc)}
                   onError={() => controller.current?.streamError()} />
@@ -302,29 +310,30 @@ export default function GuestLiveTvPlayerPage({ onAuthed, onForgotPassword }) {
                 <div className="ltv-guest-external">
                   <a className="ltv-action-btn" href={watchUrl} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
                 </div>
-              ) : !view.playing ? <div className="ltv-video-skeleton ltv-guest-placeholder" aria-hidden="true" /> : null}
+              ) : !watching || !view.source ? <div className="ltv-video-skeleton ltv-guest-placeholder" aria-hidden="true" /> : null}
+              {watching && hls && (
+                <HlsControls key={`controls-${view.feed}`} player={player} containerRef={containerRef} muted={muted}
+                  onToggleMute={() => applyMute(!muted)} label={channel.name} />
+              )}
               {view.playing && hls ? (
-                <>
-                  <HlsControls player={player} containerRef={containerRef} muted={muted}
-                    onToggleMute={() => player.requestMute(!muted)} label={channel.name} />
-                  <LatestClaimStrip latest={latestVerdictClaim(claims)}
-                    onSee={claimId => setFocusRequest(previous => ({ claimId, token: (previous?.token ?? 0) + 1 }))} />
-                </>
+                <LatestClaimStrip latest={latestVerdictClaim(claims)}
+                  onSee={claimId => setFocusRequest(previous => ({ claimId, token: (previous?.token ?? 0) + 1 }))} />
               ) : null}
             </div>
           </section>
           {channel && renderNowPlaying({
             programTitle: channel.name, activeChannel: channel, playbackMode: 'live', hlsMode: hls, phone,
-            playerError: null, streamError: view.problem === 'stream', labelFresh: Boolean(view.playing),
-            keepCurated: Boolean(view.playing && (hls || channel.status === 'live')), ytOnly: external,
-            nothingPlaying: !view.playing || !hls,
+            playerError: null, streamError: view.problem === 'stream', labelFresh: watching,
+            keepCurated: hls || channel.status === 'live', ytOnly: external,
+            nothingPlaying: !watching || !hls,
           })}
         </>,
         panel: <FactCheckPanel
           view={{ session }}
           channelName={channel?.name}
           preview={{ controls, endedActions, playing: view.playing && !paused && !muted }}
-          isMuted={muted}
+          isMuted={Boolean(view.playing && muted)}
+          onUnmute={() => applyMute(false)}
           focusRequest={focusRequest}
           onStop={() => controller.current?.stop()}
         />,

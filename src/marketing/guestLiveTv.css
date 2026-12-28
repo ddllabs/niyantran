@@ -40,14 +40,6 @@
   overscroll-behavior: contain;
 }
 
-.ltv-video-el.ltv-guest-prebuffer {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .ltv-guest-frame {
   width: 100%;
   height: 100%;
