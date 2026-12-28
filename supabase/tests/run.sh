@@ -215,6 +215,11 @@ chain() {
     create_document_chunks_partition)
       chain document_chunks_partitions
       FILES+=("$(as_non_superuser 20261114090000_create_document_chunks_partition.sql)") ;;
+    # F568: the Regulatory HNSW index built with ef_construction 200. document_chunks_partitions' chain, then the
+    # migration, as a non-superuser. The vacuity check drops the last.
+    regulatory_index_build_effort)
+      chain document_chunks_partitions
+      FILES+=("$(as_non_superuser 20261228130000_regulatory_index_build_effort.sql)") ;;
     # F278 step 4 (C1): hybrid (keyword + vector) search. The partitions-and-policy pair's chain
     # (law_documents_serving_set: partitions, then the policy), then the migration, as a non-superuser.
     # The vacuity check drops the last.
