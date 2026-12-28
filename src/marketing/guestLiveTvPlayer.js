@@ -10,7 +10,7 @@ const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'applicatio
 const ignore = () => {};
 
 export function createGuestLiveTvPlayer({
-  changed, getMedia, getTap, iframePlaying, capture, fetcher = fetch, locks = globalThis.navigator?.locks, now = () => performance.now(),
+  changed, getMedia, getTap, setMuted, iframePlaying, capture, fetcher = fetch, locks = globalThis.navigator?.locks, now = () => performance.now(),
 }) {
   let view = { claims: [], lines: [], minutes: GUEST_DEFAULT_MINUTES };
   let disposed = false;
@@ -65,19 +65,21 @@ export function createGuestLiveTvPlayer({
     } catch { /* Keep results already shown. */ }
   }
 
-  function release() {
+  // Without a pause the feed plays on, as muted as it was before the attempt.
+  function release(pause = true) {
     const old = attempt;
     attempt = null;
     queued = null;
     work?.abort();
-    getMedia()?.pause();
+    if (pause) getMedia()?.pause();
+    else if (old?.wasMuted) setMuted(true);
     if (old?.handle) void old.handle.stop({ flush: false }).catch(ignore);
   }
 
   function finish(status, problem, notify = false) {
     clearTimeout(timer);
     release();
-    update({ status, problem, seconds: 0, preparing: false, buffered: false, starting: false, playing: false, playBlocked: false });
+    update({ status, problem, seconds: 0, watching: false, buffered: false, starting: false, playing: false, playBlocked: false });
     if (notify) void request(WORK, { ...json({ action: 'stop' }), keepalive: true }).catch(ignore);
   }
 
@@ -101,8 +103,15 @@ export function createGuestLiveTvPlayer({
     const start = Date.parse(data.started_at);
     if (status === 'ready') {
       const channels = data.channels ?? [];
-      const channel = channels.find((entry) => entry.id === (view.channel?.id ?? data.activeChannelId)) ?? channels[0];
-      update({ status: channel ? status : 'unavailable', channels, lists: data.lists ?? [], channel, source: channel?.hlsUrl });
+      const kept = channels.some((entry) => entry.id === view.channel?.id);
+      const channel = kept ? view.channel : channels.find((entry) => entry.id === data.activeChannelId) ?? channels[0];
+      update({
+        status: channel ? status : 'unavailable', channels, lists: data.lists ?? [], channel, source: kept ? view.source : channel?.hlsUrl,
+      });
+      return;
+    }
+    if (!['active', 'expired', 'ended'].includes(status)) {
+      update({ status });
       return;
     }
     const minutes = GUEST_PREVIEW_OPTIONS.includes(data.minutes) ? data.minutes : view.minutes;
@@ -124,8 +133,8 @@ export function createGuestLiveTvPlayer({
       update({ status, channel, minutes, source, startedAt: start, problem: null });
       if (tick()) void loadResults();
     } else {
-      update({ status, channel, minutes, source: data.stream_url, startedAt: Number.isFinite(start) ? start : view.startedAt });
-      if (status === 'expired' || status === 'ended') void loadResults();
+      update({ status, channel, minutes, watching: false, startedAt: Number.isFinite(start) ? start : view.startedAt });
+      void loadResults();
     }
   }
 
@@ -142,6 +151,7 @@ export function createGuestLiveTvPlayer({
     } catch {
       update({ status: 'unavailable' });
     }
+    void watch();
     if (!disposed && !view.channels?.length && ['active', 'ended', 'expired'].includes(view.status)) {
       try {
         const { channels, lists } = await request(CATALOGUE, { signal });
@@ -150,69 +160,75 @@ export function createGuestLiveTvPlayer({
     }
   }
 
-  async function prepare() {
-    if (disposed || !view.channel || view.preparing || (view.status !== 'ready' && view.status !== 'active')) return;
-    if (view.status === 'active' && !tick()) return;
-    if (view.channel.hlsUrl || view.status === 'active') {
-      update({ preparing: true, buffered: !view.channel.hlsUrl, problem: null });
+  // Watching is free, so a refused start leaves the feeds available. A finished trial does not.
+  const choosing = () => !attempt && (view.status === 'ready' || (view.channels?.length > 0 && view.status !== 'active' && !view.startedAt));
+
+  // Puts the selected feed on the page, muted. Only begin() starts the clock, the audio capture and paid work.
+  async function watch(problem = null) {
+    if (disposed || !view.channel || (view.status === 'active' ? attempt || !tick() : !choosing())) return;
+    const feed = ++sourceRequest;
+    const { id, hlsUrl, playsOnYouTubeOnly } = view.channel;
+    if (hlsUrl || view.status === 'active') {
+      update({ watching: true, feed, buffered: !hlsUrl, problem });
       return;
     }
-    const selection = ++sourceRequest;
-    update({ preparing: true, problem: null });
+    update({ watching: !playsOnYouTubeOnly, feed, buffered: false, source: undefined, problem });
+    if (playsOnYouTubeOnly) return;
     try {
       const requestedAt = now();
-      const data = await request(`${PREVIEW}?channel_id=${encodeURIComponent(view.channel.id)}`, { signal: lifetime.signal });
-      if (disposed || selection !== sourceRequest) return;
+      const data = await request(`${PREVIEW}?channel_id=${encodeURIComponent(id)}`, { signal: lifetime.signal });
+      if (disposed || feed !== sourceRequest) return;
       if (data.status !== 'ready') {
-        update({ preparing: false });
+        update({ watching: false });
         applyStatus(data, requestedAt);
+        if (view.status === 'active') void watch();
         return;
       }
-      const channel = data.channel ?? view.channel;
       const source = data.channel?.embedUrl;
-      update({ channel, source, preparing: Boolean(source), buffered: Boolean(source), problem: source ? null : 'external' });
+      update({
+        channel: data.channel ?? view.channel, source, watching: Boolean(source), buffered: Boolean(source), problem: source ? problem : 'external',
+      });
     } catch {
-      if (!disposed && selection === sourceRequest) failed('stream');
+      if (!disposed && feed === sourceRequest) failed('stream');
     }
-  }
-
-  function choosing() {
-    return view.status === 'ready' && !view.preparing;
   }
 
   function chooseChannel(id) {
-    if (view.status !== 'ready' || attempt) return;
+    if (!choosing()) return;
     const channel = view.channels.find((entry) => entry.id === id);
-    if (!channel || (view.preparing && channel.id === view.channel?.id)) return;
-    cancelPreparation();
-    update({ channel, source: channel.hlsUrl, problem: null });
+    if (!channel || (view.watching && channel.id === view.channel?.id)) return;
+    update({ channel, source: channel.hlsUrl });
+    void watch();
   }
 
   function chooseMinutes(minutes) {
-    if (choosing() && GUEST_PREVIEW_OPTIONS.includes(minutes)) update({ minutes });
-  }
-
-  function cancelPreparation() {
-    if (view.status !== 'ready' || attempt || !view.preparing) return;
-    sourceRequest++;
-    update({ preparing: false, buffered: false, problem: null });
+    if (view.status === 'ready' && !attempt && GUEST_PREVIEW_OPTIONS.includes(minutes)) update({ minutes });
   }
 
   function buffered() {
-    if (view.preparing && !view.buffered) update({ buffered: true });
+    if (view.watching && !view.buffered) update({ buffered: true });
+  }
+
+  function waiting() {
+    if (view.buffered && !view.playing) update({ buffered: false });
+  }
+
+  // Gives up a start the server has not admitted. The feed plays on unless it is what failed.
+  function abandon(problem) {
+    const lost = problem === 'stream';
+    release(lost);
+    update({ starting: false, problem, ...(lost ? { watching: false, buffered: false } : {}) });
   }
 
   function failed(problem) {
     if (attempt && view.starting && view.status !== 'active') {
       attempt.problem = problem;
-      getMedia()?.pause();
       return;
     }
-    if (view.status === 'active' && (view.playing || attempt?.admitted || problem === 'stream')) {
+    if (view.status === 'active' && (view.playing || attempt?.admitted)) {
       finish('ended', problem, true);
     } else {
-      release();
-      update({ preparing: false, buffered: false, starting: false, problem });
+      abandon(problem);
     }
   }
 
@@ -221,6 +237,7 @@ export function createGuestLiveTvPlayer({
     if (!current || !tick()) return;
     try {
       if (view.channel.hlsUrl) await getMedia().play();
+      else setMuted(false);
       if (current === attempt && tick()) update({ playing: true, playBlocked: false });
     } catch (error) {
       if (current !== attempt || !tick()) return;
@@ -270,17 +287,17 @@ export function createGuestLiveTvPlayer({
   async function begin(getToken, captureRoute = 'element') {
     const hls = Boolean(view.channel?.hlsUrl);
     const media = getMedia();
-    if (disposed || !view.buffered || !view.preparing || attempt || (hls && (!media || media.readyState < 3))) return;
+    if (disposed || !view.buffered || !view.watching || attempt || (hls && (!media || media.readyState < 3))) return;
     if (view.status === 'ready' && !getToken()) return;
     if (view.status === 'active' && !tick()) return;
 
-    const current = {};
+    const current = { wasMuted: hls && media.muted };
     const channelId = view.channel?.id;
     const source = view.source;
     attempt = current;
     update({ starting: true, problem: null });
     try {
-      if (media) media.muted = false;
+      if (hls) setMuted(false);
       current.handle = await capture({
         ...(captureRoute === 'element' ? { element: media, segments: getTap() } : {}),
         microphone: captureRoute === 'microphone',
@@ -297,26 +314,26 @@ export function createGuestLiveTvPlayer({
         onError() { if (attempt === current) failed('capture'); },
       });
     } catch {
-      if (attempt === current) {
-        release();
-        update({ starting: false, problem: 'capture' });
-      }
+      if (attempt === current) abandon(current.problem || 'capture');
       return;
     }
     if (attempt !== current) {
       void current.handle.stop({ flush: false }).catch(ignore);
       return;
     }
-    if (current.problem || (hls && media.readyState < 3)) {
-      release();
-      update({ starting: false, preparing: false, buffered: false, problem: current.problem || 'stream' });
+    if (current.problem) {
+      abandon(current.problem);
+      return;
+    }
+    if (hls && media.readyState < 3) {
+      abandon(null);
+      waiting();
       return;
     }
     if (view.status === 'ready') {
       const token = getToken();
       if (!token) {
-        release();
-        update({ starting: false, problem: 'challenge' });
+        abandon('challenge');
         return;
       }
       let requestedAt = now();
@@ -334,21 +351,21 @@ export function createGuestLiveTvPlayer({
       }
       if (attempt !== current) return;
       if (data.status === 'source_changed') {
-        release();
-        update({ starting: false, preparing: false, buffered: false, problem: 'source_changed' });
+        abandon('source_changed');
+        void watch('source_changed');
         return;
       }
       if (data.status === 'challenge_required') update({ problem: 'challenge' });
       else applyStatus(data, requestedAt);
       if (view.status !== 'active') {
-        release();
-        update({ starting: false, challengeVersion: (view.challengeVersion || 0) + 1 });
+        abandon(current.problem || view.problem);
+        update({ challengeVersion: (view.challengeVersion || 0) + 1 });
         return;
       }
       // Another tab can win admission while this tab is buffering a different feed.
       if (view.channel.id !== channelId || view.source !== source) {
-        release();
-        update({ starting: false, preparing: false, buffered: false });
+        abandon(null);
+        void watch();
         return;
       }
     }
@@ -360,8 +377,8 @@ export function createGuestLiveTvPlayer({
   }
 
   return {
-    load, chooseChannel, chooseMinutes, prepare, cancelPreparation, buffered, begin, play, tick,
-    streamError() { if (view.preparing) failed('stream'); },
+    load, chooseChannel, chooseMinutes, watch, buffered, waiting, begin, play, tick,
+    streamError() { if (view.watching) failed('stream'); },
     stop() { if (view.status === 'active') finish('ended', null, true); },
     dispose() {
       disposed = true;

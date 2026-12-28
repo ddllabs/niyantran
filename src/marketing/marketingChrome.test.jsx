@@ -67,7 +67,7 @@ it('F556 loads the guest workspace only when enabled and waits for admission sta
   const { default: GuestLiveTvPlayerPage } = await import('./guestLiveTvPlayerPage.jsx');
   const preview = renderToStaticMarkup(<GuestLiveTvPlayerPage />);
   expect(preview).toContain('Checking whether the Live TV preview is available');
-  expect(preview).toMatch(/<button[^>]*disabled=""[^>]*>Start 5-minute preview<\/button>/);
+  expect(preview).toMatch(/<button[^>]*disabled=""[^>]*>Unmute and check for 5 minutes<\/button>/);
   expect(preview).not.toMatch(/<(video|iframe)[\s>]/);
 });
 

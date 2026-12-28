@@ -7,6 +7,8 @@
 > updates the original single-channel pilot below.
 > [Full catalogue and downloads](#full-catalogue-and-downloads) expands that
 > selection before the release.
+> [Muted feed on opening](#muted-feed-on-opening) replaces the rule that
+> playback starts with, and is limited by, the five-minute preview.
 
 ## Objective and current state
 
@@ -264,3 +266,47 @@ navigation to the selected channel after a mocked password sign-in. Phone
 viewport checks covered the channel sheet, Back dismissal, returning to the
 results, and an invalid-password message inside the sign-in form. This update
 awaits live acceptance on physical phones.
+
+## Muted feed on opening
+
+The owner reported on 2026-12-28 that a signed-out visitor saw no video until
+they started a preview. The page held playback back on purpose: it mounted the
+player only after the preview choices were confirmed. The guest page now
+behaves like the signed-in one.
+
+1. Opening Live TV plays the selected channel at once, muted. Changing channel
+   before a check plays the new channel, muted. Channels that YouTube does not
+   allow to be embedded still link to the broadcaster.
+2. **Unmute and check for N minutes** turns the sound on and starts the
+   preview. A refused start leaves the feed playing, muted, with the reason.
+3. When the check stops or its time ends, the feed pauses. Fact-checking stops,
+   the audio capture is released and the player is removed behind the held last
+   frame and the account dialog. Pausing was chosen over muting because the
+   ended state already presents the preview as over. A reload after that shows
+   the same ended state without a feed.
+
+The five-minute window now covers the fact-check and its sound, not muted
+watching. Watching reads the catalogue and, for a YouTube channel, resolves its
+current video. It does not admit a trial, start the clock or call a paid
+provider. The bot check, one trial per browser, network start limit, any
+configured daily budget and the kill switch still guard the start of a check
+and are unchanged.
+There is no server, database or signed-in page change. The bot check now loads
+when the page opens, except on YouTube-only channels, so that one press is
+enough: a tab-share or microphone prompt must follow the press directly.
+
+Local acceptance on 2026-12-28 used the real page and admission handler with
+real broadcast feeds. The trial store, bot check and provider replies were
+fixtures.
+
+| Check | Desktop 1440 × 900 | Phone width 375 × 812 |
+| --- | --- | --- |
+| Sansad TV 1 (HLS) plays muted, no trial started | Passed | Passed |
+| DD News (YouTube) plays muted, no trial started | Passed | Passed |
+| One press unmutes and checks, Sansad TV 1 | Passed | Passed |
+| One press unmutes and checks, DD News | Not run: needs a real tab-share prompt | Passed with a synthetic microphone |
+| Stop ends the work calls, removes the player and opens the dialog | Passed | Passed |
+| Refused start, reload during a trial, expiry | Passed | Covered by tests only |
+
+Still open: a live guest session with the real bot check, the real tab-share
+and microphone prompts, and physical iPhone and Android devices.

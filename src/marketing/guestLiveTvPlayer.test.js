@@ -9,6 +9,8 @@ const channels = [
   { id: 'sansad-tv-2', hlsUrl: 'https://example.test/second.m3u8' },
 ];
 const ready = { status: 'ready', channels, lists: [], stream_url: channels[0].hlsUrl };
+const youtubeReady = { status: 'ready', channels: [...channels, { id: 'dd-news' }], lists: [], activeChannelId: 'dd-news' };
+const resolved = { id: 'dd-news', defaultVideoId: 'abc123def45', embedUrl: 'https://www.youtube-nocookie.com/embed/abc123def45' };
 const start = Date.parse('2026-12-22T07:00:00Z');
 const active = (elapsed = 0, minutes = 5, channel = channels[0]) => ({
   status: 'active', minutes, channel, stream_url: channel.hlsUrl, started_at: new Date(start).toISOString(),
@@ -22,25 +24,162 @@ function setup(request, capture) {
   const fetcher = vi.fn(request);
   const release = vi.fn(() => Promise.resolve());
   const startCapture = vi.fn(capture || (() => Promise.resolve({ stop: release })));
-  const media = { readyState: 3, paused: false, pause: vi.fn(), play: vi.fn(() => Promise.resolve()) };
+  const media = { readyState: 3, paused: false, muted: true, pause: vi.fn(), play: vi.fn(() => Promise.resolve()) };
+  const setMuted = vi.fn(muted => { media.muted = muted; });
   const changed = vi.fn();
   const lock = vi.fn((_name, _options, run) => run());
   const player = createGuestLiveTvPlayer({
-    fetcher, capture: startCapture, getMedia: () => media, getTap: () => null, changed,
+    fetcher, capture: startCapture, getMedia: () => media, getTap: () => null, changed, setMuted, iframePlaying: () => true,
     now: () => Date.now(), locks: { request: lock },
   });
-  return { player, media, fetcher, startCapture, release, lock, view: () => changed.mock.lastCall[0] };
+  return { player, media, setMuted, fetcher, startCapture, release, lock, view: () => changed.mock.lastCall[0] };
 }
 
 afterEach(() => vi.useRealTimers());
 
 describe('guest Live TV player', () => {
-  it('uses the catalogue default without starting media or consuming a trial', async () => {
+  it('watches the catalogue default muted on open without consuming a trial', async () => {
     const t = setup(() => reply({ ...ready, activeChannelId: channels[1].id }));
     await t.player.load();
-    expect(t.view()).toMatchObject({ status: 'ready', channel: channels[1], source: channels[1].hlsUrl });
+    expect(t.view()).toMatchObject({ status: 'ready', watching: true, channel: channels[1], source: channels[1].hlsUrl });
+    expect(t.view().playing).toBeFalsy();
     expect(t.fetcher).toHaveBeenCalledTimes(1);
-    expect(t.media.play).not.toHaveBeenCalled();
+    expect(t.setMuted).not.toHaveBeenCalled();
+    expect(t.startCapture).not.toHaveBeenCalled();
+    t.player.dispose();
+  });
+
+  it('resolves a YouTube channel and watches it with status reads only', async () => {
+    const t = setup(url => reply(url === ENDPOINT ? youtubeReady : { status: 'ready', channel: resolved }));
+    await t.player.load();
+    await vi.waitFor(() => expect(t.view()).toMatchObject({ watching: true, buffered: true, source: resolved.embedUrl, channel: resolved }));
+    expect(t.fetcher.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+      [ENDPOINT, undefined], [ENDPOINT + '?channel_id=dd-news', undefined],
+    ]);
+    expect(t.setMuted).not.toHaveBeenCalled();
+    t.player.dispose();
+  });
+
+  it('keeps the last channel chosen when an earlier YouTube lookup answers late', async () => {
+    let answer;
+    const t = setup(url => url === ENDPOINT ? reply(youtubeReady) : new Promise(resolve => { answer = resolve; }));
+    await t.player.load();
+    t.player.chooseChannel(channels[0].id);
+    answer(reply({ status: 'ready', channel: resolved }));
+    await new Promise(resolve => { setTimeout(resolve); });
+    expect(t.view()).toMatchObject({ watching: true, channel: channels[0], source: channels[0].hlsUrl });
+    t.player.dispose();
+  });
+
+  it('unmutes a YouTube video only after admission', async () => {
+    const t = setup((url, options) => {
+      if (url === WORK) return reply({});
+      if (options.method !== 'POST') return reply(url === ENDPOINT ? youtubeReady : { status: 'ready', channel: resolved });
+      expect(t.setMuted).not.toHaveBeenCalled();
+      return reply({ ...active(0, 5, resolved), stream_url: undefined });
+    });
+    await t.player.load();
+    await vi.waitFor(() => expect(t.view().buffered).toBe(true));
+    await t.player.begin(() => 'verified', 'microphone');
+    expect(t.view()).toMatchObject({ status: 'active', playing: true, source: resolved.embedUrl });
+    expect(t.setMuted.mock.calls).toEqual([[false]]);
+    t.player.dispose();
+  });
+
+  it('keeps muted playback free: audio heard before admission is never sent', async () => {
+    let admit;
+    const t = setup((url, options) => {
+      if (url === WORK) return reply({});
+      return options.method === 'POST' ? new Promise(resolve => { admit = resolve; }) : reply(ready);
+    });
+    await t.player.load();
+    t.player.buffered();
+    const begun = t.player.begin(() => 'verified');
+    await vi.waitFor(() => expect(admit).toBeTypeOf('function'));
+    t.startCapture.mock.calls[0][0].onPiece(piece);
+    expect(t.fetcher.mock.calls.filter(([url]) => url === WORK)).toHaveLength(0);
+    admit(reply(active()));
+    await begun;
+    expect(t.view().playing).toBe(true);
+    t.player.dispose();
+  });
+
+  it.each(['rate_limited', 'budget_exhausted', 'disabled'])('mutes the feed again and keeps it playing when a start is refused (%s)', async (status) => {
+    const t = setup((_url, options) => reply(options.method === 'POST' ? { status } : ready));
+    await t.player.load();
+    t.player.buffered();
+    await t.player.begin(() => 'verified');
+    expect(t.view()).toMatchObject({ status, watching: true, starting: false, source: ready.stream_url });
+    expect(t.media.muted).toBe(true);
+    expect(t.media.pause).not.toHaveBeenCalled();
+    expect(t.release).toHaveBeenCalledOnce();
+    t.player.chooseChannel(channels[1].id);
+    expect(t.view()).toMatchObject({ status, watching: true, channel: channels[1], source: channels[1].hlsUrl });
+    t.player.dispose();
+  });
+
+  it('keeps a resolved YouTube feed when the admission reply is lost and the trial is still unused', async () => {
+    const t = setup((url, options) => {
+      if (options.method === 'POST') throw new Error('offline');
+      return reply(url === ENDPOINT ? youtubeReady : { status: 'ready', channel: resolved });
+    });
+    await t.player.load();
+    await vi.waitFor(() => expect(t.view().buffered).toBe(true));
+    await t.player.begin(() => 'verified', 'microphone');
+    expect(t.view()).toMatchObject({ status: 'ready', watching: true, starting: false, channel: resolved, source: resolved.embedUrl });
+    t.player.dispose();
+  });
+
+  it('loads the current video when the channel changed it before admission', async () => {
+    const next = { ...resolved, defaultVideoId: 'zzzzzzzzzzz', embedUrl: 'https://www.youtube-nocookie.com/embed/zzzzzzzzzzz' };
+    let video = resolved;
+    const t = setup((url, options) => {
+      if (options.method === 'POST') { video = next; return reply({ status: 'source_changed' }, 409); }
+      return reply(url === ENDPOINT ? youtubeReady : { status: 'ready', channel: video });
+    });
+    await t.player.load();
+    await vi.waitFor(() => expect(t.view().buffered).toBe(true));
+    const { feed } = t.view();
+    await t.player.begin(() => 'verified', 'microphone');
+    await vi.waitFor(() => expect(t.view()).toMatchObject({ source: next.embedUrl, watching: true, buffered: true, problem: 'source_changed' }));
+    expect(t.view().feed).not.toBe(feed);
+    t.player.dispose();
+  });
+
+  it('waits for the feed to catch up before a check can start', async () => {
+    const t = setup(() => reply(ready));
+    await t.player.load();
+    t.player.buffered();
+    t.player.waiting();
+    expect(t.view().buffered).toBe(false);
+    await t.player.begin(() => 'verified');
+    expect(t.startCapture).not.toHaveBeenCalled();
+    t.player.dispose();
+  });
+
+  it('does not spend a restored trial when its feed fails before checking resumes', async () => {
+    const t = setup(url => reply(url === ENDPOINT ? active(60000) : {}));
+    await t.player.load();
+    expect(t.view()).toMatchObject({ status: 'active', watching: true, seconds: 240 });
+    t.player.streamError();
+    expect(t.view()).toMatchObject({ status: 'active', watching: false, problem: 'stream' });
+    expect(t.fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+    t.player.watch();
+    expect(t.view()).toMatchObject({ watching: true, problem: null });
+    t.player.dispose();
+  });
+
+  it('pauses the feed and releases the audio when the visitor stops the check', async () => {
+    const t = setup((url, options) => reply(url === WORK ? {} : options.method === 'POST' ? active() : ready));
+    await t.player.load();
+    t.player.buffered();
+    await t.player.begin(() => 'verified');
+    expect(t.media.muted).toBe(false);
+    t.player.stop();
+    expect(t.view()).toMatchObject({ status: 'ended', watching: false, playing: false });
+    expect(t.media.pause).toHaveBeenCalled();
+    expect(t.release).toHaveBeenCalledWith({ flush: false });
+    expect(requestBody(t.fetcher.mock.lastCall[1])).toEqual({ action: 'stop' });
     t.player.dispose();
   });
 
@@ -59,15 +198,14 @@ describe('guest Live TV player', () => {
     t.player.dispose();
   });
 
-  it('switches the selected channel and discards the buffer before admission', async () => {
+  it('plays the newly selected channel before admission', async () => {
     const t = setup(() => reply(ready));
     await t.player.load();
     t.player.chooseMinutes(2);
-    t.player.prepare();
     t.player.buffered();
     t.player.chooseChannel(channels[1].id);
     expect(t.view()).toMatchObject({
-      status: 'ready', channel: channels[1], minutes: 2, preparing: false, buffered: false, source: channels[1].hlsUrl,
+      status: 'ready', channel: channels[1], minutes: 2, watching: true, buffered: false, source: channels[1].hlsUrl,
     });
     expect(t.fetcher).toHaveBeenCalledTimes(1);
     t.player.dispose();
@@ -78,7 +216,6 @@ describe('guest Live TV player', () => {
     await t.player.load();
     expect(t.lock).toHaveBeenCalledOnce();
     expect(t.fetcher).toHaveBeenCalledTimes(1);
-    t.player.prepare();
     await t.player.begin(() => '');
     expect(t.startCapture).not.toHaveBeenCalled();
     await t.player.begin(() => 'verified');
@@ -100,11 +237,6 @@ describe('guest Live TV player', () => {
     t.player.chooseChannel(channels[1].id);
     t.player.chooseMinutes(2);
     expect(t.view()).toMatchObject({ minutes: 2, source: channels[1].hlsUrl });
-    t.player.prepare();
-    t.player.buffered();
-    t.player.cancelPreparation();
-    expect(t.view()).toMatchObject({ preparing: false, buffered: false, minutes: 2 });
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => 'verified');
     expect(requestBody(t.fetcher.mock.calls[1][1])).toEqual({ token: 'verified', minutes: 2, channel_id: channels[1].id });
@@ -119,13 +251,12 @@ describe('guest Live TV player', () => {
   it('releases mismatched capture when another tab already admitted a different channel', async () => {
     const t = setup((url, options) => reply(url === WORK ? {} : options.method === 'POST' ? active(45000, 2, channels[1]) : ready));
     await t.player.load();
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => 'verified');
     expect(t.media.play).not.toHaveBeenCalled();
     expect(t.release).toHaveBeenCalledOnce();
-    expect(t.view()).toMatchObject({ status: 'active', preparing: false, buffered: false, seconds: 75, channel: channels[1] });
-    t.player.prepare();
+    expect(t.view()).toMatchObject({ status: 'active', watching: true, buffered: false, seconds: 75, channel: channels[1] });
+    expect(t.media.muted).toBe(true);
     t.player.buffered();
     await t.player.begin(() => '');
     expect(t.media.play).toHaveBeenCalledOnce();
@@ -136,12 +267,13 @@ describe('guest Live TV player', () => {
   it('never admits after capture setup fails', async () => {
     const t = setup(() => reply(ready), () => Promise.reject(new Error('capture refused')));
     await t.player.load();
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => 'verified');
     expect(t.fetcher).toHaveBeenCalledTimes(1);
     expect(t.media.play).not.toHaveBeenCalled();
-    expect(t.view()).toMatchObject({ status: 'ready', problem: 'capture' });
+    expect(t.view()).toMatchObject({ status: 'ready', problem: 'capture', watching: true });
+    expect(t.media.muted).toBe(true);
+    expect(t.media.pause).not.toHaveBeenCalled();
     t.player.dispose();
   });
 
@@ -152,7 +284,6 @@ describe('guest Live TV player', () => {
       return requestBody(options).token === 'expired' ? reply({ status: 'challenge_required' }, 403) : reply(active());
     });
     await t.player.load();
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => 'expired');
     expect(t.view()).toMatchObject({ status: 'ready', source: ready.stream_url, buffered: true, problem: 'challenge' });
@@ -175,7 +306,6 @@ describe('guest Live TV player', () => {
     });
     await t.player.load();
     await vi.waitFor(() => expect(t.view()).toMatchObject({ status: 'active', seconds: 2, startedAt: start, claims: [claim], lines: [line] }));
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => '');
     expect(t.startCapture.mock.calls[0][0]).toMatchObject({ element: t.media });
@@ -204,7 +334,6 @@ describe('guest Live TV player', () => {
       return reply({ status }, code);
     });
     await t.player.load();
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => 'verified');
     t.startCapture.mock.calls[0][0].onPiece(piece);
@@ -225,7 +354,6 @@ describe('guest Live TV player', () => {
       return reply({ status: 'ended' });
     });
     await t.player.load();
-    t.player.prepare();
     t.player.buffered();
     await t.player.begin(() => 'verified');
     const { onPiece, onEnded } = t.startCapture.mock.calls[0][0];
